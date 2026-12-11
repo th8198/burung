@@ -716,7 +716,28 @@ const appMode = matchMedia('(display-mode: standalone), (display-mode: fullscree
     const reg = () => sw.register('sw.js').catch(() => {});
     if (document.readyState === 'complete') reg(); else addEventListener('load', reg);
     // a new version took over while this one runs: it is used from the next start
-    sw.addEventListener('controllerchange', () => { if (had) $('updNote').hidden = false; });
+    sw.addEventListener('controllerchange', () => { if (had) $('updNote').hidden = false; else keepFonts(); });
+  }
+  // The very first visit loads its fonts before the service worker takes over, so they would only be kept from the
+  // next visit on. Once it has taken over, the faces in use are looked up in the font CSS (the browser lists no font
+  // files) and asked for once more through it, from the browser's cache, so one visit is enough for offline play
+  async function keepFonts() {
+    try {
+      const link = document.querySelector('link[href*="fonts.googleapis.com/css"]');
+      if (!link) return;
+      await document.fonts.ready;
+      const css = await (await fetch(link.href, { mode: 'cors', credentials: 'omit' })).text();
+      const range = s => String(s || '').toLowerCase().replace(/\s/g, '').split(',').map(r => r.replace('u+', '').split('-').map(h => parseInt(h, 16)).join('-')).join(',');
+      const key = (fam, w, ur) => fam + '|' + w + '|' + range(ur);
+      const files = new Map();
+      for (const b of css.split('@font-face').slice(1)) {
+        const g = re => (b.match(re) || [])[1];
+        files.set(key(g(/font-family:\s*['"]?([^;'"]+)/), g(/font-weight:\s*(\d+)/), g(/unicode-range:\s*([^;]+)/)), g(/url\((https:[^)]+)\)/));
+      }
+      const want = new Set();
+      for (const f of document.fonts) if (f.status === 'loaded') { const u = files.get(key(f.family.replace(/["']/g, ''), f.weight, f.unicodeRange)); if (u) want.add(u); }
+      for (const u of want) fetch(u, { mode: 'cors', credentials: 'omit' }).catch(() => {});
+    } catch (er) { /* then they are kept on the next visit */ }
   }
   // Android / Chrome offer the install; on an iPhone it is Share → Add to Home Screen
   const btn = $('installBtn'); let ask = null;
