@@ -1,0 +1,921 @@
+// Game loop, scoring on the real road network, menus and stages, HUD and minimap, sound, input.
+{
+const T = THREE, P = G.player, keys = G.keys, net = G.net, $ = id => document.getElementById(id), hyp = Math.hypot, PI = Math.PI, SET = G.settings, L = G.L;
+const cv = $('gl'), renderer = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
+renderer.outputEncoding = T.sRGBEncoding; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
+const cam = new T.PerspectiveCamera(70, 1, 0.08, 2600); cam.layers.enable(3);   // layer 3: the path lines, seen by this camera only
+// image-based lighting from the painted sky; rebuilt when the time of day or weather changes
+const pmrem = new T.PMREMGenerator(renderer); let envRT = null;
+G.env.renderer = renderer;
+G.env.makeEnv = tex => {
+  const sc = new T.Scene(); sc.add(new T.Mesh(new T.SphereGeometry(50, 32, 16), new T.MeshBasicMaterial({ map: tex, side: T.BackSide, toneMapped: false })));
+  const gr = new T.Mesh(new T.CircleGeometry(48, 24).rotateX(-PI / 2), new T.MeshBasicMaterial({ color: G.C(G.env.night ? 0x141414 : 0x6d6a62) })); gr.position.y = -2; sc.add(gr);
+  const rt = pmrem.fromScene(sc, 0.02); if (envRT) envRT.dispose(); envRT = rt; G.scene.environment = rt.texture;
+};
+G.env.makeEnv(G.T.sky);
+// ---- lightweight native-MSAA-preserving HDR highlight bloom & optical vignette post-overlay
+const post = (() => {
+  const rtOpts = { minFilter: T.LinearFilter, magFilter: T.LinearFilter, format: T.RGBAFormat };
+  const rtSrc = new T.WebGLRenderTarget(360, 225, rtOpts), rtA = new T.WebGLRenderTarget(360, 225, rtOpts), rtB = new T.WebGLRenderTarget(360, 225, rtOpts);
+  const quadG = new T.PlaneGeometry(2, 2), ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+  const blurMat = new T.ShaderMaterial({
+    uniforms: { tDiff: { value: null }, uStep: { value: new T.Vector2() }, uThresh: { value: 0.78 } },
+    vertexShader: vs,
+    fragmentShader: `
+      uniform sampler2D tDiff; uniform vec2 uStep; uniform float uThresh; varying vec2 vUv;
+      vec3 tap(vec2 uv){
+        vec3 c = texture2D(tDiff, uv).rgb;
+        if (uThresh > 0.0) {
+          float l = max(max(c.r, c.g), c.b);
+          float k = max(0.0, l - uThresh) / max(l, 0.0001);
+          c = min(c * k, vec3(3.5));
+        }
+        return c;
+      }
+      void main(){
+        vec3 s = tap(vUv) * 0.227027;
+        s += (tap(vUv + uStep * 1.384615) + tap(vUv - uStep * 1.384615)) * 0.316216;
+        s += (tap(vUv + uStep * 3.230769) + tap(vUv - uStep * 3.230769)) * 0.070270;
+        gl_FragColor = vec4(s, 1.0);
+      }`,
+    depthTest: false, depthWrite: false, toneMapped: false
+  });
+  const addMat = new T.ShaderMaterial({
+    uniforms: { tBloom: { value: rtB.texture }, uStrength: { value: 0.24 } },
+    vertexShader: vs,
+    fragmentShader: `
+      uniform sampler2D tBloom; uniform float uStrength; varying vec2 vUv;
+      void main(){
+        vec3 b = texture2D(tBloom, vUv).rgb * uStrength;
+        gl_FragColor = vec4(pow(max(b, vec3(0.0)), vec3(0.85)), 1.0);
+      }`,
+    blending: T.AdditiveBlending, transparent: true, depthTest: false, depthWrite: false, toneMapped: false
+  });
+  const vigMat = new T.ShaderMaterial({
+    vertexShader: vs,
+    fragmentShader: `
+      varying vec2 vUv;
+      void main(){
+        vec2 d = (vUv - 0.5) * vec2(1.12, 1.0);
+        float a = smoothstep(0.36, 0.95, dot(d, d)) * 0.18;
+        gl_FragColor = vec4(0.02, 0.03, 0.05, a);
+      }`,
+    transparent: true, depthTest: false, depthWrite: false, toneMapped: false
+  });
+  const blurSc = new T.Scene(), blurMesh = new T.Mesh(quadG, blurMat); blurSc.add(blurMesh);
+  const overSc = new T.Scene(); overSc.add(new T.Mesh(quadG, addMat), new T.Mesh(quadG, vigMat));
+  return {
+    setSize(w, h) {
+      const bw = Math.max(128, Math.round(w * 0.28)), bh = Math.max(80, Math.round(h * 0.28));
+      rtSrc.setSize(bw, bh); rtA.setSize(bw, bh); rtB.setSize(bw, bh);
+    },
+    render(scene, camera) {
+      if (!G.profile().bloom) return;
+      const bc = G.backCam, hadScreen = bc && bc.screen.visible;
+      if (hadScreen) bc.screen.visible = bc.frame.visible = false;
+      renderer.setRenderTarget(rtSrc); renderer.render(scene, camera);
+      if (hadScreen) bc.screen.visible = bc.frame.visible = true;
+      const dark = G.env.night, dusk = G.env.time === 'dusk';
+      blurMat.uniforms.tDiff.value = rtSrc.texture;
+      blurMat.uniforms.uThresh.value = dark ? 0.62 : dusk ? 0.7 : 0.84;
+      blurMat.uniforms.uStep.value.set(1 / rtSrc.width, 0);
+      renderer.setRenderTarget(rtA); renderer.render(blurSc, ortho);
+      blurMat.uniforms.tDiff.value = rtA.texture;
+      blurMat.uniforms.uThresh.value = -1.0;
+      blurMat.uniforms.uStep.value.set(0, 1 / rtSrc.height);
+      renderer.setRenderTarget(rtB); renderer.render(blurSc, ortho);
+      addMat.uniforms.uStrength.value = dark ? 0.3 : dusk ? 0.26 : 0.18;
+      renderer.setRenderTarget(null);
+      const ac0 = renderer.autoClear; renderer.autoClear = false;
+      renderer.render(overSc, ortho);
+      renderer.autoClear = ac0;
+    }
+  };
+})();
+function resize() {
+  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h;
+  post.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
+  cam.fov = Math.max(50, Math.min(cam.aspect < 1 ? 86 : 66, 2 * Math.atan(1 / cam.aspect) * 180 / PI)) + (SET.fov || 0); cam.updateProjectionMatrix();
+}
+// the quality profile (G.profile in core.js): resolution, shadows, bloom, mirrors, texture filtering and bump maps.
+// With 'auto' the resolution starts low and follows the frame rate (see the loop)
+function applyQuality() {
+  const p = G.profile(), max = Math.min(devicePixelRatio, p.dpr[1]);
+  renderer.setPixelRatio(p.dyn && !G.noDyn ? Math.min(max, G.mobile ? 1 : 1.5) : max);
+  renderer.shadowMap.enabled = p.shadow > 0; renderer.shadowMap.type = p.soft ? T.PCFSoftShadowMap : T.PCFShadowMap;
+  const ms = p.shadow || 1024, fr = p.sfr;
+  Object.assign(G.sun.shadow.camera, { left: -fr, right: fr, top: fr, bottom: -fr }); G.sun.shadow.camera.updateProjectionMatrix();
+  if (G.sun.shadow.mapSize.x !== ms) { G.sun.shadow.mapSize.set(ms, ms); if (G.sun.shadow.map) { G.sun.shadow.map.dispose(); G.sun.shadow.map = null; } }
+  for (const mi of G.mirrors) { mi.cam.far = p.mFar; mi.cam.updateProjectionMatrix(); }
+  for (const t of Object.values(G.T)) if (t && t.isTexture && t.anisotropy !== p.aniso) { t.anisotropy = p.aniso; t.needsUpdate = true; }
+  G.env.set(G.env.time, G.env.weather);
+  G.scene.traverse(o => {
+    if (o.material) [].concat(o.material).forEach(m => {
+      // bump and roughness maps (made from the photos) only where the profile has them
+      if (m.userData.maps0 === undefined) m.userData.maps0 = m.bumpMap || m.roughnessMap ? { bump: m.bumpMap, rough: m.roughnessMap } : null;
+      const m0 = m.userData.maps0; if (m0) { m.bumpMap = p.bump ? m0.bump : null; m.roughnessMap = p.bump ? m0.rough : null; }
+      m.needsUpdate = true;
+    });
+  });
+  resize();
+}
+addEventListener('resize', resize);
+G.applyQuality = applyQuality;
+G.buildCourse();
+
+// ---- the car you drive (saved between visits)
+let carId = G.store.get('pd.car', 'nbox'), carColor = G.store.get('pd.color', null);
+if (!G.CARS[carId] || !G.PLAYABLE.includes(carId)) carId = 'nbox';
+G.setPlayerCar(carId, carColor ?? G.CARS[carId].colors[0]);
+G.spawnAt = (x, z, yaw) => { Object.assign(P, { x, z, yaw, v: 0, steer: 0, thr: 0, brk: 0, brkHold: 0, emerg: false, glanceT: 0, gear: 'P', pbrake: true, blink: 0, hazard: false }); if (G.bounce) Object.assign(G.bounce, { y: 0, vy: 0, p: 0, vp: 0, r: 0, vr: 0, h: [0, 0, 0, 0] }); };
+G.spawnCourse = () => { const s = G.COURSE.feats.start; G.spawnAt(s.x, s.z, G.face(1, 0)); P.spawnLane = P.spawnLane || null; };
+G.spawn();
+
+// ---- scoring: toasts, deductions through G.pen (logged per stage), cooldowns per kind of mistake
+let running = false, started = false, arrived = 0, stageCar = null, restartPending = false;
+G.looks = { left: -99, right: -99 };
+const cool = {}, st = {};
+const resetRules = () => { for (const k in cool) delete cool[k]; Object.assign(st, { lane: null, s: 0, prevS: 0, prevF: 0, minV: 99, stopped: false, overRed: false, overStop: false, lxStop: false, lxLook: { l: false, r: false }, wrongT: 0, rightT: 0, fastT: 0, closeT: 0, blinkLong: 0, lastLimit: 40, hint: '', hintKeys: '', inJ: null, blinkOnT: 0, blinkDir: 0, blinkDist: 0, laneTravel: 0, offT: 0, offcT: 0 }); started = false; };
+resetRules();
+const toastBox = $('toasts');
+G.toast = (msg, kind = 'info', pts = 0) => {
+  const d = document.createElement('div'); d.className = 't ' + kind; d.textContent = pts ? `${msg}  −${pts}` : msg;
+  toastBox.prepend(d); while (toastBox.children.length > 3) toastBox.lastChild.remove();
+  setTimeout(() => d.remove(), 3600);
+};
+const mode = () => G.mode.s;
+// a mistake: deducted in exams, remembered for the feedback in practice (amber unless it is a serious one)
+function viol(key, cd = 6, msg) {
+  if (cool[key] > G.time) return; cool[key] = G.time + cd;
+  const m = mode(), d = G.PEN[key], pts = G.pen(key);
+  G.toast(msg || (d ? d.t : key), (m && m.exam) || (d && d.fatal) ? 'bad' : 'warn', pts); sfx('bad');
+}
+// smaller things: only a reminder in free driving, remembered everywhere else
+const soft = (key, msg, cd = 6) => { const m = mode(); if (m && m.st.id !== 'free') viol(key, cd, msg); else warn(key, msg, cd); };
+const good = G.good = (key, msg) => { if (cool[key] > G.time) return; cool[key] = G.time + 4; G.toast(msg, 'ok'); };
+const warn = (key, msg, cd = 5) => { if (cool[key] > G.time) return; cool[key] = G.time + cd; G.toast(msg, 'warn'); };
+G.footprint = () => { const w = P.W / 2, l = P.len / 2, c = Math.cos(P.yaw), s = Math.sin(P.yaw); return [[-w, -l], [w, -l], [w, l], [-w, l]].map(([lx, lz]) => [P.x + lx * c + lz * s, P.z - lx * s + lz * c]); };
+
+// ---- stop lines and level crossings, judged where they are painted: the front corners of the car against the line
+// (G.stopGap). An approach is taken up from a little ahead of the front, so short lanes count too, and kept while
+// the car is near its line, also once its middle is in the junction
+function stopLines(kmh, fx, fz) {
+  const ahead = P.len / 2 + 2.5, cands = [net.laneAt(P.x, P.z, fx, fz), net.laneAt(P.x + fx * ahead, P.z + fz * ahead, fx, fz)];
+  for (const la of cands) {
+    const ln = la && la.lane; if (!ln || la.wrongWay || ln.conn) continue;
+    if (ln.stopLine && st.app !== ln.stopLine) { const d = G.stopGap(ln.stopLine); if (d < 0.2 && d > -40) Object.assign(st, { app: ln.stopLine, appLane: ln, prevD: d, minV: 99, stopped: false, overRed: false, overStop: false }); }
+    for (const m of ln.marks) if (m.line && st.lxLine !== m.line) { const d = G.stopGap(m.line); if (d < 0.2 && d > -40) Object.assign(st, { lxLine: m.line, lxLane: ln, lxMark: m, lxPrevD: d, lxMin: 99, lxStop: false, lxLook: { l: false, r: false } }); }
+  }
+  if (st.app) {
+    const ln = st.appLane, d = G.stopGap(st.app);
+    if (d > 12 || d < -40 || G.stopSide(st.app) > 6) {   // passed, or driven away from it
+      if (st.overRed && !st.overStop) viol('red', 5);   // went on into the junction after crossing the line on red
+      st.app = null;
+    } else {
+      // 一時停止 is a real stop: the wheels still (under ~0.3 km/h) with the front within 3.5 m of the line
+      const crossed = st.prevD < 0 && d >= 0 && P.v > 0;
+      if (d < 0.3 && d > -12) st.minV = Math.min(st.minV, kmh);
+      if (d < 0.4 && d > -3.5 && Math.abs(P.v) < 0.08) st.stopped = true;
+      if (ln.ctrl === 'sig') {
+        const sg = net.sigState(ln.to, ln.end.phase, G.time);
+        if (crossed) { if (sg === 'R') st.overRed = true; else if (sg === 'Y') warn('yellow', L('노란불 진입 — 멈출 수 있으면 멈춰요', '黄色で進入 — 止まれるなら止まりましょう')); }
+        if (st.overRed) {
+          if (sg !== 'R') { st.overRed = false; st.overStop = false; }
+          else if (d > 1.6) { viol('red', 5); st.overRed = false; }
+          else if (Math.abs(P.v) < 0.05 && !st.overStop) { st.overStop = true; soft('stopover'); }
+        }
+      } else if (crossed) {
+        if (st.stopped) good('stopok', L('일시정지 OK', '一時停止OK'));
+        else if (st.minV < 4) viol('stoproll', 5, L('속도는 줄였지만 완전히 멈추기 전에 정지선을 넘었어요', '速度は落ちましたが、止まりきる前に停止線を越えました'));
+        else viol('stop', 5);
+      }
+      st.prevD = d;
+    }
+  }
+  // level crossings: a real stop with the front within 4.5 m of the line 3.5 m before the rails, both sides looked at
+  if (st.lxLine) {
+    const d = G.stopGap(st.lxLine);
+    if (d > 12 || d < -40 || G.stopSide(st.lxLine) > 6) st.lxLine = null;
+    else {
+      if (d < 0.3 && d > -15) st.lxMin = Math.min(st.lxMin, kmh);
+      if (d < 0.3 && d > -4.5) { if (Math.abs(P.v) < 0.08) st.lxStop = true; if (Math.abs(P.v) < 0.4) { if (P.look > 0.75) st.lxLook.l = true; if (P.look < -0.75) st.lxLook.r = true; } }
+      if (st.lxPrevD < 0 && d >= 0 && P.v > 0) {
+        const ln = st.lxLane;
+        if (G.trains.closedAt(ln.e, ln.dir, st.lxMark.s)) viol('lxgate', 6);
+        else if (!st.lxStop) viol(st.lxMin < 4 ? 'lxroll' : 'lx', 6);
+        else if (!(st.lxLook.l && st.lxLook.r)) soft('lxcheck', L('건널목에서는 멈춘 채 좌우를 둘 다 봐요', '踏切では止まったまま左右を両方見ます'));
+        else good('lxok', L('건널목 일시정지·좌우 확인 OK', '踏切の一時停止・左右確認OK'));
+        st.lxStop = false; st.lxMin = 99; st.lxLook = { l: false, r: false };
+      }
+      st.lxPrevD = d;
+    }
+  }
+}
+
+// ---- free-driving missions: real places as destinations, stop at the left kerb in the green box
+const goal = new T.Mesh(new T.BoxGeometry(2.3, 0.08, 7.5), new T.MeshBasicMaterial({ color: 0x22e08a, transparent: true, opacity: 0.35, depthWrite: false })); G.scene.add(goal);
+const flag = new T.Mesh(new T.ConeGeometry(0.5, 1.2, 4), new T.MeshBasicMaterial({ color: 0x22e08a })); flag.rotation.x = PI; G.scene.add(flag);
+let tgt = null, goalRoute = null, routeT = 0;
+const poiNames = G.MAP.pois.filter(p => p[3] && /conv|super|station|police|food|shop|fuel/.test(p[0])).map(p => ({ x: p[1] / 10, z: p[2] / 10, name: p[3], kind: p[0] }));
+function placeName(x, z, e) {
+  let best = null, bd = 160;
+  for (const p of poiNames) { const d = hyp(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }
+  if (best) return best.kind === 'station' ? L(`${best.name}역 앞`, `${best.name}駅前`) : L(`${best.name} 근처`, `${best.name}の近く`);
+  if (e.name) return L(`${e.name} 길가`, `${e.name}沿い`);
+  return L('주택가 골목', '住宅街の路地');
+}
+function newGoal() {
+  let pick = null;
+  for (let tries = 0; tries < 300 && !pick; tries++) {
+    const ln = net.lanes[G.rand() * net.lanes.length | 0];
+    if (ln.k !== ln.n - 1 || ln.len < 45 || ln.e.rank > 5 || ln.e.cls === 'service' || ln.e.course) continue;
+    const s = 15 + G.rand() * (ln.len - 30), p = G.polyAt(ln.pts, ln.cum, s), d = hyp(p.x - P.x, p.z - P.z);
+    if (d < 260 || d > 750) continue;
+    pick = { ln, s, p };
+  }
+  if (!pick) return;
+  const { ln, s, p } = pick, [lx, lz] = G.leftOf(p.dx, p.dz), off = Math.max(0, ln.e.lw / 2 - 1.15);
+  tgt = { ln, s, x: p.x + lx * off, z: p.z + lz * off, dx: p.dx, dz: p.dz, name: placeName(p.x, p.z, ln.e) };
+  goal.position.set(tgt.x, 0.05, tgt.z); goal.rotation.y = G.face(p.dx, p.dz); flag.position.set(tgt.x, 4, tgt.z);
+  goalRoute = null; routeT = 0;
+}
+function updateRoute() {
+  const m = mode(); if (!m || !m.free || !st.lane || !tgt) return;
+  if (goalRoute && goalRoute.includes(st.lane) && G.time - routeT < 8) return;
+  goalRoute = net.route(st.lane, tgt.ln); routeT = G.time;
+}
+const activeRoute = () => { const m = mode(); return m && !m.free ? G.modeRoute() : goalRoute; };
+function nextTurn() {
+  const route = activeRoute(); if (!route || !st.lane) return null;
+  const i = route.indexOf(st.lane); if (i < 0) return null;
+  let d = st.lane.len - st.s;
+  for (let k = i; k < route.length - 1; k++) {
+    const c = net.connBetween(route[k], route[k + 1]);
+    if (c && c.turn !== 'S') return { d, turn: c.turn, name: route[k + 1].e.name };
+    d += (c ? c.len : 0) + route[k + 1].len;
+  }
+  return { d: Math.max(0, d - (tgt && mode().free ? route[route.length - 1].len - tgt.s : 0)), turn: 'G' };
+}
+
+// ---- rules, scored like a Japanese driving test (減点方式)
+const kmhOf = v => Math.abs(v) * 3.6;
+function rules(dt) {
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), kmh = kmhOf(P.v), m = mode();
+  if (P.looking = Math.abs(P.look) > 0.75) { if (P.look > 0) G.looks.left = G.time; else G.looks.right = G.time; }
+  // the supermarket car park has its own checks (lot.js); only the parking brake is minded here
+  if (m && G.inLotStage()) { if (P.pbrake && kmh > 3) warn('pb', L('주차 브레이크가 걸려 있어요', 'パーキングブレーキがかかっています'), 6); return; }
+  const loc = P.loc || net.locate(P.x, P.z), course = G.inCourse(P.x, P.z);
+  // poles on the course count as 接触; anything else solid is a crash
+  if (P.wall && course && G.COURSE.poles.some(p => hyp(p.x - P.x, p.z - P.z) < P.len / 2 + 0.6)) viol('pole', 3);
+  else if (P.wall && P.hitV > 1.2) viol('wall', 3);
+  else if (P.wall) warn('stuck', L('막혔어요 — 멈춘 뒤 R로 후진하세요', '進めません — 止まってからRでバックしましょう'));
+  // kerbs: sidewalk on public roads, 脱輪 on the course
+  if (P.offCourse) { if (Math.abs(P.v) > 0.3) { st.offcT += dt; viol('curbc', 3); if (st.offcT > 2.5) viol('offc', 10); } }
+  else { st.offcT = 0; if (P.curb && Math.abs(P.v) > 0.5) viol('curb', 4); }
+  // other vehicles and trains
+  for (const n of G.nearMovers(P.x, P.z)) {
+    if (n === P || n.ped) continue;
+    const dx = n.x - P.x, dz = n.z - P.z, d = hyp(dx, dz) || 1e-6; if (d > (n.len || 4) / 2 + P.len / 2 + 1) continue;
+    const nfx = n.hx ?? -Math.sin(n.yaw), nfz = n.hz ?? -Math.cos(n.yaw);
+    const along = Math.abs(dx * nfx + dz * nfz), side = Math.abs(dx * nfz - dz * nfx), pal = Math.abs(dx * fx + dz * fz), pside = Math.abs(dx * fz - dz * fx);
+    const hit = (along < (n.len || 4) / 2 + 0.4 && side < (n.W || 1.7) / 2 + P.W / 2 - 0.05) || (pal < P.len / 2 + 0.3 && pside < (n.W || 1.7) / 2 + P.W / 2 - 0.05);
+    if (n.bike) {
+      if (hit && Math.abs(P.v) > 0.3) { P.v = 0; viol('bikehit', 5); }
+      // passing a bicycle: keep more than about a metre between the car side and the bike
+      else if (pal < P.len / 2 + 0.5 && pside - P.W / 2 - 0.25 < 0.8 && P.v > 4 && P.v > n.v + 2) soft('bike', L('자전거 옆은 1m 넘게 띄워요', '自転車の横は1m以上あけましょう'), 8);
+      continue;
+    }
+    if (hit) {
+      P.x -= dx / d * 0.4; P.z -= dz / d * 0.4; P.v *= -0.2; if (!n.train) n.v = 0;
+      viol(n.train ? 'train' : 'crash', 3);
+    }
+  }
+  for (const p of G.peds) {
+    const dx = p.x - P.x, dz = p.z - P.z; if (Math.abs(dx) > 9 || Math.abs(dz) > 9) continue;
+    const al = dx * fx + dz * fz, la = dx * fz - dz * fx;
+    if (Math.abs(al) < P.len / 2 + 0.3 && Math.abs(la) < P.W / 2 + 0.25 && Math.abs(P.v) > 0.3) {
+      // the car's leading end reaching someone is 人身事故, and so is the inner side sweeping over someone standing
+      // in a turn (内輪差); someone walking into the side of a car creeping past is only a warning
+      const lead = P.v > 0 ? al > P.len / 2 - 0.7 : al < 0.7 - P.len / 2, d = hyp(dx, dz) || 1;
+      const toward = p.v > 0.4 && (Math.sin(p.yaw) * dx + Math.cos(p.yaw) * dz) / d > 0.3;
+      if (!lead && Math.abs(P.v) < 2 && (toward || G.time - (p.bump || -9) < 3)) { if (toward) p.bump = G.time; p.hitT = 2; warn('pedside', L('보행자가 차 옆으로 다가왔어요 — 멈춰서 기다려요', '歩行者が車の横に来ました — 止まって待ちましょう')); }
+      else { P.v = 0; p.hitT = 3; viol('pedhit', 5); }
+    }
+    else if (p.crossing && Math.abs(P.v) > 1 && al > -1 && al < 8 && Math.abs(la) < 2.8) viol('ped', 6);
+  }
+  if (P.pbrake && kmh > 5) viol('pb', 10);
+  // 急ブレーキ, except while a ball or child is actually coming out in front (stopping then is right)
+  const hzA = G.hazard.active;
+  if (P.acc < -6.5 * (G.env.grip || 1) && Math.abs(P.v) > 4 && !(hzA && !hzA.done)) viol('hard', 6);
+  if (loc.kind === 'off' && !course && Math.abs(P.v) > 1) { st.offT += dt; if (st.offT > 1) warn('off', L('도로 밖이에요 — 차도로 돌아가세요', '道路の外です — 車道に戻りましょう')); } else st.offT = 0;
+  const la = net.laneAt(P.x, P.z, fx, fz);
+  if (la && la.wrongWay && loc.kind === 'road' && P.v > 1) { st.wrongT += dt; if (st.wrongT > 1) viol('oneway', 8); } else if (!la || !la.wrongWay) st.wrongT = 0;
+  if (loc.kind === 'road' && la && la.lane) {
+    const ln = la.lane, e = ln.e; st.lastLimit = e.limit;
+    if (kmh > e.limit + 5) { st.fastT += dt; if (st.fastT > 1.5) viol('fast', 8); } else st.fastT = 0;
+    if (!e.oneway && P.v > 2) {
+      const fwd = fx * loc.dx + fz * loc.dz >= 0, u = fwd ? loc.u - e.div : -(loc.u - e.div), lim = e.center === 'none' ? -0.6 : -0.25;
+      if (u < lim) { st.rightT += dt; if (st.rightT > (e.center === 'none' ? 2.5 : 1.2)) viol('wrong', 10); } else st.rightT = 0;
+    }
+    const s = la.s, front = s + P.len / 2;
+    if (ln !== st.lane) {
+      const old = st.lane;
+      if (old && old.to === ln.from && st.inJ) checkTurn(st.inJ, ln);
+      else if (old && ln.e === old.e && ln.dir === old.dir && ln.k !== old.k) laneChange(old, ln);
+      if (!(old && ln.e === old.e && ln.dir === old.dir)) st.laneTravel = 0;   // a new street; a lane change keeps counting
+      Object.assign(st, { lane: ln, prevS: s, prevF: front, inJ: null });
+    }
+    st.s = s; st.laneTravel += Math.max(0, front - st.prevF);
+    // a crosswalk without signals at the end of this street: anyone crossing, or waiting at the kerb to cross,
+    // goes first (stop and let them); waiting peds start across once the cars near them have stopped
+    const cw = ln.end && ln.end.cross && !ln.to.sig ? ln.len - 4.6 : null;
+    if (cw !== null) {
+      const waiting = G.peds.some(p => p.cross && p.cross.o === ln.end && !p.dash && (p.crossing || (p.wi === 1 && p.waitT > 0.4)));
+      if (waiting && front > cw - 14 && front < cw && Math.abs(P.v) < 0.3) st.cwYield = ln.end;
+      if (st.prevF < cw && front >= cw && P.v > 0.5) {
+        if (waiting) viol('ped', 6, L('횡단보도를 건너려는 사람이 있었어요 — 멈춰서 먼저 보내요', '横断歩道を渡ろうとする人がいました — 止まって先に渡ってもらいます'));
+        else if (st.cwYield === ln.end) good('pedok', L('보행자에게 길을 양보했어요', '歩行者に道を譲れました'));
+      }
+    }
+    if (s > ln.len - 2) st.inJ = { from: ln, blink: P.blink, blinkDist: st.blinkDist, travel: st.laneTravel, lookL: G.time - G.looks.left < 6, lookR: G.time - G.looks.right < 6 };
+    st.prevS = s; st.prevF = front;
+    let gap = 1e9;
+    for (const n of G.nearMovers(P.x + fx * 12, P.z + fz * 12)) { if (n === P || n.ped || n.bike) continue; const rx = n.x - P.x, rz = n.z - P.z, al = rx * fx + rz * fz; if (al > 0 && Math.abs(rx * fz - rz * fx) < 1.6) gap = Math.min(gap, al - (n.len || 4) / 2 - P.len / 2); }
+    if (P.v > 5 && gap < P.v * 0.9) { st.closeT += dt; if (st.closeT > 2) viol('close', 10); } else st.closeT = 0;
+  }
+  stopLines(kmh, fx, fz);
+  // the indicator: how long and how far it has been on, one way
+  if (P.blink && P.blink === st.blinkDir) { st.blinkOnT += dt; st.blinkDist += Math.abs(P.v) * dt; } else { st.blinkDir = P.blink; st.blinkOnT = 0; st.blinkDist = 0; }
+  if (P.blink && Math.abs(P.steer) < 0.1 && P.v > 8) { st.blinkLong += dt; if (st.blinkLong > 14) { warn('blinkon', L('깜빡이가 켜진 채예요', 'ウインカーが出たままです')); st.blinkLong = -30; } } else if (!P.blink) st.blinkLong = 0;
+  // free driving: arrive at the green box
+  if (m && m.free && tgt) {
+    const rx = P.x - tgt.x, rz = P.z - tgt.z, al = rx * tgt.dx + rz * tgt.dz, [lx, lz] = G.leftOf(tgt.dx, tgt.dz), lat = rx * lx + rz * lz;
+    if (Math.abs(al) < 3.8 && Math.abs(lat) < 1.3 && P.v === 0 && (P.gear === 'P' || P.pbrake) && fx * tgt.dx + fz * tgt.dz > 0.9) {
+      arrived++; G.toast(L(`도착! ${tgt.name} 정차 완료`, `到着！ ${tgt.name}に停車しました`), 'ok'); sfx('ok'); G.say(L(`${tgt.name}에 도착했어요`, `${tgt.name}に到着しました`)); newGoal();
+    }
+  }
+}
+// a turn through a junction: the indicator on from 30 m before it (on a shorter street, from as early as it
+// could be), and a look over the shoulder on that side
+function checkTurn(j, to) {
+  const c = net.connBetween(j.from, to); if (!c || c.turn === 'S' || c.turn === 'U') return;
+  const want = c.turn === 'L' ? 1 : -1, need = Math.min(30, j.travel) - 4;
+  if (j.blink !== want) viol('sig', 3);
+  else if (j.blinkDist < need) soft('siglate', L(`깜빡이가 늦었어요. 교차로 30m 앞에서 켜요 (이번엔 약 ${Math.round(j.blinkDist)}m 앞)`, `合図が遅れました。交差点の30m手前で出しましょう（今回は約${Math.round(j.blinkDist)}m手前）`));
+  else good('sigok', L('깜빡이 OK', '合図OK'));
+  if (want > 0 ? !j.lookL : !j.lookR) soft('turncheck', want > 0 ? L('좌회전 전에는 왼쪽 뒤(자전거)를 눈으로 봐요 (巻き込み確認)', '左折の前は左後方（自転車）を目で確認しましょう（巻き込み確認）') : L('우회전 전에는 오른쪽을 눈으로 봐요', '右折の前は右側を目で確認しましょう'));
+}
+// changing lanes on a wider road: the indicator on 3 seconds before
+function laneChange(from, to) {
+  const want = to.u > from.u ? 1 : -1;
+  if (st.blinkDir !== want) soft('lcsig', L('차선을 바꿀 때는 3초 전에 깜빡이를 켜요', '進路変更の3秒前に合図を出しましょう'));
+  else if (st.blinkOnT < 2.6) soft('lclate', L(`깜빡이를 켜고 3초 뒤에 차선을 바꿔요 (이번엔 ${st.blinkOnT.toFixed(1)}초)`, `合図から3秒たってから進路変更しましょう（今回は${st.blinkOnT.toFixed(1)}秒）`));
+  else good('lcok', L('진로 변경 OK', '進路変更OK'));
+}
+
+// ---- hints: the next step of the start routine (or of the parking practice), named for the controls in
+// use right now; on a phone the buttons for that step glow
+const HINTS = {
+  brakeD: { key: L('S(브레이크)를 누른 채 4 → D', 'S（ブレーキ）を押したまま 4 → D'), touch: L('BRK를 누른 채 D를 탭', 'ブレーキを押したまま、Dをタップ'), pad: L('LT(브레이크)를 누른 채 A → D', 'LT（ブレーキ）を押したまま A → D'), btn: ['ArrowDown', 'Digit4'] },
+  nowD: { key: L('그대로 4를 눌러 D에 넣으세요', 'そのまま 4 でDに入れます'), touch: L('그대로 D를 탭', 'そのままDをタップ'), pad: L('그대로 A → D', 'そのまま A → D'), btn: ['Digit4'] },
+  brakeR: { key: L('S(브레이크)를 누른 채 2 → R (후진)', 'S（ブレーキ）を押したまま 2 → R（バック）'), touch: L('BRK를 누른 채 R을 탭', 'ブレーキを押したまま、Rをタップ'), pad: L('LT를 누른 채 B → R', 'LTを押したまま B → R'), btn: ['ArrowDown', 'Digit2'] },
+  nowR: { key: L('그대로 2를 눌러 R에 넣으세요', 'そのまま 2 でRに入れます'), touch: L('그대로 R을 탭', 'そのままRをタップ'), pad: L('그대로 B → R', 'そのまま B → R'), btn: ['Digit2'] },
+  pb: { key: L('Space로 주차 브레이크를 풀어요', 'Spaceでパーキングブレーキを戻します'), touch: L('「주차 브레이크」를 탭해서 풀어요', '「パーキング」をタップして戻します'), pad: L('X로 주차 브레이크를 풀어요', 'Xでパーキングブレーキを戻します'), btn: ['Space'] },
+  go: { key: L('E로 오른쪽 깜빡이 → C로 오른쪽 뒤 확인 → 출발', 'Eで右の合図 → Cで右後方を確認 → 発進'), touch: L('▷ 오른쪽 깜빡이 → 「확인 ▶」 → 출발', '▷ 右の合図 → 「確認 ▶」 → 発進'), pad: L('RB 오른쪽 깜빡이 → 오른쪽 스틱으로 확인 → 출발', 'RBで右の合図 → 右スティックで確認 → 発進'), btn: ['KeyE', 'KeyC'] },
+  creep: { key: L('브레이크를 떼면 천천히 움직여요. W로 살짝 가속', 'ブレーキを離すとゆっくり動きます。Wで軽くアクセル'), touch: L('BRK에서 손을 떼면 천천히 움직여요. GAS는 살짝 (누른 채 위로 밀면 깊게)', 'ブレーキを離すとゆっくり動きます。アクセルは軽く（押したまま上へずらすと深く）'), pad: L('LT를 놓으면 천천히 움직여요. RT는 살짝', 'LTを離すとゆっくり動きます。RTは軽く'), btn: ['ArrowUp'] },
+  back: { key: L('S를 짧게 톡톡 눌러 아주 천천히. A·D로 핸들, 거울과 후방 카메라를 봐요', 'Sを短くちょんちょんと押してごくゆっくり。A・Dでハンドル、ミラーとバックモニターを見ます'), touch: L('BRK를 누른 채 손가락을 조금 내리면 아주 천천히 가요. 핸들은 왼쪽 아래 원을 돌려요', 'ブレーキを押したまま指を少し下げるとごくゆっくり進みます。ハンドルは左下の円を回します'), pad: L('LT를 조금씩 놓으며 아주 천천히. 스틱으로 핸들', 'LTを少しずつ離してごくゆっくり。スティックでハンドル'), btn: ['Steer', 'ArrowDown'] },
+  park: { key: L('칸에 다 들어갔어요. 멈추고 1 (P)', '枠に入りました。止まって 1（P）'), touch: L('칸에 다 들어갔어요. 멈추고 P를 탭', '枠に入りました。止まってPをタップ'), pad: L('칸에 다 들어갔어요. 멈추고 Y (P)', '枠に入りました。止まって Y（P）'), btn: ['ArrowDown', 'Digit1'] },
+  notIn: { key: L('아직 칸에 다 안 들어갔어요. 2(R)로 조금 더, 또는 4(D)로 나와서 다시', 'まだ枠に収まっていません。2（R）でもう少し、または4（D）で出て直します'), touch: L('아직 칸에 다 안 들어갔어요. R로 조금 더, 또는 D로 나와서 다시', 'まだ枠に収まっていません。Rでもう少し、またはDで出て直します'), pad: L('아직 칸에 다 안 들어갔어요. B(R)로 조금 더, 또는 A(D)로 나와서 다시', 'まだ枠に収まっていません。B（R）でもう少し、またはA（D）で出て直します'), btn: ['Digit2', 'Digit4'] }
+};
+const touchBtns = [...document.querySelectorAll('#touch [data-k]')];
+function hint() {
+  let k = null; const m = mode(), tr = m && G.inLotStage() && G.LOT.tr;
+  if (SET.hints) {
+    if (tr) {
+      if (tr.done) k = null;
+      else if (tr.inBay && P.gear !== 'P' && !P.pbrake) k = 'park';
+      else if (tr.partial && (P.gear === 'P' || P.pbrake) && Math.abs(P.v) < 0.05) k = 'notIn';
+      else if (P.gear === 'P') k = P.brk > 0.15 ? 'nowR' : 'brakeR';
+      else if (P.gear === 'R') k = 'back';
+    } else if (P.gear === 'P' && P.v === 0) k = P.brk > 0.15 ? 'nowD' : 'brakeD';
+    else if (P.gear === 'D' && P.pbrake) k = 'pb';
+    else if (P.gear === 'D' && !started && P.blink !== -1 && m && m.depart) k = 'go';
+    else if (!started) k = 'creep';
+  }
+  if (Math.abs(P.v) > 3) started = true;
+  const h = k ? HINTS[k][G.input] || HINTS[k].key : '';
+  if (h !== st.hint) { st.hint = h; $('hint').textContent = h; }
+  const on = k && G.input === 'touch' ? HINTS[k].btn : null, sig = on ? on.join() : '';
+  if (sig !== st.hintKeys) { st.hintKeys = sig; for (const b of touchBtns) b.classList.toggle('pulse', !!on && on.includes(b.dataset.k)); }
+}
+
+// ---- HUD and minimap (pre-drawn real map, heading up)
+const gearEls = [...$('gears').children], mapC = $('map').getContext('2d'), lookEls = ['lookL', 'lookR', 'tZ', 'tC'].map($);
+const MAPS = 2, mapImg = document.createElement('canvas'), HX = G.HX, HZ = G.HZ;
+mapImg.width = Math.round(2 * HX * MAPS); mapImg.height = Math.round(2 * HZ * MAPS);
+{
+  const g = mapImg.getContext('2d'), m = (x, z) => [(x + HX) * MAPS, (z + HZ) * MAPS];
+  g.fillStyle = '#2a2e33'; g.fillRect(0, 0, mapImg.width, mapImg.height);
+  const fill = (pts, c) => { g.fillStyle = c; g.beginPath(); pts.forEach((p, i) => { const q = m(p[0], p[1]); i ? g.lineTo(...q) : g.moveTo(...q); }); g.closePath(); g.fill(); };
+  const AC = { ce: '#34433a', fo: '#2f4a33', pa: '#35503a', gr: '#35503a', pt: '#35503a', sc: '#40392f', pk: '#383b40', wa: '#2d4a63' };
+  for (const a of G.areaPolys) if (AC[a.k]) fill(a.pts, AC[a.k]);
+  { const r = G.COURSE.rect; fill([[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]], '#33463a'); }
+  for (const b of G.buildings) if (!b.skip) fill(b.pts, '#454a51');
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const e of net.edges) { g.strokeStyle = e.rank >= 5 ? '#d9d4c4' : e.rank >= 3 ? '#b9b6ad' : '#8f8d86'; g.lineWidth = Math.max(2.5, e.W) * MAPS; g.beginPath(); e.pts.forEach((p, i) => { const q = m(p[0], p[1]); i ? g.lineTo(...q) : g.moveTo(...q); }); g.stroke(); }
+  for (const J of net.juncs) if (J.poly) fill(J.poly, '#b9b6ad');
+  for (const p of G.COURSE.pads) fill(p.poly, '#b9b6ad');
+  g.strokeStyle = '#111'; g.lineWidth = 2.2 * MAPS; g.setLineDash([6, 5]);
+  for (const l of G.rail) { g.beginPath(); l.pts.forEach((p, i) => { const q = m(p[0], p[1]); i ? g.lineTo(...q) : g.moveTo(...q); }); g.stroke(); }
+  g.setLineDash([]);
+}
+G.mapImage = { canvas: mapImg, scale: MAPS, HX, HZ };
+const fmt = t => { t = Math.max(0, t); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`; };
+// the top-left corner stays clear for the room mirror: the next turn sits top centre, status under the minimap,
+// the instruction under way as a subtitle above the cluster; practice shows no score while driving
+const navEl = $('nav'), stat1 = $('stat1'), stat2 = $('stat2'), subEl = $('sub'), retryBtn = $('retryBtn'), hintEl = $('hint');
+// the hint sits above the instruction line, higher when that wraps onto a second line (narrow screens)
+function placeHint() {
+  hintEl.style.bottom = '';
+  if (!subEl.textContent) return;
+  const top = subEl.getBoundingClientRect().top; if (top < innerHeight / 2) return;   // (phones: it is up top)
+  const need = innerHeight - top + 8, base = parseFloat(getComputedStyle(hintEl).bottom) || 0;
+  if (need > base) hintEl.style.bottom = need + 'px';
+}
+addEventListener('resize', () => placeHint());
+function hud() {
+  const m = mode(), lot = m && G.inLotStage();
+  let s1 = '', s2 = '';
+  if (m && m.exam) { s1 = L(`${m.score}점`, `${m.score}点`); s2 = L(`검정 중 ${fmt(m.t)} · 합격선 70`, `検定中 ${fmt(m.t)}・合格ライン70`); }
+  else if (lot) { s1 = L(`${G.LOT.attempt}번째`, `${G.LOT.attempt}回目`); s2 = L(`주차 ${G.LOT.stats.parked}번`, `駐車 ${G.LOT.stats.parked}回`); }
+  else if (m && m.free) { s1 = L(`도착 ${arrived}`, `到着 ${arrived}`); s2 = m.st.name; }
+  else if (m) { s1 = m.st.name; s2 = L(`연습 중 ${fmt(m.t)}`, `練習中 ${fmt(m.t)}`); }
+  if (stat1.textContent !== s1) stat1.textContent = s1;
+  if (stat2.textContent !== s2) stat2.textContent = s2;
+  const sub = !m ? '' : lot ? L('초록색 빈 칸에 후진으로 넣고 P', '緑の空き枠にバックで入れてP') : m.free ? (tgt ? L(`목적지: ${tgt.name} — 왼쪽에 붙여 세우고 P 또는 주차 브레이크`, `目的地：${tgt.name} — 左に寄せて止め、Pかパーキングブレーキ`) : '') : (m.say || '');
+  if (subEl.textContent !== sub) { subEl.textContent = sub; placeHint(); }
+  retryBtn.hidden = !lot;
+  $('spd').textContent = Math.round(kmhOf(P.v));
+  $('lim').textContent = st.lastLimit;
+  $('rpm').firstChild.style.width = Math.min(100, P.rpm / 65) + '%';
+  gearEls.forEach(s => s.classList.toggle('on', s.textContent === P.gear));
+  const on = (G.time % 0.8) < 0.4;
+  $('bl').classList.toggle('on', on && (P.blink === 1 || P.hazard)); $('br').classList.toggle('on', on && (P.blink === -1 || P.hazard));
+  $('pbl').classList.toggle('on', P.pbrake);
+  $('pa').firstChild.style.height = P.thr * 100 + '%'; $('pk').firstChild.style.height = P.brk * 100 + '%';
+  if (wheelG && G.touchSteer === null) { wheelG.style.transform = `rotate(${-P.steer * 270}deg)`; wheelEl.setAttribute('aria-valuenow', Math.round(-P.steer * 100)); }
+  const lkL = G.time - G.looks.left < 1, lkR = G.time - G.looks.right < 1;
+  lookEls[0].classList.toggle('on', lkL); lookEls[1].classList.toggle('on', lkR); lookEls[2].classList.toggle('ok', lkL); lookEls[3].classList.toggle('ok', lkR);
+  $('whg').setAttribute('transform', `rotate(${-P.steer * 540})`);
+  const nt = lot ? null : nextTurn();
+  let nav = '';
+  if (nt && nt.turn !== 'G' && nt.d < 400) nav = `${nt.turn === 'L' ? L('↰ 좌회전', '↰ 左折') : nt.turn === 'R' ? L('↱ 우회전', '↱ 右折') : L('⮌ 유턴', '⮌ Uターン')} ${Math.max(0, Math.round(nt.d / 10) * 10)} m${nt.name ? ' · ' + nt.name : ''}`;
+  else if (m && m.free && tgt) nav = L(`↑ 목적지까지 ${Math.round(nt ? nt.d : hyp(tgt.x - P.x, tgt.z - P.z))} m`, `↑ 目的地まで ${Math.round(nt ? nt.d : hyp(tgt.x - P.x, tgt.z - P.z))} m`);
+  else if (nt) nav = L('↑ 직진', '↑ 直進');
+  if (navEl.textContent !== nav) navEl.textContent = nav;
+  $('map').hidden = !SET.minimap || lot;
+  if (!SET.minimap || lot) return;
+  const W = 340, c = mapC, sc = 0.625;
+  c.save(); c.clearRect(0, 0, W, W); c.translate(W / 2, W / 2 + 40); c.rotate(P.yaw); c.scale(sc, sc);
+  c.drawImage(mapImg, -(P.x + HX) * MAPS, -(P.z + HZ) * MAPS);
+  const mm = (x, z) => [(x - P.x) * MAPS, (z - P.z) * MAPS];
+  const route = activeRoute();
+  if (route) {
+    c.strokeStyle = '#3aa0ff'; c.lineWidth = 5 * MAPS; c.lineCap = 'round'; c.lineJoin = 'round'; c.globalAlpha = 0.9; c.beginPath();
+    let first = true; for (const ln of route) for (const p of ln.pts) { const q = mm(p[0], p[1]); if (first) { c.moveTo(...q); first = false; } else c.lineTo(...q); }
+    c.stroke(); c.globalAlpha = 1;
+  }
+  for (const J of net.signals) { if (J.mid || Math.abs(J.x - P.x) > 220 || Math.abs(J.z - P.z) > 220) continue; const s0 = net.sigState(J, 0, G.time); c.fillStyle = s0 === 'G' ? '#2ef0c0' : s0 === 'Y' ? '#ffc21a' : '#ff3a22'; const q = mm(J.x, J.z); c.beginPath(); c.arc(...q, 4 * MAPS, 0, 7); c.fill(); }
+  c.fillStyle = '#f5f5f0'; for (const n of G.npcs) { if (Math.abs(n.x - P.x) > 200 || Math.abs(n.z - P.z) > 200) continue; const q = mm(n.x, n.z); c.fillRect(q[0] - 3, q[1] - 3, 6, 6); }
+  for (const tr of G.trains.blockers) { const q = mm(tr.x, tr.z); c.fillStyle = '#ffcf33'; c.fillRect(q[0] - 6, q[1] - 6, 12, 12); }
+  if (m && m.free && tgt) { const q = mm(tgt.x, tgt.z); c.fillStyle = '#22e08a'; c.beginPath(); c.arc(...q, 9 * MAPS, 0, 7); c.fill(); }
+  c.restore();
+  c.save(); c.translate(W / 2, W / 2 + 40); c.fillStyle = '#ffd400'; c.strokeStyle = '#111'; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(0, -13); c.lineTo(8, 9); c.lineTo(-8, 9); c.closePath(); c.fill(); c.stroke(); c.restore();
+  c.save(); c.translate(W - 24, 24); c.rotate(P.yaw); c.fillStyle = '#e8352c'; c.beginPath(); c.moveTo(0, -14); c.lineTo(6, 2); c.lineTo(-6, 2); c.closePath(); c.fill(); c.fillStyle = '#f5f5f0'; c.font = '800 13px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('N', 0, 11); c.restore();
+}
+
+// ---- the car's own navi screen: the same map heading up with the route and the next turn, a few times a second;
+// in R it shows the back camera, as real cars do. Left alone where the HUD covers it (phones, the compact layout)
+const naviCv = G.naviTex.image, naviCx = naviCv.getContext('2d'), compact = matchMedia('(max-height: 520px)');
+let naviT = 0, naviBack = false, monWas = false;
+function drawNavi(dt, mon) {
+  const back = !!mon && !!G.backCam;
+  if (back !== naviBack) { naviBack = back; G.naviMat.map = back ? G.backCam.rt.texture : G.naviTex; G.naviMat.needsUpdate = true; }
+  if (back || P.view !== 0 || compact.matches) return;
+  naviT -= dt; if (naviT > 0) return; naviT = 0.25;
+  const c = naviCx, w = naviCv.width, h = naviCv.height, top = 32, bot = 26, mh = h - top - bot - 6;
+  c.fillStyle = '#10161e'; c.fillRect(0, 0, w, h);
+  c.save(); c.beginPath(); c.rect(6, top, w - 12, mh); c.clip();
+  c.fillStyle = '#2a2e33'; c.fillRect(6, top, w - 12, mh);
+  const cx = w / 2, cy = top + mh * 0.7, sc = 0.8, mm = (x, z) => [(x - P.x) * MAPS, (z - P.z) * MAPS];
+  c.translate(cx, cy); c.rotate(P.yaw); c.scale(sc, sc);
+  c.drawImage(mapImg, -(P.x + HX) * MAPS, -(P.z + HZ) * MAPS);
+  const route = activeRoute();
+  if (route) {
+    c.strokeStyle = '#3aa0ff'; c.lineWidth = 5 * MAPS; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath();
+    let first = true; for (const ln of route) for (const p of ln.pts) { const q = mm(p[0], p[1]); if (first) { c.moveTo(...q); first = false; } else c.lineTo(...q); }
+    c.stroke();
+  }
+  const m = mode();
+  if (m && m.free && tgt) { const q = mm(tgt.x, tgt.z); c.fillStyle = '#22e08a'; c.beginPath(); c.arc(...q, 8 * MAPS, 0, 7); c.fill(); }
+  c.restore();
+  c.save(); c.translate(cx, cy); c.fillStyle = '#ffd400'; c.strokeStyle = '#111'; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(0, -11); c.lineTo(7, 8); c.lineTo(-7, 8); c.closePath(); c.fill(); c.stroke(); c.restore();
+  c.textBaseline = 'middle';
+  c.fillStyle = '#161b22'; c.fillRect(6, 5, w - 12, top - 9);
+  c.fillStyle = '#ffd400'; c.font = '800 15px "M PLUS 1p",sans-serif';
+  c.fillText(navEl.textContent || L('경로 안내 없음', 'ルート案内なし'), 14, top / 2 + 1, w - 28);
+  c.fillStyle = '#161b22'; c.fillRect(6, h - bot - 1, w - 12, bot - 4);
+  const road = P.loc && P.loc.e && P.loc.e.name;
+  c.fillStyle = '#8fa4b8'; c.font = '700 12px "M PLUS 1p",sans-serif';
+  c.fillText(L('후추시', '府中市') + (road ? ` ${road}` : ''), 14, h - bot / 2 - 3, w - 120);
+  c.textAlign = 'right'; c.fillText('A/C 22.0°C', w - 14, h - bot / 2 - 3); c.textAlign = 'left';
+  G.naviTex.needsUpdate = true;
+}
+// the back monitor sits top centre under the next-turn line, sized from the screen, clear of the hints below
+// and of the touch controls on the sides
+function placeMonitor() {
+  const bc = G.backCam; if (!bc) return;
+  const w = innerWidth, h = innerHeight, d = 0.6, th = Math.tan(cam.fov * PI / 360), tw = th * cam.aspect;
+  // (on phones the instruction line is up there too: then the monitor goes under it)
+  const sr = subEl.textContent ? subEl.getBoundingClientRect() : null, under = sr && sr.top < h / 2 ? sr.bottom + 8 : 0;
+  const wpx = Math.max(170, Math.min(300, w * 0.21)), hpx = wpx / 1.6, top = Math.max(h < 520 ? 68 : 60, under);
+  const yc = 1 - 2 * (top + hpx / 2) / h, s = (2 * wpx / w) * tw * d / 0.245;
+  bc.screen.position.set(0, yc * th * d, -d); bc.frame.position.set(0, yc * th * d, -d - 0.001);
+  bc.screen.scale.set(s, s, 1); bc.frame.scale.set(s, s, 1);
+}
+
+// ---- sound (WebAudio, starts on the first tap or click). Two buses under the master volume: the car and the
+// world around it (engine, tyres, rain, horn, indicator, crossing bells, the crossing chirps), which ducks while
+// the voice speaks, and the signals that must always be heard (corner sensors, chimes). Each has a setting
+let ac = null, master, carBus, alertBus, eng, eng2, engG, hornG, rainG, roadG;
+G.muted = false;
+function initAudio() {
+  if (ac) { if (ac.state !== 'running' && ac.state !== 'closed') ac.resume().catch(() => {}); return; }   // (a phone call, the screen off)
+  try { ac = new AudioContext(); } catch (e) { return; }
+  if (G.sayUnlock) G.sayUnlock();
+  master = ac.createGain(); master.gain.value = SET.volume; master.connect(ac.destination);
+  carBus = ac.createGain(); carBus.gain.value = SET.vCar ?? 0.8; carBus.connect(master);
+  alertBus = ac.createGain(); alertBus.gain.value = SET.vAlert ?? 1; alertBus.connect(master);
+  const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 520;
+  engG = ac.createGain(); engG.gain.value = 0; f.connect(engG).connect(carBus);
+  eng = ac.createOscillator(); eng.type = 'sawtooth'; eng2 = ac.createOscillator(); eng2.type = 'square';
+  eng.connect(f); const g2 = ac.createGain(); g2.gain.value = 0.3; eng2.connect(g2).connect(f); eng.start(); eng2.start();
+  hornG = ac.createGain(); hornG.gain.value = 0; const hf = ac.createBiquadFilter(); hf.frequency.value = 1800; hornG.connect(hf).connect(carBus);
+  for (const fr of [415, 495]) { const o = ac.createOscillator(); o.type = 'square'; o.frequency.value = fr; o.connect(hornG); o.start(); }
+  // noise for rain and tyre roar
+  const buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const mk = (type, freq, q) => { const src = ac.createBufferSource(); src.buffer = buf; src.loop = true; const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = freq; fl.Q.value = q; const gg = ac.createGain(); gg.gain.value = 0; src.connect(fl).connect(gg).connect(carBus); src.start(); return gg; };
+  rainG = mk('bandpass', 2800, 0.6); roadG = mk('lowpass', 380, 0.7);
+}
+// a short tone, on the signal bus unless world is set (the car and the world around it)
+function beep(freq, dur, vol = 0.08, type = 'square', when = 0, to, world) {
+  if (!ac || G.muted) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + when;
+  o.type = type; o.frequency.setValueAtTime(freq, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(world ? carBus : alertBus); o.start(t); o.stop(t + dur + 0.02);
+}
+G.beep = beep;
+G.audioNodes = () => ({ ac, carBus, alertBus, master });   // (dev checks)
+const sfx = G.sfx = k => { if (k === 'bad') beep(220, 0.25, 0.06); else if (k === 'ok') { beep(880, 0.12, 0.05, 'sine'); beep(1320, 0.18, 0.05, 'sine', 0.11); } else if (k === 'tick') beep(1900, 0.02, 0.05, 'square', 0, null, true); else beep(140, 0.06, 0.08, 'square', 0, null, true); };
+let lastOn = false, bellT = 0, chirpT = 0;
+function audio(dt) {
+  if (!ac) return;
+  master.gain.setTargetAtTime(G.muted ? 0 : SET.volume, ac.currentTime, 0.05);
+  // while the voice speaks the car and the world step back (quickly), and come up again after (slowly)
+  carBus.gain.setTargetAtTime((SET.vCar ?? 0.8) * (G.speaking ? 0.35 : 1), ac.currentTime, G.speaking ? 0.06 : 0.3);
+  alertBus.gain.setTargetAtTime(SET.vAlert ?? 1, ac.currentTime, 0.05);
+  const t = ac.currentTime, on = (G.time % 0.8) < 0.4 && (P.blink || P.hazard);
+  if (on !== lastOn && (P.blink || P.hazard)) sfx('tick'); lastOn = on;
+  eng.frequency.setTargetAtTime(P.rpm / 22, t, 0.05); eng2.frequency.setTargetAtTime(P.rpm / 11, t, 0.05);
+  engG.gain.setTargetAtTime(!running ? 0 : 0.05 + P.thr * 0.06, t, 0.1);
+  hornG.gain.setTargetAtTime(running && keys.KeyF ? 0.05 : 0, t, 0.02);
+  rainG.gain.setTargetAtTime(running && G.env.weather === 'rain' ? 0.05 : 0, t, 0.3);
+  roadG.gain.setTargetAtTime(running ? Math.min(0.09, Math.abs(P.v) * 0.006) : 0, t, 0.2);
+  if (!running) return;
+  // 踏切 bell: カンカン, louder as you get closer
+  const ring = G.trains.ringing(P.x, P.z);
+  if (ring > 0) { bellT -= dt; if (bellT <= 0) { bellT = 0.42; beep(740, 0.28, 0.05 * ring, 'triangle', 0, null, true); beep(1110, 0.2, 0.025 * ring, 'sine', 0, null, true); } }
+  // crossing signals for the blind: ピヨピヨ on one axis, カッコー on the other, while walkers have green
+  chirpT -= dt;
+  if (chirpT <= 0) {
+    let best = null, bd = 45;
+    for (const J of net.signals) { if (J.mid) continue; const d = hyp(J.x - P.x, J.z - P.z); if (d < bd) { bd = d; best = J; } }
+    chirpT = 0.25;
+    if (best) for (const ph of [0, 1]) if (net.pedState(best, { phase: ph }, G.time) === 'go') {
+      const v = 0.03 * (1 - bd / 45);
+      if (ph === 0) { beep(2600, 0.07, v, 'sine', 0, 3300, true); beep(2600, 0.07, v, 'sine', 0.12, 3300, true); chirpT = 0.55; }
+      else { beep(1000, 0.16, v, 'sine', 0, null, true); beep(800, 0.22, v, 'sine', 0.22, null, true); chirpT = 1.1; }
+      break;
+    }
+  }
+}
+
+// ---- input
+const block = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'];
+const lotRetry = () => { const m = mode(); if (m && G.inLotStage() && !m.over) { G.LOT.retry(); for (const k in keys) keys[k] = false; } };
+addEventListener('keydown', e => {
+  if (block.includes(e.code) && running) e.preventDefault();
+  if (e.code === 'Escape') return running ? pause() : (mode() && !$('report').hidden ? null : resume());
+  if (!running) return;
+  G.input = 'key';
+  if (e.code === 'KeyM') { G.muted = !G.muted; G.toast(G.muted ? L('소리 끔', '消音') : L('소리 켬', '音あり')); }
+  if ((e.code === 'Enter' || e.code === 'Backspace') && !e.repeat) { lotRetry(); return; }
+  if (!e.repeat) G.press(e.code);
+  keys[e.code] = true;
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+// the touch pedals are analogue: a press gives a middle depth (an everyday stop on the brake, a gentle pull on
+// the accelerator); sliding the finger up presses deeper, down lighter (a lighter brake lets the car inch along)
+const tp = G.touchPed = { thr: null, brk: null }, pedBtns = [];
+const letGo = () => { for (const k in keys) keys[k] = false; for (const b of pedBtns) b.release(); G.touchSteer = null; };
+addEventListener('blur', letGo);
+// leaving the page (another app, a call, the screen off) pauses the drive and lets go of every pedal
+const away = () => { letGo(); if (running) pause(); if (ac && ac.state === 'running') ac.suspend().catch(() => {}); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) away(); });
+addEventListener('pagehide', away);
+// the touch steering wheel: turned by the finger, three quarters of a turn to full lock; let go, it stays where it
+// is (and comes back by itself as the car rolls, like a real wheel)
+const wheelEl = $('twheel'), wheelG = $('twg'), LOCK = 1.5 * PI;
+G.touchSteer = null;
+if (wheelEl) {
+  let a0 = 0, s0 = 0, turned = 0, id = null;
+  const ang = e => { const r = wheelEl.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); return Math.hypot(dx, dy) < 14 ? null : Math.atan2(dy, dx); };
+  wheelEl.addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); G.input = 'touch'; id = e.pointerId; try { wheelEl.setPointerCapture(id); } catch (er) { /* capture unsupported */ } a0 = ang(e); s0 = P.steer; turned = 0; G.touchSteer = s0; });
+  wheelEl.addEventListener('pointermove', e => {
+    if (e.pointerId !== id) return; const a = ang(e); if (a === null) return; if (a0 === null) { a0 = a; return; }
+    let d = a - a0; d -= Math.round(d / (2 * PI)) * 2 * PI; a0 = a; turned += d;   // clockwise on screen turns right
+    G.touchSteer = Math.max(-1, Math.min(1, s0 - turned / LOCK));
+    wheelG.style.transform = `rotate(${-G.touchSteer * 270}deg)`;
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) wheelEl.addEventListener(ev, e => { if (e.pointerId === id) { id = null; G.touchSteer = null; } });
+}
+let drag = null;
+cv.addEventListener('pointerdown', e => { drag = e.clientX; cv.setPointerCapture(e.pointerId); if (e.pointerType === 'touch') G.input = 'touch'; });
+cv.addEventListener('pointermove', e => { if (drag !== null) P.mlook = Math.max(-2.2, Math.min(2.2, (e.clientX - drag) * -0.006)); });
+const endDrag = () => { drag = null; P.mlook = 0; };
+cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
+for (const b of document.querySelectorAll('#touch button')) {
+  const k = b.dataset.k, ped = b.dataset.ped;
+  if (ped) {
+    const base = ped === 'brk' ? 0.55 : 0.3; let y0 = 0;
+    const set = d => { tp[ped] = d === null ? null : Math.max(0.1, Math.min(1, d)); b.style.setProperty('--d', tp[ped] || 0); };
+    b.release = () => set(null); pedBtns.push(b);
+    b.addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); G.input = 'touch'; try { b.setPointerCapture(e.pointerId); } catch (er) { /* capture unsupported */ } y0 = e.clientY; set(base); G.press(k); });
+    b.addEventListener('pointermove', e => { if (tp[ped] !== null) set(base + (y0 - e.clientY) / 160); });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => set(null));
+    continue;
+  }
+  b.addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); G.input = 'touch'; keys[k] = true; G.press(k); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => { keys[k] = false; });
+}
+
+// ---- menus: stages, the car picker, settings, pause and results
+const go = $('go'), startEl = $('start');
+const panels = { stages: $('stages'), settings: $('settings'), help: $('help') }, stageList = $('stagelist');
+const showPanel = name => { for (const k in panels) panels[k].hidden = k !== name; for (const b of document.querySelectorAll('[data-panel]')) b.setAttribute('aria-pressed', b.dataset.panel === name); };
+for (const b of document.querySelectorAll('[data-panel]')) b.addEventListener('click', () => showPanel(b.dataset.panel));
+const goText = () => restartPending ? L('새 차로 이 단계 처음부터', '新しい車でこのステージを最初から') : L('계속 운전하기', '運転を続ける');
+function resume() {
+  if (!mode()) return begin('p1');
+  if (restartPending) return begin(mode().st.id, mode().opts);   // another model was picked mid-stage
+  initAudio(); if (ac && ac.resume) ac.resume().catch(() => {}); G.sayPause(false);   // (speech paused with the game used to stay paused)
+  running = G.running = true; startEl.style.display = 'none'; $('hud').classList.add('on'); cv.focus(); preview.stop(); portrait();
+}
+function pause() {
+  running = G.running = false; letGo(); G.sayPause(true);
+  go.hidden = false; go.textContent = goText(); $('quit').hidden = false; startEl.style.display = ''; G.renderStages(stageList, st2 => begin(st2.id)); preview.start();
+}
+const togglePause = () => (running ? pause() : $('report').hidden && mode() ? resume() : null);
+function begin(id, opts) {
+  const st2 = G.stageById(id); if (!st2) return;
+  if (st2.choose) opts = { time: $('ftime').value, weather: $('fweather').value };
+  G.sayClear(); G.sayPause(false);
+  resetRules(); stageCar = carId; restartPending = false;
+  const s = G.startStage(id, opts); s.opts = opts;
+  arrived = 0; goal.visible = flag.visible = s.free; if (s.free) newGoal();
+  G.spawnTraffic(st2.where === 'lot' ? 0 : SET.traffic); G.spawnPeds(); G.spawnBikes(); G.env.resetHeadlights();
+  $('report').hidden = true;
+  resume();
+}
+G.ui = { begin, menu: () => { $('report').hidden = true; pause(); go.hidden = true; $('quit').hidden = true; }, paused: b => { running = G.running = !b; if (b) { letGo(); startEl.style.display = 'none'; } } };
+go.addEventListener('click', resume);
+// phones: fullscreen in landscape where the browser allows it (Android); held upright, a short suggestion to turn it
+// ---- offline play (PWA), where the game has its own address: not inside the Claude viewer (it allows no service
+// workers) nor from a file. Phones then keep every file and can put the game on the home screen
+const framed = (() => { try { return window.top !== window; } catch (e) { return true; } })();
+const appMode = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
+{
+  const man = document.querySelector('link[rel=manifest]'); if (man && G.lang === 'ko') man.href = 'manifest.ko.json';
+  let sw = null; try { sw = navigator.serviceWorker || null; } catch (e) { sw = null; }
+  const devShot = location.hash.includes('shot=') && !location.hash.includes('sw=1');
+  if (sw && /^https?:$/.test(location.protocol) && !framed && !devShot) {
+    const had = !!sw.controller;
+    const reg = () => sw.register('sw.js').catch(() => {});
+    if (document.readyState === 'complete') reg(); else addEventListener('load', reg);
+    // a new version took over while this one runs: it is used from the next start
+    sw.addEventListener('controllerchange', () => { if (had) $('updNote').hidden = false; });
+  }
+  // Android / Chrome offer the install; on an iPhone it is Share → Add to Home Screen
+  const btn = $('installBtn'); let ask = null;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; btn.textContent = G.mobile ? L('홈 화면에 추가', 'ホーム画面に追加') : L('앱으로 설치', 'アプリとしてインストール'); btn.hidden = false; });
+  btn.addEventListener('click', async () => { if (!ask) return; const a = ask; ask = null; btn.hidden = true; a.prompt(); try { await a.userChoice; } catch (er) { /* dismissed */ } });
+  addEventListener('appinstalled', () => { btn.hidden = true; G.toast(L('설치했어요. 오프라인에서도 열 수 있어요', 'インストールしました。オフラインでも開けます'), 'ok'); });
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  $('installNote').hidden = !(ios && !appMode && !framed && location.protocol === 'https:');
+}
+const fsBtn = $('fsBtn');
+if (fsBtn && G.mobile && document.fullscreenEnabled && !appMode) {   // (an installed game opens full screen already)
+  fsBtn.hidden = false;
+  fsBtn.addEventListener('click', () => {
+    const lock = () => { try { const o = screen.orientation; if (o && o.lock) o.lock('landscape').catch(() => {}); } catch (e) { /* not allowed here */ } };
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(lock).catch(() => {});
+  });
+  document.addEventListener('fullscreenchange', () => { fsBtn.textContent = document.fullscreenElement ? L('전체 화면 끝내기', '全画面をやめる') : L('전체 화면으로', '全画面で遊ぶ'); });
+}
+const rot = document.createElement('div'); rot.id = 'rotate'; rot.className = 'panel'; rot.hidden = true;
+rot.textContent = L('휴대폰을 가로로 돌리면 운전하기 쉬워요', 'スマートフォンを横向きにすると運転しやすくなります'); document.body.appendChild(rot);
+let rotT = 0;
+const portrait = () => { const up = G.mobile && running && innerHeight > innerWidth; if (up && rot.hidden) { rot.hidden = false; clearTimeout(rotT); rotT = setTimeout(() => { rot.hidden = true; }, 6000); } else if (!up) rot.hidden = true; };
+addEventListener('resize', portrait);
+// leaving a stage from the menu: free and road practice end normally, a lesson is "practice over", an exam is stopped
+$('quit').addEventListener('click', () => { startEl.style.display = 'none'; const m = mode(); G.finishStage(m && m.free ? 'done' : 'quit'); });
+$('helpBtn').addEventListener('click', pause);
+retryBtn.addEventListener('click', () => { G.input = matchMedia('(pointer: coarse)').matches ? 'touch' : G.input; lotRetry(); });
+G.buildSettings($('setform'), key => {
+  if (key === 'lang') { location.reload(); return; }
+  if (key === 'quality') applyQuality(); else if (key === 'fov') resize();
+  else if (key === 'brands') renderPicker(); else if (key === 'allOpen') G.renderStages(stageList, s => begin(s.id));
+  else if (key === 'volume' && master) master.gain.value = SET.volume;
+});
+
+// ---- car picker with a studio turntable showroom preview (starts at 3/4 front hero angle)
+const preview = (() => {
+  const pc = $('preview'), pr = new T.WebGLRenderer({ canvas: pc, antialias: true, alpha: true });
+  pr.setPixelRatio(Math.min(devicePixelRatio, G.mobile ? 1.5 : 2)); pr.outputEncoding = T.sRGBEncoding; pr.toneMapping = T.ACESFilmicToneMapping; pr.toneMappingExposure = 1.08;
+  pr.shadowMap.enabled = true; pr.shadowMap.type = G.mobile ? T.PCFShadowMap : T.PCFSoftShadowMap;
+  const sc = new T.Scene();
+  sc.add(new T.HemisphereLight(0xf4f8ff, 0x8f887c, 0.85));
+  const dl = new T.DirectionalLight(0xfff8ee, 2.35); dl.position.set(-4.5, 7, 5.5);
+  dl.castShadow = true; dl.shadow.mapSize.set(G.mobile ? 512 : 1024, G.mobile ? 512 : 1024); dl.shadow.bias = -0.0005;
+  Object.assign(dl.shadow.camera, { left: -3.5, right: 3.5, top: 3.5, bottom: -3.5, near: 1, far: 18 });
+  sc.add(dl);
+  const rim = new T.DirectionalLight(0xd2e6ff, 1.35); rim.position.set(5, 3.5, -5); sc.add(rim);
+  const padTex = G.tex(512, 512, (g, w, h) => {
+    const gr = g.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, w / 2);
+    gr.addColorStop(0, '#f2f0ea'); gr.addColorStop(0.68, '#e3dfd7'); gr.addColorStop(0.92, '#d5d1c8'); gr.addColorStop(1, 'rgba(213,209,200,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  }, false);
+  const floor = new T.Mesh(new T.CircleGeometry(4.4, 64).rotateX(-PI / 2), new T.MeshStandardMaterial({ map: padTex, transparent: true, roughness: 0.45, metalness: 0.08, envMapIntensity: 0.9 }));
+  floor.receiveShadow = true; sc.add(floor);
+  const ring = new T.Mesh(new T.RingGeometry(2.55, 2.63, 72).rotateX(-PI / 2), new T.MeshStandardMaterial({ color: G.C(0x00a040), roughness: 0.4, metalness: 0.3, transparent: true, opacity: 0.45 }));
+  ring.position.y = 0.004; sc.add(ring);
+  const pcam = new T.PerspectiveCamera(29, 1.6, 0.1, 50);
+  let show = null, raf = 0, ang = -2.28, last = 0;
+  const set = (id, color) => {
+    const first = !show || show.id !== id;
+    if (show) sc.remove(show.g);
+    sc.environment = G.scene.environment;
+    show = G.buildCar(id, color, { noAdd: true, noGlow: true }); sc.add(show.g);
+    if (first) ang = -2.28; // greet the player from a 3/4 front-left hero angle instead of the rear tailgate
+  };
+  const frame = (now) => {
+    raf = requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now; ang += dt * 0.32;
+    if (sc.environment !== G.scene.environment) sc.environment = G.scene.environment;
+    const w = pc.clientWidth, h = pc.clientHeight; if (w && pc.width !== Math.round(w * pr.getPixelRatio())) { pr.setSize(w, h, false); pcam.aspect = w / h; pcam.updateProjectionMatrix(); }
+    if (show) { show.g.rotation.y = ang; const s = show.s, d = 2.95 + s.L * 0.92; pcam.position.set(Math.sin(0.5) * d, 0.98 + s.H * 0.38, Math.cos(0.5) * d); pcam.lookAt(0, s.H * 0.41, 0); }
+    pr.render(sc, pcam);
+  };
+  return { set, start() { last = performance.now(); if (!raf) raf = requestAnimationFrame(frame); }, stop() { cancelAnimationFrame(raf); raf = 0; } };
+})();
+const picker = $('cars'), swatches = $('swatch');
+// a new colour is repainted where you stand; a different model mid-stage restarts that stage when you
+// carry on (picking the stage's own car again cancels that)
+function choose(id, color) {
+  const s = G.CARS[id], sameModel = P.id === id; carId = id; carColor = color != null && s.colors.includes(color) ? color : s.colors[0];
+  G.store.set('pd.car', id); G.store.set('pd.color', carColor);
+  G.setPlayerCar(id, carColor); G.env.resetHeadlights();
+  const m = mode(), live = m && !m.over;
+  if (live) { restartPending = id !== stageCar; if (!go.hidden) go.textContent = goText(); }
+  else if (!sameModel) { if (m && m.st.where === 'course') G.spawnCourse(); else G.spawn(); }
+  preview.set(id, carColor);
+  for (const b of picker.children) b.setAttribute('aria-pressed', b.dataset.id === id);
+  $('carname').textContent = `${G.carMaker(id)} ${G.carName(id)}`.trim(); $('cartype').textContent = s.type;
+  $('carblurb').textContent = s.blurb;
+  $('carspec').textContent = L(`길이 ${s.L.toFixed(2)}m · 폭 ${s.W.toFixed(2)}m · 높이 ${s.H.toFixed(2)}m · 최소회전반경 ${s.turn}m · ${Math.round(s.kw * 1.36)}마력 · ${s.kg}kg · 난이도 ${s.rank}`, `全長 ${s.L.toFixed(2)}m・全幅 ${s.W.toFixed(2)}m・全高 ${s.H.toFixed(2)}m・最小回転半径 ${s.turn}m・${Math.round(s.kw * 1.36)}馬力・${s.kg}kg・難しさ ${s.rank}`);
+  swatches.innerHTML = '';
+  for (const c of s.colors) { const b = document.createElement('button'); b.className = 'sw'; b.style.background = '#' + c.toString(16).padStart(6, '0'); b.setAttribute('aria-label', L('색상', '色')); b.setAttribute('aria-pressed', c === carColor); b.onclick = () => choose(id, c); swatches.appendChild(b); }
+}
+function renderPicker() {
+  picker.innerHTML = '';
+  for (const id of G.PLAYABLE) {
+    const s = G.CARS[id], b = document.createElement('button'); b.className = 'pick'; b.dataset.id = id;
+    const n = document.createElement('b'); n.textContent = G.carName(id); const d = document.createElement('span'); d.textContent = `${G.carMaker(id) ? G.carMaker(id) + ' · ' : ''}${s.type}`;
+    b.append(n, d); b.onclick = () => choose(id); picker.appendChild(b);
+  }
+  choose(carId, carColor);
+}
+renderPicker();
+G.renderStages(stageList, s => begin(s.id));
+showPanel('stages');
+
+// ---- one simulation step (also used by the headless test autopilot)
+function step(dt) {
+  G.time += dt;
+  G.updateLamps(); G.updatePlayer(dt); G.trains.update(dt); G.updateTraffic(dt); G.updatePeds(dt); G.updateBikes(dt);
+  rules(dt); G.updateHazard(dt, r => r === 'wait' ? good('hz', L('위험 예측 OK — 멈춰서 아이가 다 건널 때까지 기다렸어요', '危険予測OK — 止まって、子どもが渡り終えるまで待てました'))
+    : r === 'stop' ? good('hz', L('잘 멈췄어요. 아이가 다 건널 때까지 기다리면 더 좋아요', 'よく止まれました。子どもが渡り終えるまで待つとさらに良いです'))
+    : r === 'slow' ? warn('hzslow', L('속도는 줄였어요. 공 뒤에는 아이가 와요 — 멈춰서 기다려요', '速度は落とせました。ボールのあとには子どもが来ます — 止まって待ちましょう'))
+    : soft('hazard', L('공이 굴러오면 아이가 따라 나와요. 미리 멈춰요', 'ボールが出てきたら子どもが続きます。手前で止まりましょう')));
+  G.modeUpdate(dt); hint(); updateRoute();
+}
+G.step = step;
+G.fade = fn => { const f = $('fade'); f.classList.add('on'); setTimeout(() => { fn(); setTimeout(() => f.classList.remove('on'), 150); }, 420); };
+// ---- loop
+let last = performance.now(), frame = 0, fpsT = 0, fpsN = 0;
+const v = new T.Vector3(), q = new T.Quaternion();
+let menuFrames = 0, dynT = 0, dynN = 0;
+function loop(now) {
+  requestAnimationFrame(loop);
+  const real = Math.min(0.25, (now - last) / 1000), dt = Math.min(0.05, real); last = now;   // (a longer gap: the tab was away)
+  fpsT += real; fpsN++; if (fpsT > 1) { G.fps = Math.round(fpsN / fpsT); fpsT = 0; fpsN = 0; }
+  G.pollPad(dt, togglePause);
+  const prof = G.profile();
+  if (running) {
+    // the simulation runs in steps of at most 1/30 s, so a slow phone keeps real time (up to four steps a frame)
+    let left = G.hold ? 0 : Math.min(real, 4 / 30); while (left > 1e-4) { const h = Math.min(1 / 30, left); step(h); left -= h; }   // (G.hold: dev screenshots freeze the moment)
+    if (frame % 3 === 0) hud();
+    flag.position.y = 4 + Math.sin(G.time * 3) * 0.4; flag.rotation.y += dt;
+  }
+  audio(dt);
+  // the menu covers the whole screen: after a couple of frames behind it (shaders warmed up) the city is not drawn;
+  // paused under a result card it is redrawn only now and then
+  const menu = startEl.style.display !== 'none';
+  if (menu ? ++menuFrames > 2 : !running && frame % 12) { frame++; return; }
+  if (!menu) menuFrames = 0;
+  G.car.updateMatrixWorld(true);
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
+  if (G.camOverride) G.camOverride(cam);
+  else if (P.view === 0) { G.eye.getWorldPosition(v); G.eye.getWorldQuaternion(q); cam.position.copy(v); cam.quaternion.copy(q); }
+  else if (P.view === 1) { cam.position.set(P.x - fx * (P.len + 5), 2.6 + G.carSpec.H, P.z - fz * (P.len + 5)); cam.lookAt(P.x + fx * 6, 1.2, P.z + fz * 6); }
+  else { cam.position.set(P.x - fx * 3.5, 10.5, P.z - fz * 3.5); cam.lookAt(P.x + fx * 2.5, 0, P.z + fz * 2.5); }
+  G.env.update(dt, cam);
+  G.drawPeds(); G.drawBikes();
+  G.sky.position.copy(cam.position);
+  const focus = G.camOverride ? cam.position : P;
+  { const sn = G.sun, px = Math.round(focus.x / 4) * 4, pz = Math.round(focus.z / 4) * 4, sd = G.env.sunDir || G.sunDir; sn.target.position.set(px, 0, pz); sn.position.set(px + sd.x * 300, sd.y * 300, pz + sd.z * 300); sn.target.updateMatrixWorld(); }
+  if (frame % 2 === 0) G.lodUpdate(cam.position);
+  if (frame % prof.sEvery === 0) renderer.shadowMap.needsUpdate = true;
+  if (P.view === 0 && running && G.mirrors.length && frame % prof.mEvery === 0) { const mi = G.mirrors[frame % G.mirrors.length]; renderer.setRenderTarget(mi.rt); renderer.render(G.scene, mi.cam); renderer.setRenderTarget(null); }
+  // back monitor in R (not in the exams, where you look for yourself)
+  const bc = G.backCam, mon = !!bc && P.view === 0 && P.gear === 'R' && SET.backcam && !(mode() && mode().exam) && !G.camOverride;
+  G.guideUpdate(mon); drawNavi(dt, mon); if (mon && (!monWas || frame % 15 === 0)) placeMonitor(); monWas = mon;
+  if (bc) { bc.screen.visible = bc.frame.visible = mon; if (mon && (prof.mEvery === 1 || frame % prof.mEvery === 1)) { renderer.setRenderTarget(bc.rt); renderer.render(G.scene, bc.cam); renderer.setRenderTarget(null); } }
+  renderer.render(G.scene, cam);
+  post.render(G.scene, cam);
+  frame++;
+  // 'auto': every two seconds of driving, nudge the resolution toward the profile's frame rate
+  if (running && prof.dyn && !G.noDyn && real < 0.2) {
+    dynT += real; dynN++;
+    if (dynT > 2) {
+      const fps = dynN / dynT, pr = renderer.getPixelRatio(), max = Math.min(devicePixelRatio, prof.dpr[1]);
+      const np = fps < prof.dyn * 0.9 ? Math.max(prof.dpr[0], pr - (fps < prof.dyn * 0.6 ? 0.25 : 0.1)) : fps > prof.dyn * 1.3 ? Math.min(max, pr + 0.1) : pr;
+      if (Math.abs(np - pr) > 0.01) { renderer.setPixelRatio(np); resize(); }
+      G.dynInfo = { fps: Math.round(fps), pr: +np.toFixed(2) }; dynT = 0; dynN = 0;
+    }
+  } else { dynT = 0; dynN = 0; }
+}
+const boot = () => {
+  if (location.hash.includes('shot=')) G.noDyn = true;   // headless checks: a fixed resolution
+  applyQuality(); G.lodUpdate(cam.position); G.bootT = performance.now();
+  go.disabled = false; go.textContent = L('이어서 운전하기', '続きから運転'); go.hidden = true; $('quit').hidden = true;
+  G.drawPeds(); renderer.shadowMap.needsUpdate = true;
+  for (const mi of G.mirrors) { renderer.setRenderTarget(mi.rt); renderer.render(G.scene, mi.cam); } renderer.setRenderTarget(null);
+  preview.start();
+  requestAnimationFrame(loop);
+};
+G.debug = { get score() { return mode() ? mode().score : 100; }, rules, st, newGoal, get route() { return activeRoute(); }, get tgt() { return tgt; }, cam, renderer, begin };
+boot();
+// dev hook for headless checks: index.html#shot=driver|top|chase&stage=id&run=SECONDS&at=x,z,h&car=id&look=rad&time=night&weather=rain
+// (&test=name runs tools/name.js instead of the autopilot)
+if (location.hash.includes('shot=')) {
+  const h = Object.fromEntries(location.hash.slice(1).split('&').map(kv => kv.split('=')));
+  if (h.car && G.CARS[h.car]) choose(h.car);
+  if (h.qual && G.PROFILES[h.qual]) { SET.quality = h.qual; applyQuality(); }
+  begin(h.stage || 'r1', h.time || h.weather ? { time: h.time || 'day', weather: h.weather || 'clear' } : undefined);
+  const after = () => {
+    if (h.at) { const [x, z, hh] = h.at.split(',').map(Number); G.camOverride = c => { c.position.set(x, hh || 60, z + (hh || 60) * 0.35); c.lookAt(x, 0, z); }; }
+    else if (h.follow === 'bike') G.camOverride = c => { const b = G.bikes.slice().sort((a, b2) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b2.x - P.x, b2.z - P.z))[0]; c.position.set(b.x + 3.2, 2.2, b.z + 3.2); c.lookAt(b.x, 0.9, b.z); };
+    else if (h.shot === 'top') G.camOverride = c => { c.position.set(P.x, 55, P.z + 20); c.lookAt(P.x, 0, P.z); };
+    else if (h.shot === 'chase') P.view = 1;
+    else if (h.shot === 'high') P.view = 2;
+    if (h.look) P.mlook = +h.look;
+  };
+  if (h.test && /^[a-z0-9_-]+$/.test(h.test)) { const s = document.createElement('script'); s.src = `tools/${h.test}.js`; s.onload = after; document.body.appendChild(s); }
+  else if (h.run) { const s = document.createElement('script'); s.src = 'tools/autotest.js'; s.onload = () => { window.AT.start = () => {}; const res = window.AT.run(+h.run); res.stage = mode() && mode().st.id; res.log2 = mode() ? mode().log.map(l => l.t) : []; res.bikes = G.bikes.filter(b => Math.hypot(b.x - P.x, b.z - P.z) < 150).length; res.fps = G.fps; res.npc = G.npcs.length; document.title = JSON.stringify(res).slice(0, 1400); after(); }; document.body.appendChild(s); }
+  else after();
+}
+}

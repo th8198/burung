@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>페이퍼 드라이버 연습 — 후추 면허시험장</title>
+<meta name="claude:search" content="A practice game for Japanese paper drivers on the real streets of Fuchu, Tokyo, built from OpenStreetMap. Start with back-in parking at a supermarket (retry from the same spot, see which side came closest), drive to real places by day, at dusk, at night and in the rain, then the driving-school course lessons (S-curve, crank, garage, parallel parking, level crossing) and the two exams. Japanese and Korean, with spoken directions, a back monitor and corner sensors. Pick a real Japanese car such as an N-BOX, Jimny, Yaris or Alphard. Also called a paper driver trainer, ペーパードライバー練習 or 教習所 game.">
+<meta name="theme-color" content="#1c1f23">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="ペーパー練習">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+1p:wght@500;800&family=Noto+Sans+KR:wght@400;700;900&family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE game, a calm driving-school instructor rather than an arcade
+   IDEA the green-and-yellow beginner mark and a Japanese car's instrument cluster
+   PICTURE the live 3D road from the right-hand driver's seat, wheel and mirrors included
+   COLOUR asphalt charcoal, white, beginner green #00a040 and yellow #ffd400, signal red
+   TYPE M PLUS 1p for numbers and signage, Noto Sans JP / KR for text
+   LAYOUT full-bleed scene; the top left stays clear for the room mirror: next turn top centre, map top right
+   with the status under it, cluster bottom centre; phones get touch pads */
+:root{color-scheme:dark;--ink:#f5f5f0;--mute:#c3c5be;--panel:rgba(15,18,23,.82);--line:rgba(255,255,255,.16);--g:#00a040;--y:#ffd400;--r:#e8352c;--num:"M PLUS 1p",system-ui,sans-serif;--txt:"Noto Sans JP","Noto Sans KR","M PLUS 1p",system-ui,sans-serif}
+html:lang(ko){--txt:"Noto Sans KR","Noto Sans JP","M PLUS 1p",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:#1c1f23;color:var(--ink);font:15px/1.5 var(--txt);overflow:hidden;user-select:none;-webkit-user-select:none}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.panel{background:linear-gradient(180deg,rgba(22,26,33,.86),rgba(13,16,21,.88));border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 28px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.08);backdrop-filter:blur(10px)}
+#hud{visibility:hidden}
+#hud.on{visibility:visible}
+#nav{position:fixed;left:50%;top:14px;transform:translateX(-50%);padding:7px 18px;border-radius:999px;font:800 18px/1.2 var(--num);color:var(--y);white-space:nowrap;max-width:calc(100vw - 420px);overflow:hidden;text-overflow:ellipsis}
+#nav:empty{display:none}
+#map{position:fixed;right:14px;top:14px;width:170px;height:170px;border-radius:14px;border:1px solid var(--line);background:var(--panel)}
+#status{position:fixed;right:14px;top:194px;width:170px;padding:7px 12px;display:grid;gap:1px}
+#status b{font:800 20px/1.15 var(--num)}
+#status small{font-size:12.5px;color:var(--mute);line-height:1.3}
+#status:has(b:empty){display:none}
+#retryBtn{position:fixed;right:14px;top:14px;height:48px;padding:0 16px;color:var(--ink);font:800 15px/1 var(--txt);cursor:pointer}
+#retryBtn[hidden]{display:none}
+#toasts{position:fixed;left:50%;top:60px;transform:translateX(-50%);display:grid;gap:6px;justify-items:center;width:min(460px,calc(100vw - 420px));pointer-events:none}
+.t{padding:7px 16px;border-radius:999px;font-weight:700;font-size:14px;background:var(--panel);border:1px solid var(--line);animation:pop .25s ease-out;text-align:center}
+.t.bad{background:#b3261e}
+.t.ok{background:#0a7a4f}
+.t.warn{background:#7d6300}
+@keyframes pop{from{transform:translateY(-8px);opacity:0}}
+#sub{position:fixed;left:50%;bottom:114px;transform:translateX(-50%);padding:6px 16px;border-radius:12px;background:rgba(10,12,14,.66);font-size:15px;font-weight:700;width:max-content;max-width:min(680px,calc(100vw - 440px));text-align:center;text-wrap:balance}
+#sub:empty{display:none}
+#hint{position:fixed;left:50%;bottom:158px;transform:translateX(-50%);padding:8px 16px;border-radius:999px;background:var(--panel);border:1px solid var(--y);font-size:14px;width:max-content;max-width:calc(100vw - 32px);text-align:center}
+#hint:empty{display:none}
+#cluster{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:center;gap:15px;padding:11px 20px}
+#lim{width:56px;height:56px;flex:none;border-radius:50%;background:#fff;border:6px solid #d0102c;box-shadow:0 3px 10px rgba(0,0,0,.35);display:grid;place-items:center;color:#1d3e8f;font:800 21px/1 var(--num)}
+#spd{font:800 46px/1 var(--num);min-width:2.3ch;text-align:right;font-variant-numeric:tabular-nums;text-shadow:0 2px 10px rgba(127,209,255,.22)}
+#rpm{height:5px;width:86px;border-radius:3px;background:rgba(255,255,255,.14);margin-top:5px;overflow:hidden}
+#rpm i{display:block;height:100%;width:10%;background:linear-gradient(90deg,#52c2ff,#fff 70%,var(--r))}
+#gears{display:flex;gap:4px;font:800 18px/1 var(--num)}
+#gears span{width:28px;height:31px;display:grid;place-items:center;border-radius:7px;color:#6d7278;background:rgba(255,255,255,.04)}
+#gears span.on{background:var(--ink);color:#111;box-shadow:0 2px 8px rgba(255,255,255,.25)}
+.lamp{width:30px;height:30px;flex:none;opacity:.16}
+.lamp.on{opacity:1}
+#pbl{border:3px solid var(--r);border-radius:50%;display:grid;place-items:center;color:var(--r);font:800 14px/1 var(--num)}
+#pedals{position:fixed;left:14px;bottom:14px;display:flex;gap:10px;align-items:flex-end;padding:10px 12px}
+.ped{width:16px;height:76px;border-radius:8px;background:rgba(255,255,255,.12);position:relative;overflow:hidden}
+.ped i{position:absolute;left:0;right:0;bottom:0;height:0}
+#pa i{background:var(--g)}
+#pk i{background:var(--r)}
+.pl{font-size:12px;color:var(--mute);text-align:center;margin-top:3px}
+#wh{width:58px;height:58px}
+#helpBtn{position:fixed;right:14px;bottom:14px;color:var(--ink);font:700 14px/1 var(--txt);padding:0 14px;height:44px;cursor:pointer}
+#helpBtn:focus-visible,#retryBtn:focus-visible,.go:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+/* 目視 confirmation: shows once the head has turned far enough to count */
+.look{position:fixed;top:42%;padding:8px 14px;border-radius:999px;background:#0a7a4f;color:#fff;font:800 15px/1 var(--txt);opacity:0;transform:scale(.92);transition:opacity .15s,transform .15s;pointer-events:none}
+.look.on{opacity:1;transform:none}
+#lookL{left:14px}
+#lookR{right:14px}
+#start{position:fixed;inset:0;display:grid;place-items:center;padding:18px;overflow:auto;background:linear-gradient(155deg,rgba(14,18,24,.78),rgba(16,22,28,.64)),url('textures/title.jpg') center/cover no-repeat}
+html.no-photos #start{background:linear-gradient(160deg,rgba(14,16,19,.92),rgba(14,16,19,.75))}
+.card{display:grid;grid-template-columns:minmax(0,410px) minmax(0,1fr);gap:28px;max-width:1060px;width:100%;padding:26px;background:rgba(248,247,242,.96);color:#1b1d20;border:1px solid rgba(255,255,255,.65);border-radius:24px;box-shadow:0 26px 72px rgba(0,0,0,.48);backdrop-filter:blur(12px)}
+.garage{display:flex;flex-direction:column;gap:10px}
+#preview{width:100%;aspect-ratio:16/10;border-radius:18px;background:radial-gradient(ellipse at 50% 28%,#ffffff,#ebe8e0 62%,#d6d1c7);box-shadow:inset 0 1px 0 #fff,0 6px 20px rgba(0,0,0,.08);display:block}
+.hero-art{height:112px;border-radius:16px;margin-bottom:14px;background:linear-gradient(90deg,rgba(18,24,28,.48),rgba(18,24,28,.08) 60%),url('textures/title.jpg') center 52%/cover no-repeat;display:flex;align-items:flex-end;padding:12px 16px;box-shadow:0 6px 18px rgba(0,0,0,.12);position:relative;overflow:hidden}
+html.no-photos .hero-art{display:none}
+.hero-badge{display:inline-flex;align-items:center;gap:8px;background:rgba(16,20,24,.78);color:#f7f7f2;padding:5px 12px;border-radius:999px;font:800 12.5px/1 var(--txt);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.18)}
+.wakaba-ico{width:13px;height:15px;display:inline-block;background:linear-gradient(90deg,#ffd400 50%,#00a040 50%);clip-path:polygon(50% 22%,0 0,0 68%,50% 100%,100% 68%,100% 0)}
+.carhead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+#carname{font:900 22px/1.15 var(--txt);margin:0}
+#cartype{font:700 13px/1 var(--txt);color:#00803a}
+#carblurb{margin:0;font-size:14px}
+#carspec{margin:0;font-size:12.5px;color:#5d605a}
+#swatch{display:flex;gap:7px;flex-wrap:wrap}
+.sw{width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #b8b5ab;cursor:pointer;padding:0}
+.sw[aria-pressed="true"]{box-shadow:0 0 0 3px #1b1d20}
+#cars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.pick{text-align:left;border:1px solid #d3d0c6;background:#fff;border-radius:10px;padding:7px 10px;cursor:pointer;color:#1b1d20;font:inherit}
+.pick b{display:block;font-size:14px}
+.pick span{display:block;font-size:11.5px;color:#6b6e67}
+.pick[aria-pressed="true"]{border-color:#00a040;background:#e9f5ec;box-shadow:inset 0 0 0 1px #00a040}
+.pick:focus-visible,.sw:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.card h1{font:900 clamp(30px,4.6vw,46px)/1.05 var(--txt);letter-spacing:-.02em;margin:0 0 6px;text-wrap:balance}
+.card .sub{font:800 15px/1.3 var(--num);color:#00803a;margin:0 0 12px}
+.card p{margin:0 0 14px;max-width:62ch}
+.keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 20px;font-size:14px;margin-bottom:14px}
+.keys div{display:flex;gap:8px;align-items:center}
+.keys b{display:flex;gap:3px;flex:none}
+kbd{font:800 12px/1.6 var(--num);background:#fff;border:1px solid #c9c6bb;border-bottom-width:3px;border-radius:6px;padding:0 6px;min-width:24px;text-align:center;color:#1b1d20}
+.steps{background:#e9f5ec;border-radius:12px;padding:10px 14px;font-size:14px;margin-bottom:12px}
+.steps b{color:#00803a}
+.go{height:52px;padding:0 28px;border:0;border-radius:12px;background:var(--g);color:#fff;font:900 18px/1 var(--txt);cursor:pointer}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.go.alt{background:#2a2d31}
+.go:disabled{background:#8a8d86;cursor:wait}
+.note{font-size:13px;color:#5d605a;margin-top:10px}
+.tabs{display:flex;gap:6px;margin:4px 0 12px;flex-wrap:wrap}
+.tab{height:40px;padding:0 16px;border-radius:999px;border:1px solid #cfccc2;background:#fff;color:#1b1d20;font:800 14px/1 var(--txt);cursor:pointer}
+.tab[aria-pressed="true"]{background:#1b1d20;color:#fff;border-color:#1b1d20}
+.tab:focus-visible,.stage:focus-visible,.go:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+#stagelist{display:grid;gap:6px;max-height:min(52vh,520px);overflow:auto;padding-right:4px}
+.grp{font:800 13px/1.2 var(--txt);color:#00803a;margin:10px 0 2px}
+.grp:first-child{margin-top:0}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;text-align:left;border:1px solid #d3d0c6;background:#fff;border-radius:12px;padding:9px 12px;cursor:pointer;color:#1b1d20;font:inherit}
+.stage b{font-size:15px}
+.stage span{grid-column:1;font-size:12.5px;color:#5d605a}
+.stage em{grid-column:2;grid-row:1/3;align-self:center;font:800 12px/1 var(--num);font-style:normal;color:#6b6e67;background:#efede6;border-radius:999px;padding:6px 10px;white-space:nowrap}
+.stage em.done{background:#e1f3e6;color:#00803a}
+.stage em.rec{background:var(--y);color:#1b1d20}
+.stage.rec{border:2px solid #00a040;background:#f1faf3}
+.stage.exam{border-color:#e0b44a;background:#fffaf0}
+.stage:hover:not(:disabled){border-color:#00a040}
+.stage:disabled{opacity:.5;cursor:not-allowed}
+#freeopts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:#5d605a;margin-bottom:8px}
+#freeopts select,.srow select{height:34px;border-radius:8px;border:1px solid #cfccc2;background:#fff;font:inherit;font-size:14px;color:#1b1d20;padding:0 8px}
+.set{border:1px solid #dedbd2;border-radius:12px;padding:8px 12px 10px;margin:0 0 10px}
+.set legend{font:800 13px/1 var(--txt);color:#00803a;padding:0 4px}
+.srow{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) 4.5em;align-items:center;gap:10px;font-size:14px;min-height:36px}
+.srow input[type=range]{width:100%;accent-color:#00a040}
+.srow input[type=checkbox]{width:22px;height:22px;accent-color:#00a040;justify-self:start}
+.srow output{font:700 13px/1 var(--num);color:#5d605a;text-align:right}
+#settings,#help{max-height:min(56vh,560px);overflow:auto;padding-right:4px}
+#loading{font-size:14px;color:#5d605a}
+#report{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgba(10,12,14,.72);z-index:5;overflow:auto}
+#report[hidden]{display:none}
+.rcard{width:min(980px,100%);background:#f7f6f1;color:#1b1d20;border-radius:22px;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.45);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:22px}
+.rhead{grid-column:1/-1;display:flex;align-items:baseline;gap:12px 16px;flex-wrap:wrap}
+#rtitle{font:900 clamp(28px,4vw,40px)/1 var(--txt);margin:0}
+#rtitle.good{color:#00803a}#rtitle.bad{color:#c2261c}#rtitle.neutral{color:#3b3f44}
+#rscore{font:800 44px/1 var(--num)}
+.rhead small{font-size:14px;color:#5d605a}
+#rsub{grid-column:1/-1;margin:-12px 0 0;font-size:14px;color:#5d605a}
+#rlist{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-height:46vh;overflow:auto;align-content:start}
+#rlist li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;background:#fff;border:1px solid #e1ded5;border-radius:12px;padding:9px 12px}
+#rlist li b{font-size:15px}
+#rlist li.focus{border:2px solid #00a040;background:#f1faf3}
+#rlist li.focus b{color:#00803a}
+#rlist .pts{font:800 15px/1 var(--num);color:#c2261c;align-self:center;grid-row:1/3;grid-column:2}
+#rlist small{color:#5d605a;font-size:13px;grid-column:1}
+#rlist .clean b{color:#00803a}
+#rmap{width:100%;height:auto;border-radius:14px;background:#20242a;display:block}
+.rbtns{grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap}
+@media (max-width:720px){.rcard{grid-template-columns:1fr;padding:18px}.srow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 4em}}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .4s;z-index:20}
+#fade.on{opacity:1}
+#touch{display:none}
+#rotate{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);padding:14px 18px;border-radius:14px;font:800 16px/1.45 var(--txt);color:var(--ink);text-align:center;max-width:80vw;pointer-events:none}
+#rotate[hidden]{display:none}
+/* phones: touch pads along the bottom, map and status smaller, the cluster between the pads */
+@media (pointer:coarse){
+#touch{display:block}
+#touch button{position:fixed;width:64px;height:64px;border-radius:16px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:800 18px/1 var(--num);touch-action:none}
+#touch button.pulse{border:2px solid var(--y);box-shadow:0 0 0 4px rgba(255,212,0,.35);animation:glow 1s ease-in-out infinite alternate}
+@keyframes glow{to{box-shadow:0 0 0 9px rgba(255,212,0,.12)}}
+#pedals{display:none}
+#map{width:120px;height:120px}
+#status{top:142px;width:120px;padding:5px 9px}
+#status b{font-size:16px}
+#status b,#status small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#gearKeys{display:none}
+#retryBtn{height:44px;font-size:13px}
+#helpBtn{top:14px;bottom:auto;right:144px;height:40px;padding:0 12px;font-size:13px}
+#nav{left:14px;right:262px;transform:none;margin:0 auto;width:fit-content;max-width:none;font-size:15px}
+#toasts{top:58px;left:14px;right:148px;transform:none;width:auto}
+#cluster{transform:translateX(-50%) scale(.78);transform-origin:bottom center;gap:10px;padding:8px 12px}
+.look{display:none}
+#touch .tlook{width:auto;height:48px;padding:0 14px;font:800 14px/1 var(--txt)}
+#touch .ped{background:linear-gradient(to top,rgba(126,226,168,.42) calc(var(--d,0) * 100%),transparent 0) var(--panel)}
+#touch .ped.brk{background:linear-gradient(to top,rgba(255,138,128,.42) calc(var(--d,0) * 100%),transparent 0) var(--panel)}
+#touch .tlook.ok{background:#0a7a4f;border-color:#0a7a4f}
+#twheel{position:fixed;left:10px;bottom:10px;width:146px;height:146px;border-radius:50%;background:radial-gradient(circle,rgba(15,18,23,.25) 30%,rgba(15,18,23,.7) 31%,rgba(15,18,23,.7) 58%,rgba(15,18,23,.25) 59%);touch-action:none}
+#twheel svg{width:100%;height:100%;display:block}
+#twheel.pulse{box-shadow:0 0 0 4px rgba(255,212,0,.35);animation:glow 1s ease-in-out infinite alternate}
+.kb{display:none}
+#retryBtn{right:auto;left:50%;transform:translateX(-50%)}
+#helpBtn{right:14px}
+#map:not([hidden])~#helpBtn{right:144px}
+#tZ{left:14px;top:46%}
+#tC{right:14px;top:46%}
+#sub{max-width:calc(100vw - 32px);font-size:13px}
+}
+@media (pointer:coarse) and (orientation:landscape){
+#tZ{top:auto;bottom:214px}
+#tC{top:auto;bottom:152px}
+#hint{max-width:calc(100vw - 420px);bottom:120px}
+/* the instruction goes up under the next turn, between the room mirror and the map, so the road stays in view */
+#sub{bottom:auto;top:58px;left:calc(67vw - 95px);max-width:calc(66vw - 190px);font-size:12px;padding:4px 12px}
+}
+@media (pointer:coarse) and (orientation:portrait){
+#cluster{bottom:212px;transform:translateX(-50%) scale(.62)}
+#sub{bottom:282px}
+#hint{bottom:322px}
+}
+@media (max-width:720px){
+#toasts{width:auto}
+#spd{font-size:34px}
+#lim{width:46px;height:46px;font-size:17px;border-width:5px}
+.card{grid-template-columns:1fr;gap:14px;padding:18px}
+.keys{grid-template-columns:1fr}
+}
+/* short screens (a phone on its side): a compact menu with the drive button first */
+@media (max-height:520px){
+#start{padding:6px;place-items:start center}
+.card{grid-template-columns:minmax(0,270px) minmax(0,1fr);gap:12px;padding:10px 12px;border-radius:16px}
+#preview{aspect-ratio:16/9}
+.hero-art,#carblurb,.card>div:last-child>p{display:none}
+.card>div:last-child{display:flex;flex-direction:column}
+.card>div:last-child>.row{order:-1;margin:0 0 8px!important}
+.card h1{font-size:22px;margin:0}
+.card .sub{margin:0 0 6px;font-size:12.5px}
+#stagelist{max-height:calc(100vh - 150px)}
+.stage{padding:6px 10px}
+#cars{gap:4px}
+.pick{padding:5px 8px}
+.pick span{display:none}
+}
+@media (prefers-reduced-motion:reduce){.t,#touch button.pulse,#twheel.pulse{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="fade"></div>
+<div id="hud">
+  <div id="nav" class="panel"></div>
+  <canvas id="map" width="340" height="340"></canvas>
+  <div id="status" class="panel"><b id="stat1"></b><small id="stat2"></small></div>
+  <button id="retryBtn" class="panel" hidden data-ja="↺ 同じ場所でやり直す<span class=&quot;kb&quot;>（Enter）</span>">↺ 같은 자리에서 다시<span class="kb"> (Enter)</span></button>
+  <div id="toasts"></div>
+  <div id="sub"></div>
+  <div id="hint"></div>
+  <div id="cluster" class="panel">
+    <div id="lim">40</div>
+    <svg class="lamp" id="bl" viewBox="0 0 30 30"><path d="M2 15 15 3v7h13v10H15v7z" fill="#2fd35c"/></svg>
+    <div><div id="spd">0</div><div class="unit">km/h</div><div id="rpm"><i></i></div></div>
+    <svg class="lamp" id="br" viewBox="0 0 30 30"><path d="M28 15 15 3v7H2v10h13v7z" fill="#2fd35c"/></svg>
+    <div><div id="gears"><span>P</span><span>R</span><span>N</span><span>D</span></div><div class="unit" id="gearKeys" data-ja="シフト 1・2・3・4">기어 1·2·3·4</div></div>
+    <div id="pbl" class="lamp">P</div>
+  </div>
+  <div id="pedals" class="panel">
+    <div><div class="ped" id="pa"><i></i></div><div class="pl" data-ja="アクセル">액셀</div></div>
+    <div><div class="ped" id="pk"><i></i></div><div class="pl" data-ja="ブレーキ">브레이크</div></div>
+    <svg id="wh" viewBox="-30 -30 60 60"><g id="whg"><circle r="25" fill="none" stroke="#f5f5f0" stroke-width="5"/><path d="M-24 2h48M0 2v22" stroke="#f5f5f0" stroke-width="5"/><circle r="6" fill="#f5f5f0"/><rect x="-3" y="-30" width="6" height="8" rx="2" fill="#ffd400"/></g></svg>
+  </div>
+  <button id="helpBtn" class="panel" data-ja="メニュー<span class=&quot;kb&quot;>・Esc</span>">메뉴<span class="kb"> · Esc</span></button>
+  <div class="look" id="lookL" data-ja="◀ 左 確認 ✓">◀ 왼쪽 확인 ✓</div>
+  <div class="look" id="lookR" data-ja="右 確認 ✓ ▶">오른쪽 확인 ✓ ▶</div>
+  <div id="touch">
+    <button class="tlook" id="tZ" data-k="KeyZ" aria-label="왼쪽 확인" data-ja-label="左を確認" data-ja="◀ 確認">◀ 확인</button>
+    <button class="tlook" id="tC" data-k="KeyC" aria-label="오른쪽 확인" data-ja-label="右を確認" data-ja="確認 ▶">확인 ▶</button>
+    <div id="twheel" data-k="Steer" role="slider" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-label="핸들 (손가락으로 돌려요)" data-ja-label="ハンドル（指で回します）"><svg viewBox="-50 -50 100 100" aria-hidden="true"><g id="twg"><circle r="42" fill="none" stroke="#e6e8eb" stroke-width="9"/><path d="M-38 6 L-11 9 M38 6 L11 9 M0 15 L0 38" stroke="#e6e8eb" stroke-width="8" stroke-linecap="round"/><circle r="13" fill="#262b31" stroke="#e6e8eb" stroke-width="3"/><circle cy="-42" r="5" fill="#ffd400"/></g></svg></div>
+    <button class="ped brk" data-k="ArrowDown" data-ped="brk" style="right:90px;bottom:20px;color:#ff8a80" aria-label="브레이크 (누른 채 위로 밀면 세게, 내리면 약하게)" data-ja-label="ブレーキ（押したまま上へずらすと強く、下げると弱く）">BRK</button>
+    <button class="ped" data-k="ArrowUp" data-ped="thr" style="right:14px;bottom:20px;color:#7ee2a8" aria-label="액셀 (누른 채 위로 밀면 깊게)" data-ja-label="アクセル（押したまま上へずらすと深く）">GAS</button>
+    <button data-k="Digit4" style="right:14px;bottom:96px;height:44px">D</button>
+    <button data-k="Digit2" style="right:90px;bottom:96px;height:44px">R</button>
+    <button data-k="Digit1" style="right:166px;bottom:96px;height:44px">P</button>
+    <button data-k="Space" style="right:166px;bottom:20px;font-size:12px" data-ja="パーキング">주차<br>브레이크</button>
+    <button data-k="KeyQ" style="left:14px;bottom:162px;height:42px" aria-label="왼쪽 깜빡이" data-ja-label="左ウインカー">◁</button>
+    <button data-k="KeyE" style="left:90px;bottom:162px;height:42px" aria-label="오른쪽 깜빡이" data-ja-label="右ウインカー">▷</button>
+  </div>
+</div>
+<div id="start">
+  <div class="card">
+    <div class="garage">
+      <canvas id="preview" aria-label="고른 차 미리보기" data-ja-label="選んだ車のプレビュー"></canvas>
+      <div class="carhead"><h2 id="carname">N-BOX</h2><span id="cartype"></span></div>
+      <p id="carblurb"></p>
+      <p id="carspec"></p>
+      <div id="swatch" aria-label="차 색상" data-ja-label="車の色"></div>
+      <div id="cars" aria-label="차 고르기" data-ja-label="車を選ぶ"></div>
+    </div>
+    <div>
+      <div class="hero-art" aria-hidden="true"><span class="hero-badge"><i class="wakaba-ico"></i><span data-ja="東京都府中市 · 実在の街並みで安心ドライブ練習">도쿄 후추시 · 실제 거리에서 배우는 안심 운전 연습</span></span></div>
+      <h1 data-ja="ペーパードライバー練習">페이퍼 드라이버 연습</h1>
+      <div class="sub">東京都府中市 · 実在の道路</div>
+      <p data-ja="久しぶりにハンドルを握るペーパードライバーのための練習です。東京・府中の実際の道で、スーパーでの駐車、目的地までの運転、夕暮れ・夜・雨の日を練習できます。教習所コースや検定にも挑戦できます。練習では点数ではなく、次に見ることを一つだけお伝えします。">오랜만에 운전대를 잡는 페이퍼 드라이버를 위한 연습이에요. 도쿄 후추의 실제 거리에서 마트 주차, 목적지까지 운전, 해 질 녘·밤·비 오는 날을 연습하고, 원하면 교습소 코스와 검정에도 도전해요. 연습에서는 점수 대신 다음에 볼 것 하나를 알려 줘요.</p>
+      <div class="tabs" role="toolbar" aria-label="메뉴" data-ja-label="メニュー"><button class="tab" data-panel="stages" data-ja="ステージ">단계</button><button class="tab" data-panel="settings" data-ja="設定">설정</button><button class="tab" data-panel="help" data-ja="操作方法">조작법</button></div>
+      <div id="stages">
+        <div id="freeopts"><span data-ja="自由運転：">자유 주행:</span> <select id="ftime" aria-label="시간" data-ja-label="時間"><option value="day" data-ja="昼">낮</option><option value="dusk" data-ja="夕方">석양</option><option value="night" data-ja="夜">밤</option></select><select id="fweather" aria-label="날씨" data-ja-label="天気"><option value="clear" data-ja="晴れ">맑음</option><option value="rain" data-ja="雨">비</option></select></div>
+        <div id="stagelist"><div id="loading" data-ja="街をつくっています…">도시를 짓는 중…</div></div>
+      </div>
+      <div id="settings" hidden><div id="setform"></div><p class="note" data-ja="ゲームパッド：左スティックでハンドル、RTアクセル、LTブレーキ、A=D、B=R、Y=P、X=パーキングブレーキ、LB・RBウインカー、右スティックで左右確認、Startで一時停止。">게임패드: 왼쪽 스틱 핸들, RT 액셀, LT 브레이크, A=D, B=R, Y=P, X=주차 브레이크, LB·RB 깜빡이, 오른쪽 스틱 좌우 확인, Start 일시정지.</p></div>
+      <div id="help" hidden>
+        <div class="keys">
+          <div data-ja="<b><kbd>W</kbd><kbd>↑</kbd></b>アクセル（押すと軽く、押し続けると深く）"><b><kbd>W</kbd><kbd>↑</kbd></b>액셀 (누르면 살짝, 계속 누르면 깊게)</div>
+          <div data-ja="<b><kbd>S</kbd><kbd>↓</kbd></b>ブレーキ（短く押すと弱く、押し続けると穏やかに止まる。アクセルより優先）"><b><kbd>S</kbd><kbd>↓</kbd></b>브레이크 (짧게 누르면 약하게, 꾹 누르면 부드럽게 서요. 액셀보다 우선)</div>
+          <div data-ja="<b><kbd>S</kbd><kbd>S</kbd></b>素早く2回 = 緊急ブレーキ（Shift+Sでも）"><b><kbd>S</kbd><kbd>S</kbd></b>빠르게 두 번 = 비상 제동 (Shift+S도 돼요)</div>
+          <div data-ja="<b><kbd>A</kbd><kbd>D</kbd></b>ハンドル（走行中に離すと戻る）"><b><kbd>A</kbd><kbd>D</kbd></b>핸들 (주행 중 놓으면 복귀)</div>
+          <div data-ja="<b><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></b>シフト P・R・N・D"><b><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></b>기어 P · R · N · D</div>
+          <div data-ja="<b><kbd>Space</kbd></b>パーキングブレーキ"><b><kbd>Space</kbd></b>주차 브레이크</div>
+          <div data-ja="<b><kbd>Q</kbd><kbd>E</kbd></b>ウインカー 左 / 右"><b><kbd>Q</kbd><kbd>E</kbd></b>깜빡이 왼쪽 / 오른쪽</div>
+          <div data-ja="<b><kbd>Z</kbd><kbd>C</kbd></b>左 / 右の確認（軽く押すだけでOK、認められると ✓）"><b><kbd>Z</kbd><kbd>C</kbd></b>왼쪽 / 오른쪽 확인 (톡 눌러도 돼요, 인정되면 ✓ 표시)</div>
+          <div data-ja="<b><kbd>マウス</kbd></b>画面を左右にドラッグして見回す"><b><kbd>마우스</kbd></b>화면을 좌우로 끌어 둘러보기</div>
+          <div data-ja="<b><kbd>Enter</kbd></b>駐車練習：同じ場所でやり直す"><b><kbd>Enter</kbd></b>주차 연습: 같은 자리에서 다시</div>
+          <div data-ja="<b><kbd>H</kbd><kbd>F</kbd></b>ハザード・クラクション"><b><kbd>H</kbd><kbd>F</kbd></b>비상등 · 경적</div>
+          <div data-ja="<b><kbd>V</kbd></b>運転席・後ろ・上から"><b><kbd>V</kbd></b>운전석 · 뒤 · 위에서 보기</div>
+          <div data-ja="<b><kbd>M</kbd><kbd>Esc</kbd></b>音・一時停止"><b><kbd>M</kbd><kbd>Esc</kbd></b>소리 · 일시정지</div>
+        </div>
+        <div class="steps" data-ja="<b>発進の手順</b> ブレーキを踏んだまま <kbd>4</kbd> でD → <kbd>Space</kbd> でパーキングブレーキを戻す → <kbd>E</kbd> 右の合図 → <kbd>C</kbd> で右後方を確認 → ブレーキを離すとゆっくり動きます（クリープ）"><b>출발 순서</b> 브레이크(S)를 누른 채 <kbd>4</kbd>로 D → <kbd>Space</kbd>로 주차 브레이크 해제 → <kbd>E</kbd> 오른쪽 깜빡이 → <kbd>C</kbd>로 오른쪽 뒤 확인 → 브레이크를 떼면 천천히 움직여요(크리프)</div>
+        <div class="steps" data-ja="<b>スマートフォン</b> 左下の円がハンドル（指で回します）、その上の ◁ ▷ がウインカー、右下がアクセル・ブレーキとシフトです。アクセル・ブレーキは押したまま指を上へずらすと強く、下げると弱くなります（ブレーキを少し弱めるとごくゆっくり進めます）。次に押すボタンが光ります。ブレーキを素早く2回で緊急ブレーキ、「◀ 確認」「確認 ▶」か画面のドラッグで目視確認をします。"><b>휴대폰</b> 왼쪽 아래 원이 핸들(손가락으로 돌려요)이고 그 위 ◁ ▷가 깜빡이, 오른쪽 아래 GAS·BRK와 기어예요. GAS·BRK는 누른 채 손가락을 위로 밀면 세게, 내리면 약하게 돼요 (BRK를 살짝 약하게 하면 아주 천천히 움직여요). 다음에 누를 버튼이 빛나요. BRK를 빠르게 두 번 누르면 비상 제동이고, ◀ 확인 · 확인 ▶ 버튼이나 화면을 좌우로 끌어서 목시 확인을 해요.</div>
+        <div class="steps" data-ja="<b>見られるポイント</b> 右左折の合図は交差点の30m手前、進路変更は3秒前。「止まれ」と踏切は停止線の直前でタイヤを完全に止める。曲がる前の目視確認（左折は左後方、右折は右）、コースの脱輪。練習は点数なし、検定だけが減点方式で、信号無視・一時不停止・接触などは検定中止です。"><b>보는 것</b> 좌·우회전 깜빡이는 교차로 30m 앞, 차선 변경은 3초 전. 止まれ와 건널목은 정지선 바로 앞에서 바퀴를 완전히 멈춰요. 회전 전 목시 확인(좌회전은 왼쪽 뒤, 우회전은 오른쪽), 코스 탈륜. 연습은 점수가 없고 검정만 점수제이며, 신호 위반·일시정지 위반·접촉 같은 큰 실수는 검정 중지예요.</div>
+      </div>
+      <div class="row" style="margin-top:12px"><button class="go" id="go" hidden>이어서 운전하기</button><button class="go alt" id="quit" hidden data-ja="やめて結果を見る">그만두고 결과 보기</button><button class="go alt" id="fsBtn" hidden data-ja="全画面で遊ぶ">전체 화면으로</button><button class="go alt" id="installBtn" hidden data-ja="ホーム画面に追加">홈 화면에 추가</button></div>
+      <p class="note" id="installNote" hidden data-ja="iPhone：共有ボタン →「ホーム画面に追加」で、オフラインでも遊べるアプリになります。">iPhone: 공유 버튼 → '홈 화면에 추가'를 누르면 오프라인에서도 되는 앱이 돼요.</p>
+      <p class="note" id="updNote" hidden data-ja="新しい版を受け取りました。開き直すと反映されます。">새 버전을 받았어요. 다시 열면 적용돼요.</p>
+      <div class="note" data-ja="地図 © OpenStreetMap contributors (ODbL)。車名は車種がわかりやすいように付けたもので、メーカーとは関係のない練習用の模型です。<span id=&quot;fileNote&quot;></span>">지도 © OpenStreetMap contributors (ODbL). 차 이름은 모델을 알아보기 쉽게 붙인 것이고, 제조사와는 관계없는 연습용 모형이에요. <span id="fileNote"></span></div>
+    </div>
+  </div>
+</div>
+<div id="report" hidden>
+  <div class="rcard" role="dialog" aria-labelledby="rtitle">
+    <div class="rhead"><h2 id="rtitle">결과</h2><b id="rscore">100</b><small id="runit">점</small></div>
+    <p id="rsub"></p>
+    <ul id="rlist"></ul>
+    <canvas id="rmap" width="520" height="380" aria-label="달린 길과 실수한 곳" data-ja-label="走った道とミスの位置"></canvas>
+    <div class="rbtns"><button class="go" id="rnext" hidden>다음 단계</button><button class="go alt" id="rretry">다시 하기</button><button class="go alt" id="rmenu">메뉴로</button></div>
+  </div>
+</div>
+<script>addEventListener('error', e => { const d = document.documentElement; d.dataset.err = ((d.dataset.err || '') + ' | ' + e.message + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno).slice(-900); });</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/BufferGeometryUtils.js"></script>
+<script src="maps/fuchu.js"></script>
+<script src="js/core.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/course.js"></script>
+<script src="js/roadnet.js"></script>
+<script src="js/world.js"></script>
+<script src="js/props.js"></script>
+<script src="js/signals.js"></script>
+<script src="js/cars.js"></script>
+<script src="js/car.js"></script>
+<script src="js/traffic.js"></script>
+<script src="js/peds.js"></script>
+<script src="js/trains.js"></script>
+<script src="js/env.js"></script>
+<script src="js/bikes.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/lot.js"></script>
+<script src="js/scenes.js"></script>
+<script src="js/modes.js"></script>
+<script src="js/guide.js"></script>
+<script src="js/main.js"></script>
+<script>if (location.protocol === 'file:') { document.documentElement.classList.add('no-photos'); document.getElementById('fileNote').textContent = G.L('지금은 파일로 열어서 사진 텍스처 대신 그린 텍스처를 써요. VS Code의 Live Server로 열면 실사 텍스처가 나와요.', 'いまはファイルとして開いているので、写真のかわりに描いたテクスチャを使っています。VS CodeのLive Serverで開くと写真のテクスチャになります。'); }</script>
+</body>
+</html>

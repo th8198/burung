@@ -1,0 +1,20 @@
+{
+  "name": "페이퍼 드라이버 연습 — 후추",
+  "short_name": "페이퍼 연습",
+  "description": "도쿄 후추의 실제 길에서 연습하는 페이퍼 드라이버 운전 연습 게임. 마트 후진 주차, 목적지까지 운전, 교습소 코스와 검정.",
+  "lang": "ko",
+  "id": "paper-driver-fuchu",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#1c1f23",
+  "theme_color": "#1c1f23",
+  "categories": ["education", "games"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

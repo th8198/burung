@@ -1,0 +1,99 @@
+// Offline play (PWA). The game's own files are kept as one set per version (node tools/swlist.mjs writes the
+// list and the version below whenever files change), so a phone never mixes old and new files; three.js and
+// the fonts are kept the first time they load. On localhost (development) the network comes first, so edits
+// show at once and the cache is only the offline copy. Not used inside the Claude viewer (it allows no service
+// workers) nor from a file:// page.
+const VERSION = '9990e5118938';
+const FILES = [
+  'index.html',
+  'manifest.json',
+  'manifest.ko.json',
+  'js/bikes.js',
+  'js/car.js',
+  'js/cars.js',
+  'js/core.js',
+  'js/course.js',
+  'js/env.js',
+  'js/guide.js',
+  'js/i18n.js',
+  'js/lot.js',
+  'js/main.js',
+  'js/modes.js',
+  'js/peds.js',
+  'js/props.js',
+  'js/roadnet.js',
+  'js/scenes.js',
+  'js/settings.js',
+  'js/signals.js',
+  'js/traffic.js',
+  'js/trains.js',
+  'js/world.js',
+  'maps/fuchu.js',
+  'textures/apartment.jpg',
+  'textures/asphalt.jpg',
+  'textures/block_wall.jpg',
+  'textures/grass.jpg',
+  'textures/house_wall.jpg',
+  'textures/leaves.jpg',
+  'textures/office.jpg',
+  'textures/paddy.jpg',
+  'textures/roof.jpg',
+  'textures/sidewalk.jpg',
+  'textures/sky.jpg',
+  'textures/storefront.jpg',
+  'textures/title.jpg',
+  'textures/vending.jpg',
+  'textures/yard.jpg',
+  'icons/apple-touch-icon.png',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'icons/icon-maskable-512.png'
+];
+const LIBS = ['https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js', 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/BufferGeometryUtils.js'];
+const SHELL = 'pd-shell-' + VERSION, LIB = 'pd-libs-r128', FONT = 'pd-fonts-1';
+const DEV = ['localhost', '127.0.0.1', '[::1]'].includes(self.location.hostname);
+
+self.addEventListener('install', e => e.waitUntil((async () => {
+  const c = await caches.open(SHELL);
+  // 'no-cache' asks the server whether each file changed (GitHub Pages lets browsers keep files for 10 minutes):
+  // files that came with the page a moment ago, or did not change since the last version, are not downloaded again
+  await c.addAll(FILES.map(f => new Request(f, { cache: 'no-cache' })));
+  const l = await caches.open(LIB);
+  for (const u of LIBS) {
+    if (await l.match(u)) continue;
+    try { const r = await fetch(u, { mode: 'cors', credentials: 'omit' }); if (r.ok) await l.put(u, r); } catch (er) { /* kept when the page loads it */ }
+  }
+  await self.skipWaiting();
+})()));
+
+self.addEventListener('activate', e => e.waitUntil((async () => {
+  for (const k of await caches.keys()) if (k.startsWith('pd-shell-') && k !== SHELL) await caches.delete(k);
+  await self.clients.claim();
+})()));
+
+self.addEventListener('fetch', e => {
+  const req = e.request; if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin === self.location.origin) {
+    if (url.pathname.endsWith('/sw.js')) return;
+    // the page itself, however it was asked for ('/', '/index.html#...')
+    const key = req.mode === 'navigate' && !/\.[a-z0-9]+$/i.test(url.pathname) ? new URL('index.html', self.registration.scope).href : url.href.split('#')[0];
+    e.respondWith((async () => {
+      const c = await caches.open(SHELL);
+      if (DEV) {
+        try { const r = await fetch(req); if (r.ok) c.put(key, r.clone()); return r; }
+        catch (er) { return (await c.match(key, { ignoreSearch: true })) || Response.error(); }
+      }
+      return (await c.match(key, { ignoreSearch: true })) || fetch(req);
+    })());
+    return;
+  }
+  const lib = LIBS.includes(req.url), font = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
+  if (!lib && !font) return;
+  e.respondWith((async () => {
+    const c = await caches.open(lib ? LIB : FONT), hit = await c.match(req.url);
+    if (hit) return hit;
+    try { const r = await fetch(req.url, { mode: 'cors', credentials: 'omit' }); if (r.ok) c.put(req.url, r.clone()); return r; }
+    catch (er) { return Response.error(); }
+  })());
+});

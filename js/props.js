@@ -1,0 +1,457 @@
+// Buildings from real footprints (houses with tiled roofs, apartments, shops, schools), block walls and
+// hedges along lanes, utility poles with wires, trees, graves, vending machines, shops and landmarks.
+// Also the collision index for the player's car.
+{
+const T = THREE, X = G.T, R = G.rand, PI = Math.PI, M = G.MAP, net = G.net, scene = G.scene;
+const hyp = Math.hypot;
+const coords = (a, start) => { const o = []; for (let i = start; i + 1 < a.length; i += 2) o.push([a[i] / 10, a[i + 1] / 10]); return o; };
+const area = p => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
+
+// ---- collision index: polygons (buildings), segments (walls), circles (poles, trees, machines)
+const CS = 16, cells = new Map(), key = (i, j) => i * 92837111 ^ j * 689287499;
+const put = (x0, z0, x1, z1, it) => { for (let i = Math.floor(x0 / CS); i <= Math.floor(x1 / CS); i++) for (let j = Math.floor(z0 / CS); j <= Math.floor(z1 / CS); j++) { const k = key(i, j); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(it); } };
+G.solidPoly = pts => { const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]); const it = { poly: pts, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] }; put(...it.box, it); return it; };
+G.solidSeg = (a, b, r) => put(Math.min(a[0], b[0]) - r, Math.min(a[1], b[1]) - r, Math.max(a[0], b[0]) + r, Math.max(a[1], b[1]) + r, { seg: [a, b], r });
+G.solidCircle = (x, z, r) => { const it = { c: [x, z, r] }; put(x - r, z - r, x + r, z + r, it); return it; };
+const segDist = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1e-9; let t = ((x - a[0]) * dx + (z - a[1]) * dz) / L2; t = Math.max(0, Math.min(1, t)); return hyp(x - a[0] - dx * t, z - a[1] - dz * t); };
+// does a circle of radius r at (x,z) hit anything solid?
+G.hitSolid = (x, z, r) => {
+  if ((Math.abs(x) > G.HX - 2 || Math.abs(z) > G.HZ - 2) && !(G.inLot && G.inLot(x, z))) return true;   // the map edge is a wall (the practice car park lies beyond it)
+  for (const it of cells.get(key(Math.floor(x / CS), Math.floor(z / CS))) || []) {
+    if (it.c) { if (hyp(x - it.c[0], z - it.c[1]) < r + it.c[2]) return true; }
+    else if (it.seg) { if (segDist(x, z, it.seg[0], it.seg[1]) < r + it.r) return true; }
+    else if (it.poly) {
+      const b = it.box; if (x < b[0] - r || x > b[2] + r || z < b[1] - r || z > b[3] + r) continue;
+      if (G.inPoly(it.poly, x, z)) return true;
+      const p = it.poly; for (let i = 0; i < p.length; i++) if (segDist(x, z, p[i], p[(i + 1) % p.length]) < r) return true;
+    }
+  }
+  return false;
+};
+G.solidsNear = (x, z) => cells.get(key(Math.floor(x / CS), Math.floor(z / CS))) || [];
+
+// ---- the player's car against solid things, exactly. The car is its outline, a W × L box, as in every other
+// check (parking bays, distances in the results), so a touch and a measured gap always agree. In the car's
+// frame lx runs to the right and lz to the back (the front bumper is at lz = -hl).
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+// signed distance from a point to the box (negative inside), and the nearest point of the outline
+const boxPt = (x, z, hw, hl) => {
+  const qx = Math.abs(x) - hw, qz = Math.abs(z) - hl;
+  if (qx > 0 || qz > 0) { const cx = clamp(x, -hw, hw), cz = clamp(z, -hl, hl); return { d: hyp(x - cx, z - cz), cx, cz }; }
+  return qx > qz ? { d: qx, cx: x < 0 ? -hw : hw, cz: z } : { d: qz, cx: x, cz: z < 0 ? -hl : hl };
+};
+// a segment against the box: the closest pair of points (o on the segment, c on the outline); d <= 0 when the
+// segment reaches into the box (then o is its deepest point there)
+const segBox = (ax, az, bx, bz, hw, hl) => {
+  const dx = bx - ax, dz = bz - az; let t0 = 0, t1 = 1, inside = true;
+  for (const [p, q] of [[-dx, ax + hw], [dx, hw - ax], [-dz, az + hl], [dz, hl - az]]) {
+    if (p === 0) { if (q < 0) { inside = false; break; } continue; }
+    const r = q / p;
+    if (p < 0) { if (r > t1) { inside = false; break; } if (r > t0) t0 = r; } else { if (r < t0) { inside = false; break; } if (r < t1) t1 = r; }
+  }
+  let best = null;
+  if (inside) {
+    for (const t of [t0, (t0 + t1) / 2, t1]) { const ox = ax + dx * t, oz = az + dz * t, b = boxPt(ox, oz, hw, hl); if (!best || b.d < best.d) best = { d: Math.min(0, b.d), ox, oz, cx: b.cx, cz: b.cz }; }
+    return best;
+  }
+  for (const [ox, oz] of [[ax, az], [bx, bz]]) { const b = boxPt(ox, oz, hw, hl); if (!best || b.d < best.d) best = { d: b.d, ox, oz, cx: b.cx, cz: b.cz }; }
+  const L2 = dx * dx + dz * dz || 1e-12;
+  for (const [cx, cz] of [[-hw, -hl], [hw, -hl], [hw, hl], [-hw, hl]]) {
+    const t = clamp(((cx - ax) * dx + (cz - az) * dz) / L2, 0, 1), ox = ax + dx * t, oz = az + dz * t, d = hyp(ox - cx, oz - cz);
+    if (d < best.d) best = { d, ox, oz, cx, cz };
+  }
+  return best;
+};
+const frame = (px, pz, yaw) => { const c = Math.cos(yaw), s = Math.sin(yaw); return { c, s, toL: (x, z) => { const dx = x - px, dz = z - pz; return [dx * c - dz * s, dx * s + dz * c]; }, toW: (lx, lz) => [px + lx * c + lz * s, pz - lx * s + lz * c] }; };
+const polyGap = (f, hw, hl, poly) => {
+  const p = poly.map(q => f.toL(q[0], q[1])); let best = null;
+  for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length], r = segBox(a[0], a[1], b[0], b[1], hw, hl); if (!best || r.d < best.d) best = r; }
+  return best;
+};
+const done = (f, r, it) => { if (!r) return null; const [x, z] = f.toW(r.ox, r.oz); return { d: r.d, x, z, lx: r.cx, lz: r.cz, olx: r.ox, olz: r.oz, it, kind: it && it.kind }; };
+// the gap between a car outline (centre px, pz, heading yaw, half sizes hw, hl) and one polygon
+G.boxGap = (px, pz, yaw, hw, hl, poly) => { const f = frame(px, pz, yaw); return done(f, polyGap(f, hw, hl, poly)); };
+// the nearest solid thing within `reach` of the car outline (d < 0: overlapping), or null
+const EDGE = { kind: 'edge' };
+G.carContact = (px, pz, yaw, hw, hl, reach = 0) => {
+  const f = frame(px, pz, yaw), rad = hyp(hw, hl) + reach; let best = null, bit = null;
+  const take = (r, it) => { if (r && r.d <= reach && (!best || r.d < best.d)) { best = r; bit = it; } };
+  // the map edge is a wall (the practice car park lies beyond it)
+  for (const [lx, lz] of [[-hw, -hl], [hw, -hl], [hw, hl], [-hw, hl]]) {
+    const [x, z] = f.toW(lx, lz);
+    if ((Math.abs(x) > G.HX - 2 || Math.abs(z) > G.HZ - 2) && !(G.inLot && G.inLot(x, z))) take({ d: 0, ox: lx, oz: lz, cx: lx, cz: lz }, EDGE);
+  }
+  const seen = new Set();
+  for (let i = Math.floor((px - rad) / CS); i <= Math.floor((px + rad) / CS); i++) for (let j = Math.floor((pz - rad) / CS); j <= Math.floor((pz + rad) / CS); j++) {
+    for (const it of cells.get(key(i, j)) || []) {
+      if (seen.has(it)) continue; seen.add(it);
+      if (it.c) {
+        const [x, z, r] = it.c; if (Math.abs(x - px) > rad + r || Math.abs(z - pz) > rad + r) continue;
+        const [lx, lz] = f.toL(x, z), b = boxPt(lx, lz, hw, hl), ux = b.cx - lx, uz = b.cz - lz, ul = hyp(ux, uz) || 1, k = b.d > 0 ? Math.min(r, b.d) / ul : 0;
+        take({ d: b.d - r, ox: lx + ux * k, oz: lz + uz * k, cx: b.cx, cz: b.cz }, it);
+      } else if (it.seg) {
+        const [a, b] = it.seg; if (Math.min(a[0], b[0]) > px + rad + it.r || Math.max(a[0], b[0]) < px - rad - it.r || Math.min(a[1], b[1]) > pz + rad + it.r || Math.max(a[1], b[1]) < pz - rad - it.r) continue;
+        const [ax, az] = f.toL(a[0], a[1]), [bx, bz] = f.toL(b[0], b[1]), r = segBox(ax, az, bx, bz, hw, hl); r.d -= it.r; take(r, it);
+      } else if (it.poly) {
+        const bb = it.box; if (bb[0] > px + rad || bb[2] < px - rad || bb[1] > pz + rad || bb[3] < pz - rad) continue;
+        take(polyGap(f, hw, hl, it.poly), it);
+        if (G.inPoly(it.poly, px, pz)) take({ d: -hw, ox: 0, oz: 0, cx: 0, cz: 0 }, it);   // wholly inside
+      }
+    }
+  }
+  return done(f, best, bit);
+};
+
+// ---- buildings
+const WALL = [0xf3f0e8, 0xe9dfcc, 0xdcd7cf, 0xcdbb9f, 0xeae5da, 0xbcc6ca, 0xa89a88, 0xf7f4ee, 0xd8d2c6, 0xc4c9c4];
+const APT = [0xf2efe9, 0xe6ddd0, 0xd8d9d6, 0xcbb9a6, 0xe8e2d4];
+const ROOF = [0x5d6670, 0x6b5242, 0x3c3f45, 0x4f5b63, 0x7b7f86, 0x8a5040, 0x4b5a4a];
+const houseG = [], aptG = [], officeG = [], shopG = [], sidingG = [], roofG = [], flatG = [], signG = [], plinthG = [];
+// wall quads around a footprint, UV running along the perimeter (tile tu x tv metres)
+function walls(list, pts, y0, y1, tu, tv, col, vOff = 0) {
+  const pos = [], uv = []; let run = R() * tu;
+  const ccw = area(pts) > 0;
+  for (let i = 0; i < pts.length; i++) {
+    let a = pts[i], b = pts[(i + 1) % pts.length]; if (!ccw) { a = pts[(i + 1) % pts.length]; b = pts[i]; }
+    const L = hyp(b[0] - a[0], b[1] - a[1]); if (L < 0.05) continue;
+    const u0 = run / tu, u1 = (run + L) / tu, v0 = vOff + y0 / tv, v1 = vOff + y1 / tv;
+    const q = [[a[0], y0, a[1], u0, v0], [a[0], y1, a[1], u0, v1], [b[0], y0, b[1], u1, v0], [b[0], y1, b[1], u1, v1]];
+    for (const k of [0, 1, 2, 2, 1, 3]) { pos.push(q[k][0], q[k][1], q[k][2]); uv.push(q[k][3], q[k][4]); }
+    run += L;
+  }
+  if (pos.length) list.push(G.soup(pos, uv, col));
+}
+function flatRoof(pts, y, col, parapet) {
+  const pos = [], uv = [];
+  try { for (const f of T.ShapeUtils.triangulateShape(pts.map(p => new T.Vector2(p[0], p[1])), [])) G.upTri(pos, uv, pts[f[0]], pts[f[1]], pts[f[2]], y, 4); } catch (e) { return; }
+  if (pos.length) flatG.push(G.soup(pos, uv, col));
+  if (parapet) walls(flatG, pts, y, y + parapet, 4, 4, col);
+}
+// minimum-area rectangle from the footprint's own edge directions
+function obb(pts) {
+  let best = null;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length], L = hyp(b[0] - a[0], b[1] - a[1]); if (L < 0.5) continue;
+    const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
+    let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+    for (const p of pts) { const u = p[0] * ux + p[1] * uz, v = -p[0] * uz + p[1] * ux; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+    const A = (u1 - u0) * (v1 - v0);
+    if (!best || A < best.A) best = { A, ux, uz, u0, u1, v0, v1 };
+  }
+  if (!best) return null;
+  const b = best, cu = (b.u0 + b.u1) / 2, cv = (b.v0 + b.v1) / 2;
+  let hu = (b.u1 - b.u0) / 2, hv = (b.v1 - b.v0) / 2, ax = [b.ux, b.uz], bx = [-b.uz, b.ux];
+  if (hv > hu) { [hu, hv] = [hv, hu]; [ax, bx] = [bx, [-ax[0], -ax[1]]]; }
+  return { A: b.A, c: [cu * b.ux - cv * b.uz, cu * b.uz + cv * b.ux], hu, hv, ax, bx };
+}
+function pitched(o, y, col, wallCol, hip) {
+  const e = 0.48, rise = Math.min(2.6, 0.5 * o.hv), sl = rise / o.hv, ye = y - e * sl, th = 0.13;
+  const P = (u, v, h) => [o.c[0] + o.ax[0] * u + o.bx[0] * v, h, o.c[1] + o.ax[1] * u + o.bx[1] * v];
+  const U = o.hu + e, V = o.hv + e, rU = hip ? Math.max(0.2, o.hu - o.hv) : U;
+  const pos = [], uv = [], fPos = [], fUv = [], sw = Math.hypot(V, rise + e * sl);
+  const cross = (p0, p1, p2) => { const a = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]], b = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]]; return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; };
+  const face = (pts, uvs, dir = [0, 1, 0], P2 = pos, U2 = uv) => {
+    for (const t of pts.length === 3 ? [[0, 1, 2]] : [[0, 1, 2], [0, 2, 3]]) {
+      const n = cross(pts[t[0]], pts[t[1]], pts[t[2]]), ok = n[0] * dir[0] + n[1] * dir[1] + n[2] * dir[2] >= 0;
+      for (const k of ok ? t : [t[0], t[2], t[1]]) { P2.push(...pts[k]); U2.push(...uvs[k]); }
+    }
+  };
+  for (const s of [-1, 1]) {
+    const a = P(-U, s * V, ye), b = P(U, s * V, ye), c = P(rU, 0, y + rise), d = P(-rU, 0, y + rise);
+    const q = s > 0 ? [a, b, c, d] : [b, a, d, c], t = s > 0 ? [[-U / 2, 0], [U / 2, 0], [rU / 2, sw / 2], [-rU / 2, sw / 2]] : [[U / 2, 0], [-U / 2, 0], [-rU / 2, sw / 2], [rU / 2, sw / 2]];
+    face(q, t);
+    // eaves fascia (鼻隠し) & dark soffit underside (軒天) so roofs have solid 3D thickness
+    const aB = P(-U, s * V, ye - th), bB = P(U, s * V, ye - th), wA = P(-o.hu, s * o.hv, ye - th), wB = P(o.hu, s * o.hv, ye - th);
+    face([aB, bB, b, a], [[0, 0], [U, 0], [U, th], [0, th]], [s * o.bx[0], 0, s * o.bx[1]], fPos, fUv);
+    face([aB, bB, wB, wA], [[0, 0], [U, 0], [U, e], [0, e]], [0, -1, 0], fPos, fUv);
+  }
+  if (hip) for (const s of [-1, 1]) {
+    const a = P(s * U, -V, ye), b = P(s * U, V, ye), c = P(s * rU, 0, y + rise);
+    const q = s > 0 ? [a, b, c] : [b, a, c]; face(q, [[-V / 2, 0], [V / 2, 0], [0, sw / 2]]);
+    const aB = P(s * U, -V, ye - th), bB = P(s * U, V, ye - th), wA = P(s * o.hu, -o.hv, ye - th), wB = P(s * o.hu, o.hv, ye - th);
+    face([aB, bB, b, a], [[0, 0], [V, 0], [V, th], [0, th]], [s * o.ax[0], 0, s * o.ax[1]], fPos, fUv);
+    face([aB, bB, wB, wA], [[0, 0], [V, 0], [V, e], [0, e]], [0, -1, 0], fPos, fUv);
+  }
+  roofG.push(G.soup(pos, uv, col));
+  // raised ridge cap tiles (棟瓦)
+  if (rU > 0.15) {
+    const rg = G.box(rU * 2 + 0.08, 0.13, 0.22, 0, 0, 0, 1, 1, 0x3b3f45);
+    rg.rotateY(-Math.atan2(o.ax[1], o.ax[0]));
+    rg.translate(o.c[0], y + rise + 0.04, o.c[1]);
+    roofG.push(rg);
+  }
+  if (!hip) {   // gable end walls + bargeboard rake fascia (破風板)
+    const tp = [], tu = [];
+    for (const s of [-1, 1]) {
+      const a = P(s * o.hu, -o.hv, y), b = P(s * o.hu, o.hv, y), c = P(s * o.hu, 0, y + rise);
+      face([a, c, b], [[0, y / 3], [o.hv / 4, (y + rise) / 3], [o.hv / 2, y / 3]], [s * o.ax[0], 0, s * o.ax[1]], tp, tu);
+      for (const sv of [-1, 1]) {
+        const r0 = P(s * U, sv * V, ye), r1 = P(s * U, 0, y + rise), r0b = P(s * U, sv * V, ye - th), r1b = P(s * U, 0, y + rise - th);
+        face([r0b, r1b, r1, r0], [[0, 0], [sw / 2, 0], [sw / 2, th], [0, th]], [s * o.ax[0], 0, s * o.ax[1]], fPos, fUv);
+      }
+    }
+    houseG.push(G.soup(tp, tu, wallCol));
+  }
+  if (fPos.length) flatG.push(G.soup(fPos, fUv, 0x46484c));
+}
+// shops and conveniences mapped as points: the nearest footprint becomes a shop
+const shopAt = new Map();
+const blds = M.blds.map(b => ({ kind: b[0], lv: b[1], ht: b[2] / 10, pts: coords(b, 3) }));
+for (const b of blds) { b.A = Math.abs(area(b.pts)); b.c = b.pts.reduce((s, p) => [s[0] + p[0] / b.pts.length, s[1] + p[1] / b.pts.length], [0, 0]); }
+for (const p of M.pois) if (/conv|super|shop|food/.test(p[0])) {
+  const x = p[1] / 10, z = p[2] / 10; let best = null, bd = 30;
+  for (const b of blds) { const d = G.inPoly(b.pts, x, z) ? 0 : hyp(b.c[0] - x, b.c[1] - z); if (d < bd) { bd = d; best = b; } }
+  if (best) { best.shop = p[0] === 'conv' ? 'conv' : 'shop'; best.name = p[3] || ''; }
+}
+G.buildings = blds;
+for (const b of blds) {
+  const { pts, A } = b; if (pts.length < 3 || A < 6) continue;
+  if (G.inCourse(b.c[0], b.c[1], 3)) { b.skip = true; continue; }
+  let k = b.kind;
+  if (k === 'y') k = A < 160 ? 'h' : A < 600 ? (R() < 0.6 ? 'a' : 'h') : 'p';
+  if (b.shop) k = 'c';
+  const fl = b.lv > 0 ? b.lv : k === 'h' ? (A < 45 ? 1 : 2) : k === 'a' ? (A < 260 ? 3 : A < 700 ? 4 : 5) : k === 'c' ? (b.shop === 'conv' ? 1 : A < 200 ? 2 : 3) : k === 'i' ? 1 : k === 'p' ? (A < 300 ? 2 : A < 1500 ? 3 : 4) : k === 'r' ? 1 : 1;
+  const fh = k === 'h' ? 2.9 : k === 'a' ? 2.9 : k === 'c' ? 3.4 : k === 'i' ? 6.5 : k === 'p' ? 3.8 : k === 'g' ? 2.5 : 5.5;
+  const H = b.ht > 2 ? b.ht : fl * fh + (k === 'h' ? 0.3 : 0.5);
+  b.H = H; b.type = k;
+  G.solidPoly(pts);
+  // concrete foundation plinth (基礎) slightly proud of the walls so buildings sit solidly on the ground
+  const pOut = pts.map(p => { const dx = p[0] - b.c[0], dz = p[1] - b.c[1], l = hyp(dx, dz) || 1; return [p[0] + dx / l * 0.025, p[1] + dz / l * 0.025]; });
+  if (k !== 'c') walls(plinthG, pOut, -0.02, 0.32, 2, 2, 0x9b9890);
+  if (k === 'h' || k === 'r') {
+    const col = WALL[R() * WALL.length | 0], o = obb(pts), rect = o && A / o.A > 0.8 && pts.length <= 10 && o.hv > 1.6;
+    walls(houseG, pts, 0.3, H, 4, 2.9, col, -0.3 / 2.9);
+    if (rect) pitched(o, H, ROOF[R() * ROOF.length | 0], col, R() < 0.55);
+    else flatRoof(pts, H, 0xb3b1aa, 0.3);
+  } else if (k === 'a') {
+    walls(aptG, pts, 0.28, H, 4, 2.9, APT[R() * APT.length | 0], -0.28 / 2.9);
+    flatRoof(pts, H, 0xb9b8b2, 0.65);
+  } else if (k === 'c') {
+    walls(plinthG, pOut, -0.02, 0.14, 2, 2, 0x8f8e88);
+    walls(shopG, pts, 0.12, Math.min(H, 3.6), 7.5, 3.48, 0xffffff, -0.12 / 3.48);
+    if (H > 3.7) walls(officeG, pts, 3.6, H, 8, 3.6, 0xe9e6df, 0);
+    flatRoof(pts, H, 0xb9b8b2, 0.45);
+    if (b.shop === 'conv') walls(signG, pts.map(p => [p[0] + (p[0] - b.c[0]) * 0.015, p[1] + (p[1] - b.c[1]) * 0.015]), H - 0.95, H + 0.18, 6, 1.13, 0xffffff);
+  } else if (k === 'i' || k === 'g') {
+    walls(sidingG, pts, 0.25, H, 4, 4, k === 'g' ? 0xb8bcbe : [0xd2d6d6, 0xc0c8cc, 0xd9d2c4][R() * 3 | 0]);
+    flatRoof(pts, H, 0x9a9c9c, 0.18);
+  } else {
+    walls(officeG, pts, 0.3, H, 8, 3.8, [0xf1efe9, 0xe4e0d6, 0xd9dcdc][R() * 3 | 0], -0.3 / 3.8);
+    flatRoof(pts, H, 0xb9b8b2, 0.8);
+  }
+}
+const vc = { vertexColors: true };
+const convTex = G.tex(512, 64, (g, w, h) => { g.fillStyle = '#f8f8f5'; g.fillRect(0, 0, w, h); g.fillStyle = '#188c48'; g.fillRect(0, 0, w, 17); g.fillStyle = '#e5432e'; g.fillRect(0, 17, w, 6); g.fillStyle = '#1b62a6'; g.fillRect(0, h - 11, w, 11); g.fillStyle = '#1d242b'; g.font = `900 24px ${G.JP}`; g.textBaseline = 'middle'; g.fillText('コンビニ  24H', 22, 37); g.fillText('コンビニ  24H', 278, 37); });
+G.chunked(plinthG, G.std(0xffffff, { ...vc, map: X.concrete, roughness: 0.88 }), { cast: false });
+G.chunked(houseG, G.mats.house = G.std(0xffffff, { ...vc, map: X.house, bumpMap: X.house.bump, bumpScale: 0.015, roughnessMap: X.house.rough, roughness: 1.0, envMapIntensity: 1.2 }), { cast: true });
+G.chunked(aptG, G.mats.apt = G.std(0xffffff, { ...vc, map: X.apt, bumpMap: X.apt.bump, bumpScale: 0.016, roughnessMap: X.apt.rough, roughness: 1.0, envMapIntensity: 1.2 }), { cast: true });
+G.chunked(officeG, G.mats.office = G.std(0xffffff, { ...vc, map: X.office, bumpMap: X.office.bump, bumpScale: 0.014, roughnessMap: X.office.rough, roughness: 1.0, envMapIntensity: 1.3 }), { cast: true });
+G.chunked(shopG, G.mats.shop = G.std(0xffffff, { ...vc, map: X.shop, roughnessMap: X.shop.rough, roughness: 1.0, envMapIntensity: 1.35 }), { cast: true });
+G.chunked(sidingG, G.std(0xffffff, { ...vc, map: X.siding, roughness: 0.58, metalness: 0.22 }), { cast: true });
+G.chunked(roofG, G.std(0xffffff, { ...vc, map: X.roof, bumpMap: X.roof.bump, bumpScale: 0.032, roughnessMap: X.roof.rough, roughness: 0.96, envMapIntensity: 0.9, side: T.DoubleSide }), { cast: true });
+G.chunked(flatG, G.std(0xffffff, { ...vc, map: X.concrete, roughness: 0.85 }), { cast: true });
+G.chunked(signG, G.std(0xffffff, { ...vc, map: convTex, roughness: 0.35, emissive: G.C(0x3a3a36) }), { cast: true });
+
+// ---- walls, hedges and fences
+const blockG = [], hedgeG = [], fenceG = [];
+function wallAlong(list, a, b, h, th, tile = 2, tileV = 1, col) {
+  const L = hyp(b[0] - a[0], b[1] - a[1]); if (L < 0.3) return;
+  const g = G.box(L, h, th, 0, h / 2, 0, tile, tileV, col); g.rotateY(-Math.atan2(b[1] - a[1], b[0] - a[0])); g.translate((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2);
+  list.push(g); G.solidSeg(a, b, th / 2);
+}
+for (const br of M.barriers) {
+  const pts = coords(br, 1), kind = br[0];
+  if (pts.some(p => G.inCourse(p[0], p[1], 2))) continue;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    // (a wall that reaches onto the road or into a junction anywhere along it is left out)
+    const n = Math.max(1, Math.ceil(hyp(b[0] - a[0], b[1] - a[1]))); let onRoad = false;
+    for (let k = 0; k <= n && !onRoad; k++) { const kd = net.locate(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n).kind; onRoad = kd === 'road' || kd === 'junc'; }
+    if (onRoad) continue;
+    if (kind === 'hedge') wallAlong(hedgeG, a, b, 1.0, 0.6, 1.2, 1.2);
+    else if (kind === 'wall' || kind === 'retaining_wall') wallAlong(blockG, a, b, 1.2, 0.15);
+    else if (kind === 'fence') wallAlong(fenceG, a, b, 1.8, 0.04, 1, 1);
+  }
+}
+// residential frontage: a block wall or hedge on the property line, with gaps for gates and car spaces
+G.parkSpots = []; G.vendSpots = [];
+const nearBuilding = (x, z, r) => { for (const it of G.solidsNear(x, z)) if (it.poly) { const b = it.box; if (x > b[0] - r && x < b[2] + r && z > b[1] - r && z < b[3] + r) return true; } return false; };
+for (const e of net.edges) {
+  if (e.rank > 3 || e.mlen < 12 || e.course) continue;
+  for (const side of [1, -1]) {
+    if (side > 0 ? e.sw[0] : e.sw[1]) continue;
+    const off = side * (e.W / 2 + 0.45);
+    const line = G.polyOffset(e.mid, off), cum = G.polyLen(line), L = cum[cum.length - 1];
+    let s = 2 + R() * 3;
+    while (s < L - 3) {
+      const seg = 6 + R() * 10, gap = 2.6 + R() * 2.2, s1 = Math.min(L - 2, s + seg);
+      const pa = G.polyAt(line, cum, s), pb = G.polyAt(line, cum, s1), mid = G.polyAt(line, cum, (s + s1) / 2);
+      const [lx, lz] = G.leftOf(mid.dx, mid.dz), out = [mid.x + lx * side * 4, mid.z + lz * side * 4];
+      const loc = net.locate(out[0], out[1]);
+      if (nearBuilding(out[0], out[1], 3) && loc.kind !== 'road' && loc.kind !== 'junc' && !G.hitSolid(mid.x, mid.z, 0.6)) {
+        const hedge = R() < 0.18;
+        // follow the polyline in short straight pieces
+        for (let t = s; t < s1 - 0.2; t += 3) { const p = G.polyAt(line, cum, t), q = G.polyAt(line, cum, Math.min(s1, t + 3)); if (net.nearDrive(p.x, p.z, 1.3) || net.nearDrive(q.x, q.z, 1.3)) continue; wallAlong(hedge ? hedgeG : blockG, [p.x, p.z], [q.x, q.z], hedge ? 1.0 : 1.15 + R() * 0.25, hedge ? 0.55 : 0.15, hedge ? 1.2 : 2, hedge ? 1.2 : 1); }
+        if (R() < 0.35) { const g = G.polyAt(line, cum, s1 + gap / 2); G.parkSpots.push({ x: g.x + lx * side * 2.6, z: g.z + lz * side * 2.6, yaw: Math.atan2(lx * side, lz * side) }); }
+        else if (R() < 0.08) G.vendSpots.push({ x: pb.x + pb.dx * 1.2 + lx * side * 0.5, z: pb.z + pb.dz * 1.2 + lz * side * 0.5, yaw: Math.atan2(lx * side, lz * side) + PI });
+      }
+      s = s1 + gap;
+    }
+  }
+}
+const fenceTex = G.tex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.strokeStyle = '#3d5b45'; g.lineWidth = 3; for (let k = -64; k < 128; k += 12) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 64, 64); g.stroke(); g.beginPath(); g.moveTo(k, 64); g.lineTo(k + 64, 0); g.stroke(); } g.fillStyle = '#3d5b45'; g.fillRect(0, 0, 64, 4); }, true);
+G.chunked(blockG, G.std(0xffffff, { ...vc, map: X.block, bumpMap: X.block.bump, bumpScale: 0.025, roughness: 0.88 }), { cast: true });
+G.chunked(hedgeG, G.std(0xffffff, { ...vc, map: X.leaf, roughness: 0.92 }), { cast: true });
+G.chunked(fenceG, G.std(0xffffff, { ...vc, map: fenceTex, transparent: true, alphaTest: 0.4, side: T.DoubleSide }), {});
+
+// ---- instanced props, in 200 m tiles (G.inst) so tiles off screen or far away are skipped
+const m4 = new T.Matrix4(), q = new T.Quaternion(), v3 = new T.Vector3(), sc = new T.Vector3(), up = new T.Vector3(0, 1, 0);
+const inst = (geo, mat, list, fn, cast = true, kind = 'prop', lods = null) => G.inst(geo, mat, list, fn, { cast, kind, lods });
+// trees: tapered trunk and a lumpy crown
+const trunks = [], crowns = [];
+function tree(x, z, s, y = 0) { if (G.inCourse(x, z, 1)) return; trunks.push([x, z, y, s, 2.4 * s]); crowns.push(Object.assign([x, z, y + 2.4 * s + 1.2 * s, s * 1.4], { c: [0x4e8a3c, 0x3f7a35, 0x5f9944, 0x6e9a40, 0x55803a][R() * 5 | 0] })); G.solidCircle(x, z, 0.25 * s); }
+for (const p of M.pois) if (p[0] === 'tree') tree(p[1] / 10, p[2] / 10, 0.8 + R() * 0.5);
+for (const e of net.edges) {
+  if (e.rank < 4) continue;
+  if (e.median) for (let s = 10 + R() * 6; s < e.mlen - 10; s += 13 + R() * 4) { const p = G.polyAt(e.mid, e.midCum, s), [lx, lz] = G.leftOf(p.dx, p.dz), u = -(e.W / 2 + 0.75); tree(p.x + lx * u, p.z + lz * u, 0.6 + R() * 0.15, 0.15); }
+  for (const side of [1, -1]) {
+    const sw = side > 0 ? e.sw[0] : e.sw[1]; if (sw < 2) continue;
+    for (let s = 8 + R() * 6; s < e.mlen - 8; s += 10 + R() * 3) { const p = G.polyAt(e.mid, e.midCum, s), [lx, lz] = G.leftOf(p.dx, p.dz), u = side * (e.W / 2 + sw - 0.7); tree(p.x + lx * u, p.z + lz * u, 0.75 + R() * 0.2, 0.15); }
+  }
+}
+// park, forest and cemetery planting; graves in tidy rows
+const graves = [];
+const density = { fo: 55, pa: 160, ce: 140, gr: 500, sb: 120, sc: 900, pt: 0, sp: 400 };
+let treeBudget = 1900;
+for (const a of G.areaPolys) {
+  const d = density[a.k]; if (!d) continue;
+  const A = Math.abs(area(a.pts)), n = Math.min(400, Math.round(A / d));
+  const xs = a.pts.map(p => p[0]), zs = a.pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+  for (let k = 0, tries = 0; k < n && tries < n * 4 && treeBudget > 0; tries++) {
+    const x = x0 + R() * (x1 - x0), z = z0 + R() * (z1 - z0);
+    if (!G.inPoly(a.pts, x, z)) continue;
+    const loc = net.locate(x, z); if (loc.kind !== 'off' || (loc.e && Math.abs(loc.u) < loc.e.W / 2 + 2.5)) continue;
+    if (nearBuilding(x, z, 1)) continue;
+    tree(x, z, 0.9 + R() * 0.9); k++; treeBudget--;
+  }
+  if (a.k === 'ce' && graves.length < 7000) {
+    const A2 = Math.min(A, 9000), cnt = Math.round(A2 / 9);
+    for (let k = 0, tries = 0; k < cnt && tries < cnt * 3; tries++) {
+      const x = x0 + R() * (x1 - x0), z = z0 + R() * (z1 - z0);
+      const gx = Math.round(x / 2.2) * 2.2, gz = Math.round(z / 3.2) * 3.2;
+      if (!G.inPoly(a.pts, gx, gz)) continue;
+      const loc = net.locate(gx, gz); if (loc.kind !== 'off' || (loc.e && Math.abs(loc.u) < loc.e.W / 2 + 2)) continue;
+      graves.push([gx, gz, R()]); k++;
+    }
+  }
+}
+const trunkGeo = T.BufferGeometryUtils.mergeBufferGeometries([
+  new T.CylinderGeometry(0.095, 0.175, 1, 10).translate(0, 0.5, 0),
+  new T.CylinderGeometry(0.055, 0.09, 0.55, 8).rotateZ(0.52).translate(-0.14, 1.12, 0.04),
+  new T.CylinderGeometry(0.05, 0.085, 0.52, 8).rotateZ(-0.48).rotateY(1.1).translate(0.11, 1.1, -0.09)
+]);
+inst(trunkGeo, G.std(0x5e4a3b, { roughness: 0.92 }), trunks, ([x, z, y, s, h]) => m4.compose(v3.set(x, y, z), q.setFromAxisAngle(up, (x * 5 + z * 9) % 6.28), sc.set(s, h, s)), true, 'tree');
+// organic multi-lobe smooth-shaded foliage canopy with hemispherical dome normals & self-shadow AO gradient, in
+// three levels of detail (about 1900, 480 and 120 triangles): near, middle and far
+const makeCrown = detail => {
+  const lobes = [[0, 0.16, 0, 0.96], [0.64, -0.14, 0.24, 0.75], [-0.58, -0.06, -0.34, 0.78], [0.16, -0.2, -0.6, 0.7], [-0.34, 0.34, 0.46, 0.68], [0.42, 0.28, -0.32, 0.66]];
+  const g = T.BufferGeometryUtils.mergeBufferGeometries(lobes.map(([x, y, z, r]) => {
+    const lg = new T.IcosahedronGeometry(r, detail).toNonIndexed(), p = lg.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i);
+      const h = Math.sin(vx * 7.3 + vy * 11.7 + vz * 9.1 + x * 3.7) * 43758.5;
+      const k = 0.88 + (h - Math.floor(h)) * 0.22;
+      p.setXYZ(i, vx * k + x, vy * k * 0.88 + y, vz * k + z);
+    }
+    lg.computeVertexNormals(); lg.deleteAttribute('uv'); return lg;
+  }));
+  const p = g.attributes.position, n = g.attributes.normal, uvs = new Float32Array(p.count * 2), cols = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i);
+    // blend smooth outward dome normal with local normal so foliage catches lush volumetric sunlight without harsh dark triangles
+    let dx = vx, dy = vy + 0.68, dz = vz; const dl = hyp(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
+    let nx = dx * 0.76 + n.getX(i) * 0.24, ny = dy * 0.76 + n.getY(i) * 0.24, nz = dz * 0.76 + n.getZ(i) * 0.24;
+    const nl = hyp(nx, ny, nz) || 1; n.setXYZ(i, nx / nl, ny / nl, nz / nl);
+    uvs[i * 2] = (vx + vz * 0.4) * 0.95; uvs[i * 2 + 1] = (vy + vz * 0.6) * 0.95;
+    const ao = Math.max(0.58, Math.min(1.12, 0.84 + vy * 0.24 + (hyp(vx, vz) - 0.6) * 0.14));
+    cols[i * 3] = ao * 0.98; cols[i * 3 + 1] = ao * 1.02; cols[i * 3 + 2] = ao * 0.92;
+  }
+  g.setAttribute('uv', new T.BufferAttribute(uvs, 2));
+  g.setAttribute('color', new T.BufferAttribute(cols, 3));
+  return g;
+};
+const crownLods = [2, 1, 0].map(makeCrown), crownGeo = crownLods[0];
+G.crownGeo = crownGeo; G.crownLods = crownLods; G.trunkGeo = trunkGeo;
+inst(crownGeo, G.std(0xffffff, { map: X.leaf, vertexColors: true, roughness: 0.86, envMapIntensity: 0.55 }), crowns, ([x, z, y, s]) => m4.compose(v3.set(x, y, z), q.setFromAxisAngle(up, (x * 7 + z * 3) % 6.28), sc.set(s, s * 0.88, s)), true, 'tree', crownLods);
+inst(new T.CircleGeometry(1.45, 14).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: X.shadow, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), trunks, ([x, z, y, s]) => m4.compose(v3.set(x, y + 0.018, z), q.identity(), sc.set(s * 1.35, 1, s * 1.35)), false, 'tree');
+inst(new T.BoxGeometry(0.75, 1.25, 0.32).translate(0, 0.62, 0), G.std(0x8f918f, { roughness: 0.4, metalness: 0.1 }), graves, ([x, z, r]) => m4.compose(v3.set(x, 0, z), q.setFromAxisAngle(up, r < 0.5 ? 0 : 0.02), sc.set(1, 0.85 + r * 0.4, 1)), false);
+inst(new T.BoxGeometry(1.6, 0.25, 2.0).translate(0, 0.12, 0.3), G.std(0xb5b2aa, { map: X.concrete }), graves, ([x, z]) => m4.compose(v3.set(x, 0, z), q.identity(), sc.set(1, 1, 1)), false);
+
+// ---- utility poles (電柱) along minor roads, with sagging wires
+const poles = [], arms = [], trans = [], wire = [];
+for (const e of net.edges) {
+  if (e.rank > 4 || e.mlen < 25 || e.cls === 'service' || e.course) continue;
+  const side = (e.id % 2) ? 1 : -1, sw = side > 0 ? e.sw[0] : e.sw[1];
+  const u = side * (sw ? e.W / 2 + sw - 0.45 : e.W / 2 + 0.3);
+  let prev = null, c = 0;
+  for (let s = 6 + R() * 8; s < e.mlen - 6; s += 28 + R() * 6) {
+    const p = G.polyAt(e.mid, e.midCum, s), [lx, lz] = G.leftOf(p.dx, p.dz), x = p.x + lx * u, z = p.z + lz * u;
+    if (G.hitSolid(x, z, 0.25) || net.nearDrive(x, z, 1.45)) { prev = null; continue; }
+    poles.push([x, z]); arms.push([x, z, Math.atan2(p.dx, p.dz)]); G.solidCircle(x, z, 0.22);
+    (G.poleSpots = G.poleSpots || []).push({ x, z, rx: -lx * side, rz: -lz * side });
+    if (c++ % 3 === 1) trans.push([x - lx * side * 0.45, z - lz * side * 0.45]);
+    if (prev) for (const [o, y] of [[-0.6, 9.3], [0, 9.3], [0.6, 9.3], [0, 7.4]]) {
+      for (let k = 0; k < 4; k++) {
+        const f0 = k / 4, f1 = (k + 1) / 4, sag = f => 0.45 * 4 * f * (1 - f);
+        wire.push(prev[0] + (x - prev[0]) * f0 + lx * o, y - sag(f0), prev[1] + (z - prev[1]) * f0 + lz * o, prev[0] + (x - prev[0]) * f1 + lx * o, y - sag(f1), prev[1] + (z - prev[1]) * f1 + lz * o);
+      }
+    }
+    prev = [x, z];
+  }
+}
+const concM = G.std(0xa9a8a1, { map: X.concrete, roughness: 0.75 });
+inst(new T.CylinderGeometry(0.14, 0.2, 1, 10), concM, poles, ([x, z]) => m4.compose(v3.set(x, 5.15, z), q.identity(), sc.set(1, 10.3, 1)));
+inst(new T.BoxGeometry(1.6, 0.1, 0.1), G.std(0x6e6d68, { metalness: 0.4, roughness: 0.6 }), arms, ([x, z, a]) => m4.compose(v3.set(x, 9.2, z), q.setFromAxisAngle(up, a + PI / 2), sc.set(1, 1, 1)));
+inst(new T.CylinderGeometry(0.32, 0.32, 0.9, 12), G.std(0x8d9296, { metalness: 0.5, roughness: 0.45 }), trans, ([x, z]) => m4.compose(v3.set(x, 7.9, z), q.identity(), sc.set(1, 1, 1)));
+{ const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(wire, 3)); scene.add(new T.LineSegments(g, new T.LineBasicMaterial({ color: G.C(0x26272a) }))); }
+
+// ---- vending machines (photorealistic front face + clean painted metal cabinet), bus stops, test-centre gate, station sign
+const vend = G.vendSpots.concat(M.pois.filter(p => p[0] === 'vend').map(p => ({ x: p[1] / 10, z: p[2] / 10, yaw: R() * 6 }))).filter(v => !G.inCourse(v.x, v.z, 2));
+const vendSideM = G.std(0xffffff, { roughness: 0.32, metalness: 0.16 }), vendFrontM = G.std(0xffffff, { map: X.vendFront, roughness: 0.26, emissive: G.C(0x282a2c), emissiveMap: X.vendFront, emissiveIntensity: 0.38 });
+G.vendMats = [vendSideM, vendSideM, vendSideM, vendSideM, vendFrontM, vendSideM];
+inst(new T.BoxGeometry(0.98, 1.86, 0.74).translate(0, 0.93, 0), G.vendMats, vend.map(v => Object.assign([v.x, v.z, v.yaw], { c: [0xf4f5f6, 0xf4f5f6, 0xd82a32, 0x2466ba][R() * 4 | 0] })), ([x, z, a]) => m4.compose(v3.set(x, 0, z), q.setFromAxisAngle(up, a), sc.set(1, 1, 1)));
+for (const v of vend) G.solidCircle(v.x, v.z, 0.55);
+const signTex = (text, bg, fg, w = 512, h = 128, size = 64) => G.tex(w, h, (g) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; g.font = `800 ${size}px ${G.JP}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 4); }, false);
+const busTex = G.tex(128, 128, (g) => { g.fillStyle = '#f4f4f0'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill(); g.fillStyle = '#1d5fa8'; g.beginPath(); g.arc(64, 64, 52, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = `900 30px ${G.JP}`; g.textAlign = 'center'; g.fillText('バス', 64, 58); g.font = `700 18px ${G.JP}`; g.fillText('のりば', 64, 86); }, false);
+const busM = G.std(0xffffff, { map: busTex, roughness: 0.5 }), postM = G.std(0x9ca1a5, { metalness: 0.6, roughness: 0.4 });
+for (const p of M.pois) if (p[0] === 'bus') {
+  const x = p[1] / 10, z = p[2] / 10, loc = net.locate(x, z);
+  if (G.inCourse(x, z, 2)) continue;
+  if (loc.kind === 'road' || loc.kind === 'junc' || net.nearDrive(x, z, 1.6)) continue;
+  G.add(new T.CylinderGeometry(0.04, 0.04, 2.3, 8), postM, x, 1.15, z).castShadow = true;
+  const d = G.add(new T.CylinderGeometry(0.32, 0.32, 0.04, 24).rotateX(PI / 2), busM, x, 2.4, z); if (loc.e) d.rotation.y = G.face(loc.dx, loc.dz);
+  G.solidCircle(x, z, 0.15);
+}
+for (const m of M.marks) {
+  const pts = coords(m, 4), cx = m[2] / 10, cz = m[3] / 10;
+  if (m[0] !== 'test') continue;
+  // gate sign on the side facing the nearest road
+  let best = null, bd = 1e9;
+  for (const p of pts) { const loc = net.locate(p[0], p[1]); if (loc.e && Math.abs(loc.u) < loc.e.W / 2 + 25) { const d = Math.abs(loc.u); if (d < bd && loc.e.rank >= 3 && !loc.e.course) { bd = d; best = { p, loc }; } } }
+  if (!best) continue;
+  const { p, loc } = best, [lx, lz] = G.leftOf(loc.dx, loc.dz), sgn = loc.u > 0 ? 1 : -1, off = loc.e.W / 2 + (sgn > 0 ? loc.e.sw[0] : loc.e.sw[1]) + 1.2;
+  const sx = p[0] - lx * (loc.u - sgn * off), sz = p[1] - lz * (loc.u - sgn * off);
+  const g = new T.Group(); g.position.set(sx, 0, sz); g.rotation.y = Math.atan2(-lx * sgn, -lz * sgn) + PI; scene.add(g);
+  const stone = new T.Mesh(new T.BoxGeometry(4.6, 1.5, 0.5).translate(0, 0.75, 0), G.std(0x8d8a84, { map: X.concrete })); stone.castShadow = true; g.add(stone);
+  const pl = new T.Mesh(new T.PlaneGeometry(4.2, 0.9), G.std(0xffffff, { map: signTex(m[1] || '運転免許試験場', '#eceae4', '#1d1f22', 1024, 200, 110), roughness: 0.5 })); pl.position.set(0, 0.85, 0.26); g.add(pl);
+  G.solidCircle(sx, sz, 2.4);
+  G.testCenter = { x: cx, z: cz, gate: [sx, sz], name: m[1] };
+}
+for (const p of M.pois) if (p[0] === 'station') {
+  const x = p[1] / 10, z = p[2] / 10;
+  const g = new T.Group(); g.position.set(x, 0, z); scene.add(g);
+  for (const s of [-1, 1]) { const post = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 3.2, 8), postM); post.position.set(s * 1.3, 1.6, 0); g.add(post); }
+  const pl = new T.Mesh(new T.BoxGeometry(3.0, 0.75, 0.08), G.std(0xffffff, { map: signTex(`${p[3]} 駅`, '#ffffff', '#1d1f22', 512, 128, 72) })); pl.position.y = 3.0; g.add(pl);
+  G.station = { x, z, name: p[3] };
+}
+}

@@ -1,0 +1,192 @@
+// Time of day and weather: day, dusk (sun setting behind Mt Fuji), night (headlights, street lamps,
+// lit windows), and rain (overcast sky, wet roads, falling rain, wipers, less grip).
+{
+const T = THREE, X = G.T, R = G.rand, scene = G.scene;
+const env = G.env = { time: 'day', weather: 'clear', grip: 1, night: false };
+// ---- painted skies (dusk, night, rain) with realistic cloud bands (matching RGB at alpha=0 so no dark fringe rings)
+const toAlpha0 = rgba => rgba.replace(/rgba\(([^,]+,[^,]+,[^,]+),[^)]+\)/, 'rgba($1,0)');
+const paintSky = (o) => G.tex(2048, 1024, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, 0, h); for (const [t, c] of o.grad) gr.addColorStop(t, c); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  if (o.stars) for (let k = 0; k < 1100; k++) { const y = R() * h * 0.45, a = 0.25 + R() * 0.75; g.fillStyle = `rgba(245,248,255,${a * (1 - y / (h * 0.48))})`; const sz = R() < 0.08 ? 2 : 1; g.fillRect(R() * w, y, sz, sz); }
+  if (o.sun) {
+    const s = o.sun.dir, sx = ((Math.atan2(s.z, -s.x) / (2 * Math.PI)) % 1 + 1) % 1 * w, sy = Math.acos(s.y) / Math.PI * h, cEnd = toAlpha0(o.sun.c2);
+    for (const ox of [-w, 0, w]) { const sg = g.createRadialGradient(sx + ox, sy, 0, sx + ox, sy, o.sun.r); sg.addColorStop(0, o.sun.c0); sg.addColorStop(0.08, o.sun.c1); sg.addColorStop(0.35, o.sun.c2); sg.addColorStop(1, cEnd); g.fillStyle = sg; g.fillRect(sx + ox - o.sun.r, sy - o.sun.r, 2 * o.sun.r, 2 * o.sun.r); }
+  }
+  const cZero = o.cloudB ? toAlpha0(o.cloudB) : 'rgba(150,156,160,0)';
+  for (let k = 0; k < (o.clouds || 0); k++) {
+    const cy = h * (o.cloudY0 + R() * o.cloudY1), cx = R() * w, cw = 90 + R() * 240 * (0.4 + cy / h), ch = cw * (0.12 + R() * 0.09);
+    for (const ox of [-w, 0, w]) for (let j = 0; j < 14; j++) {
+      const px = cx + ox + (R() - 0.5) * cw, py = cy - R() * ch, rx = cw * (0.16 + R() * 0.22), ry = rx * (0.34 + R() * 0.18);
+      g.save(); g.translate(px, py); g.scale(1, ry / rx);
+      const pg = g.createRadialGradient(0, -rx * 0.28, 0, 0, 0, rx); pg.addColorStop(0, o.cloudA); pg.addColorStop(0.58, o.cloudB); pg.addColorStop(1, cZero);
+      g.fillStyle = pg; g.fillRect(-rx, -rx, 2 * rx, 2 * rx); g.restore();
+    }
+  }
+  if (o.overcastPhoto && location.protocol !== 'file:') {
+    const im = new Image();
+    im.onload = () => {
+      g.save();
+      g.globalAlpha = 0.52; g.filter = 'grayscale(88%) brightness(88%) contrast(85%)';
+      g.drawImage(im, 0, 0, w, Math.round(h * 0.515));
+      g.filter = 'none'; g.globalAlpha = 1;
+      const hg = g.createLinearGradient(0, h * 0.43, 0, h * 0.55);
+      hg.addColorStop(0, 'rgba(164,172,178,0)'); hg.addColorStop(0.65, 'rgba(166,174,179,0.92)'); hg.addColorStop(1, '#8c9092');
+      g.fillStyle = hg; g.fillRect(0, h * 0.43, w, h * 0.13);
+      g.restore();
+      if (SKY.rain) SKY.rain.needsUpdate = true;
+      if (env.weather === 'rain' && !env.night) { G.sky.material.needsUpdate = true; env.makeEnv && env.makeEnv(SKY.rain); }
+    };
+    im.src = (G.texBase || '') + 'textures/sky.jpg';
+  }
+  if (o.glow) { const gg = g.createLinearGradient(0, h * 0.38, 0, h * 0.52); gg.addColorStop(0, toAlpha0(o.glow)); gg.addColorStop(1, o.glow); g.fillStyle = gg; g.fillRect(0, h * 0.38, w, h * 0.14); }
+}, false);
+const duskDir = new T.Vector3(-0.86, 0.16, 0.48).normalize(), moonDir = new T.Vector3(0.35, 0.62, -0.7).normalize();
+const SKY = {};
+const sky = (key) => SKY[key] || (SKY[key] = key === 'day' ? X.sky
+  : key === 'dusk' ? paintSky({ grad: [[0, '#28345e'], [0.25, '#5b5a8a'], [0.4, '#d9837a'], [0.48, '#ffb46a'], [0.51, '#ffd59a'], [0.54, '#8a7a70'], [1, '#4a4540']], sun: { dir: duskDir, r: 300, c0: 'rgba(255,236,190,1)', c1: 'rgba(255,190,120,.95)', c2: 'rgba(255,140,90,.35)' }, clouds: 26, cloudY0: 0.3, cloudY1: 0.16, cloudA: 'rgba(255,190,160,.75)', cloudB: 'rgba(175,125,145,.38)' })
+  : key === 'night' ? paintSky({ grad: [[0, '#02040b'], [0.35, '#071026'], [0.47, '#16213f'], [0.5, '#3a3346'], [0.53, '#14141a'], [1, '#08080a']], stars: true, sun: { dir: moonDir, r: 70, c0: 'rgba(240,244,255,1)', c1: 'rgba(220,228,255,.9)', c2: 'rgba(120,140,200,.15)' }, glow: 'rgba(255,170,90,.22)' })
+  : key === 'rain' ? paintSky({ grad: [[0, '#6e7780'], [0.38, '#8d969e'], [0.5, '#adb5ba'], [0.53, '#8c9092'], [1, '#6a6d6e']], clouds: 45, cloudY0: 0.06, cloudY1: 0.4, cloudA: 'rgba(124,131,138,.55)', cloudB: 'rgba(148,155,161,.28)', overcastPhoto: true })
+  : paintSky({ grad: [[0, '#020308'], [0.4, '#0a0f1a'], [0.5, '#2a2a30'], [0.53, '#121214'], [1, '#060607']], clouds: 40, cloudY0: 0.06, cloudY1: 0.4, cloudA: 'rgba(38,41,48,.65)', cloudB: 'rgba(28,31,36,.35)', glow: 'rgba(255,150,80,.25)' }));
+
+// ---- night: headlights, glows on other cars, street lamps with pools of light, lit windows
+const glowFront = new T.SpriteMaterial({ map: X.glow, color: G.C(0xfff2d8), blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 });
+const glowRear = new T.SpriteMaterial({ map: X.glow, color: G.C(0xff2a18), blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 });
+const orig = G.buildCar;
+G.buildCar = (id, color, opt = {}) => {
+  const m = orig(id, color, opt), s = G.CARS[id];
+  if (!opt.noGlow) {
+    const h = s.head[0], fz = -s.L / 2 - 0.12, rz = s.L / 2 + 0.1;
+    for (const sd of [-1, 1]) {
+      const f = new T.Sprite(glowFront); f.position.set(sd * (h.x || 0.55), h.y, fz); f.scale.set(1.3, 1.3, 1); m.g.add(f);
+      const r = new T.Sprite(glowRear); r.position.set(sd * Math.min(0.7, s.W / 2 - 0.15), s.tail[0] ? s.tail[0].y : 0.9, rz); r.scale.set(0.7, 0.7, 1); m.g.add(r);
+    }
+  }
+  return m;
+};
+const lamps = (G.poleSpots || []).filter((p, i) => i % 2 === 0);
+const lampHead = new T.InstancedMesh(new T.BoxGeometry(0.5, 0.12, 0.25), new T.MeshBasicMaterial({ color: G.C(0x8d8f90) }), Math.max(1, lamps.length));
+{
+  const m4 = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), v = new T.Vector3(), sc = new T.Vector3(1, 1, 1);
+  lamps.forEach((p, k) => { m4.compose(v.set(p.x + p.rx * 0.9, 7.2, p.z + p.rz * 0.9), q.setFromAxisAngle(up, Math.atan2(p.rx, p.rz)), sc); lampHead.setMatrixAt(k, m4); });
+  lampHead.count = lamps.length; scene.add(lampHead);
+}
+const pools = (() => {
+  const pos = [], uv = [];
+  for (const p of lamps) {
+    const cx = p.x + p.rx * 2.6, cz = p.z + p.rz * 2.6, r = 6.5;
+    const q = [[cx - r, cz - r, 0, 0], [cx + r, cz - r, 1, 0], [cx + r, cz + r, 1, 1], [cx - r, cz + r, 0, 1]];
+    for (const k of [0, 2, 1, 0, 3, 2]) { pos.push(q[k][0], 0.03, q[k][1]); uv.push(q[k][2], q[k][3]); }
+  }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  const m = new T.Mesh(g, new T.MeshBasicMaterial({ map: X.glow, color: G.C(0xffcf8a), blending: T.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -4 }));
+  m.renderOrder = 3; m.frustumCulled = false; scene.add(m); return m;
+})();
+// window masks matching where the photo textures have glass (house window, apartment balcony, 4-bay office & 4-bay shop)
+const mask = (rects) => {
+  const t = G.tex(256, 256, (g) => {
+    g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256);
+    for (const [x0, y0, x1, y1, a, col] of rects) {
+      const gr = g.createLinearGradient(0, y0 * 256, 0, y1 * 256);
+      const c = col || '255,214,152';
+      gr.addColorStop(0, `rgba(${c},${a * 0.75})`); gr.addColorStop(0.5, `rgba(${c},${a})`); gr.addColorStop(1, `rgba(${c},${a * 0.85})`);
+      g.fillStyle = gr; g.fillRect(x0 * 256, y0 * 256, (x1 - x0) * 256, (y1 - y0) * 256);
+    }
+  });
+  t.encoding = T.sRGBEncoding; return t;
+};
+const WIN = {
+  house: mask([[0.30, 0.28, 0.49, 0.71, 0.92], [0.51, 0.28, 0.70, 0.71, 0.88]]),
+  apt: mask([[0.28, 0.18, 0.72, 0.55, 0.95], [0.06, 0.58, 0.94, 0.84, 0.24]]),
+  office: mask([[0.05, 0.16, 0.23, 0.84, 0.9, '235,242,255'], [0.29, 0.16, 0.47, 0.84, 0.65, '255,232,195'], [0.53, 0.16, 0.71, 0.84, 0.92, '235,242,255'], [0.77, 0.16, 0.95, 0.84, 0.35, '255,224,180']]),
+  shop: mask([[0.03, 0.10, 0.24, 0.90, 1, '255,244,214'], [0.27, 0.10, 0.49, 0.90, 1, '255,244,214'], [0.51, 0.10, 0.73, 0.90, 1, '255,244,214'], [0.76, 0.10, 0.97, 0.90, 1, '255,244,214']])
+};
+// player's headlights: one pair per car. They are rebuilt only for a new car (a stage start used to add a pair
+// each time, so lamps piled up, burnt people out to white at night and stayed lit, unseen but drawn, by day).
+// Low beams light the road far more than anything upright, and a spotlight cannot cut off above the horizon,
+// so the lamps are kept moderate and the pool of light on the road ahead is a soft glow laid on it
+const HEAD = 1.1;   // lamp strength (ACES tone mapping in three r128 scales by exposure / 0.6, so upright things facing the lamps saturate quickly)
+let heads = null, pool = null, headCar = null;
+const poolTex = G.tex(128, 256, (g, w, h) => {
+  const gr = g.createLinearGradient(0, h, 0, 0); gr.addColorStop(0, 'rgba(255,255,255,0.55)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.75)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  const side = g.createLinearGradient(0, 0, w, 0); side.addColorStop(0, 'rgba(0,0,0,1)'); side.addColorStop(0.3, 'rgba(0,0,0,0)'); side.addColorStop(0.7, 'rgba(0,0,0,0)'); side.addColorStop(1, 'rgba(0,0,0,1)');
+  g.globalCompositeOperation = 'destination-out'; g.fillStyle = side; g.fillRect(0, 0, w, h);
+}, false);
+const poolMat = new T.MeshBasicMaterial({ map: poolTex, color: G.C(0xffe9c4), transparent: true, opacity: 0.3, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false });
+function headlights(on) {
+  if (heads && headCar !== G.car) {
+    for (const l of heads) { l.parent && l.parent.remove(l); l.target.parent && l.target.parent.remove(l.target); if (l.dispose) l.dispose(); }
+    if (pool) { pool.parent && pool.parent.remove(pool); pool.geometry.dispose(); }
+    heads = pool = null;
+  }
+  if (!heads && on && G.car) {
+    heads = []; headCar = G.car;
+    const s = G.carSpec;
+    for (const sd of [-1, 1]) {
+      const l = new T.SpotLight(G.C(0xfff1d6), 0, 70, 0.52, 0.55, 1.2); l.position.set(sd * 0.55, 0.75, -s.L / 2); l.target.position.set(sd * 0.4, 0, -s.L / 2 - 28); G.car.add(l); G.car.add(l.target); heads.push(l);
+    }
+    pool = new T.Mesh(new T.PlaneGeometry(8, 30).rotateX(-Math.PI / 2), poolMat);
+    pool.position.set(0, 0.03, -s.L / 2 - 15.5); pool.renderOrder = 4; G.car.add(pool);
+  }
+  // switched off they are hidden too: a hidden light is left out of the shaders, a dark one is not
+  if (heads) for (const l of heads) { l.intensity = on ? HEAD : 0; l.visible = on; }
+  if (pool) pool.visible = on;
+}
+env.resetHeadlights = () => headlights(env.night || env.weather === 'rain');
+
+// ---- rain
+const RAIN = 2600, rainG = new T.BufferGeometry(), rp = new Float32Array(RAIN * 6);
+for (let i = 0; i < RAIN; i++) { const x = (R() - 0.5) * 60, y = R() * 26, z = (R() - 0.5) * 60; rp.set([x, y, z, x + 0.06, y - 0.55, z + 0.03], i * 6); }
+rainG.setAttribute('position', new T.BufferAttribute(rp, 3));
+const rain = new T.LineSegments(rainG, new T.LineBasicMaterial({ color: G.C(0xc8d2dc), transparent: true, opacity: 0.38, depthWrite: false }));
+rain.frustumCulled = false; rain.visible = false; scene.add(rain);
+const rainOff = new Float32Array(RAIN); for (let i = 0; i < RAIN; i++) rainOff[i] = R() * 26;
+
+env.set = (time, weather) => {
+  env.time = time; env.weather = weather; env.night = time === 'night';
+  const wet = weather === 'rain', key = wet ? (env.night ? 'nightrain' : 'rain') : time;
+  const P = {
+    day: { sun: 2.5, sunC: 0xfff0da, dir: G.sunDir, hemi: 0.6, hs: 0xcfe2ff, hg: 0x7d735f, fog: 0xd5e0e6, near: 240, far: 1300, exp: 1.0 },
+    dusk: { sun: 1.8, sunC: 0xffb27a, dir: duskDir, hemi: 0.42, hs: 0xffc8a8, hg: 0x5a4a40, fog: 0xc99a86, near: 180, far: 1100, exp: 1.05 },
+    night: { sun: 0.22, sunC: 0x9fb4ff, dir: moonDir, hemi: 0.2, hs: 0x2a3550, hg: 0x121212, fog: 0x0b1018, near: 40, far: 560, exp: 1.25 },
+    rain: { sun: 0.75, sunC: 0xdde4ea, dir: G.sunDir, hemi: 0.95, hs: 0xc8d0d6, hg: 0x5c5c58, fog: 0x9aa3a8, near: 30, far: 520, exp: 1.05 },
+    nightrain: { sun: 0.12, sunC: 0x9fb4ff, dir: moonDir, hemi: 0.18, hs: 0x2a3550, hg: 0x101010, fog: 0x0a0d12, near: 25, far: 380, exp: 1.3 }
+  }[key];
+  const prof = G.profile();
+  G.sun.intensity = P.sun; G.sun.color.copy(G.C(P.sunC)); G.sun.castShadow = (key === 'day' || key === 'dusk') && prof.shadow > 0;
+  env.sunDir = P.dir;
+  G.hemi.intensity = P.hemi; G.hemi.color.copy(G.C(P.hs)); G.hemi.groundColor.copy(G.C(P.hg));
+  // the profile's view distance caps the fog (things beyond it are not drawn)
+  scene.fog.color.copy(G.C(P.fog)); scene.fog.far = Math.min(P.far, prof.view); scene.fog.near = Math.min(P.near, scene.fog.far * 0.35); scene.background = G.C(P.fog);
+  G.sky.material.map = sky(key); G.sky.material.needsUpdate = true;
+  if (env.renderer) { env.renderer.toneMappingExposure = P.exp; env.makeEnv && env.makeEnv(sky(key)); }
+  // lights after dark
+  const dark = env.night;
+  glowFront.opacity = dark ? 0.85 : 0; glowRear.opacity = dark ? 0.6 : 0;
+  glowFront.visible = glowRear.visible = dark;   // by day the ~170 lamp sprites are skipped, not drawn see-through
+  pools.material.opacity = dark ? (wet ? 0.5 : 0.36) : 0; pools.visible = dark;
+  lampHead.material.color.copy(G.C(dark ? 0xfff0c8 : 0x8d8f90)); lampHead.material.toneMapped = !dark;
+  const M = G.carMat; M.head.emissive.copy(G.C(dark ? 0xfff6e0 : 0x6a6658)); M.head.emissiveIntensity = dark ? 1.6 : 1; M.tailOff.emissive.copy(G.C(dark ? 0x5a0a06 : 0x000000));
+  for (const k of ['house', 'apt', 'office', 'shop']) { const m = G.mats[k]; if (!m) continue; m.emissiveMap = dark ? WIN[k] : null; m.emissive.copy(G.C(dark ? 0xffffff : 0x000000)); m.emissiveIntensity = dark ? (k === 'shop' ? 0.9 : 0.55) : 0; m.needsUpdate = true; }
+  headlights(dark || wet);
+  // wet asphalt & sidewalks shine; grip drops
+  const road = G.mats.road; road.roughness = wet ? 0.24 : 0.9; road.envMapIntensity = wet ? 1.45 : 0.65; road.color.copy(G.C(wet ? 0xb4b9be : 0xffffff));
+  if (G.mats.walk) { G.mats.walk.roughness = wet ? 0.36 : 0.88; G.mats.walk.envMapIntensity = wet ? 1.15 : 0.75; }
+  rain.visible = wet; env.grip = wet ? 0.72 : 1;
+  // distant hills and Mt Fuji fade into the evening, the night and the rain
+  const tint = { day: [1, 1, 1, 0], dusk: [0.62, 0.5, 0.6, 0], night: [0.07, 0.08, 0.12, 0], rain: [0.85, 0.87, 0.9, 0.55], nightrain: [0.05, 0.05, 0.07, 0] }[key];
+  for (const m of G.far || []) { const b = m.userData.base; m.material.color.setRGB(b.r * tint[0], b.g * tint[1], b.b * tint[2]).lerp(scene.fog.color, tint[3]); }
+};
+let wipeT = 0;
+env.update = (dt, cam) => {
+  if (env.weather === 'rain') {
+    rain.position.set(Math.round(cam.position.x), 0, Math.round(cam.position.z));
+    const a = rainG.attributes.position.array, fall = 14 * dt;
+    for (let i = 0; i < RAIN; i++) { let y = a[i * 6 + 1] - fall; if (y < 0) y += 26; a[i * 6 + 1] = y; a[i * 6 + 4] = y - 0.55; }
+    rainG.attributes.position.needsUpdate = true;
+    wipeT += dt;
+  }
+  if (G.wipers) { const on = env.weather === 'rain', ph = on ? (Math.sin(wipeT * 2.6) + 1) / 2 : 0; for (const w of G.wipers) w.rotation.z = w.userData.dir * ph * 1.55; }
+  if (env.sunDir && G.sun) { const p = G.sun.target.position; G.sun.position.set(p.x + env.sunDir.x * 300, env.sunDir.y * 300, p.z + env.sunDir.z * 300); }
+};
+}

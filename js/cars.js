@@ -1,0 +1,450 @@
+// Real Japanese cars, each modelled from its own side profile: a lower body and a glasshouse are extruded,
+// then warped for plan-view rounding, tumblehome and crown. Lamps, grilles, mirrors, plates and wheels follow
+// each car's real proportions. Specs drive the physics (power, weight, turning circle) and the cockpit.
+{
+const T = THREE, X = G.T, U = T.BufferGeometryUtils, PI = Math.PI;
+// f: metres from the front bumper; y: metres above the road. prof runs front-bottom, over the roof, to rear-bottom.
+G.CARS = {
+  nbox: { generic: G.L('하이트 왜건 K', 'トールワゴン軽'), name: 'N-BOX', maker: G.L('혼다', 'ホンダ'), type: G.L('경차 · 키 큰 왜건', '軽自動車・スーパーハイト'), blurb: G.L('일본에서 제일 많이 팔리는 경차. 시트가 높고 차가 작아서 초보에게 제일 편해요.', '日本でいちばん売れている軽。座る位置が高く車が小さいので、いちばん運転しやすい一台です。'), kei: true,
+    L: 3.395, W: 1.475, H: 1.79, wb: 2.52, fo: 0.56, tr: 0.285, tw: 0.155, sill: 0.30,
+    prof: [[0.04, 0.26], [0, 0.42], [0.01, 0.62], [0.05, 0.78], [0.18, 0.88], [0.5, 0.98], [0.66, 1.03], [1.05, 1.62], [1.22, 1.765], [1.35, 1.79], [3.2, 1.79], [3.34, 1.76], [3.385, 1.62], [3.395, 1.05], [3.39, 0.62], [3.37, 0.4], [3.33, 0.26]],
+    belt: [[0.66, 1.03], [3.385, 1.1]], roof: [1.3, 3.22], pillars: [1.72, 2.86], tumble: 0.05, taperF: 0.07, taperR: 0.05, noseC: 0.12, tailC: 0.04,
+    head: [{ x: 0.5, y: 0.8, w: 0.3, h: 0.17, r: 0.07 }], grille: [{ y: 0.79, w: 0.46, h: 0.1 }, { y: 0.44, w: 0.8, h: 0.14 }], tail: [{ x: 0.66, y: 1.08, w: 0.12, h: 0.46 }], plateF: 0.6, plateR: 0.62,
+    colors: [0xf2f1ec, 0x1c1d20, 0xa9cbbd, 0x7b5d47, 0xd9cfba, 0x8c1f28], kw: 43, kg: 910, turn: 4.5, gears: 0, eye: [0.33, 1.4, 1.8], rank: '★☆☆' },
+  yaris: { generic: G.L('콤팩트 해치', 'コンパクトハッチ'), name: G.L('야리스 Yaris', 'ヤリス'), maker: G.L('토요타', 'トヨタ'), type: G.L('소형 해치백', 'コンパクトカー'), blurb: G.L('작고 가벼운 기본형 승용차. 차폭 감각을 익히기 좋아요.', '小さく軽い基本の乗用車。車幅の感覚をつかむのに向いています。'),
+    L: 3.94, W: 1.695, H: 1.5, wb: 2.55, fo: 0.75, tr: 0.3, tw: 0.185, sill: 0.3,
+    prof: [[0.05, 0.25], [0, 0.4], [0.02, 0.56], [0.1, 0.66], [0.4, 0.76], [0.85, 0.88], [1.02, 0.92], [1.7, 1.4], [1.95, 1.48], [2.25, 1.5], [3.05, 1.45], [3.45, 1.32], [3.72, 1.12], [3.86, 1.05], [3.93, 0.86], [3.94, 0.62], [3.91, 0.42], [3.86, 0.26]],
+    belt: [[1.02, 0.92], [3.72, 1.06]], roof: [1.95, 3.1], pillars: [2.28], tumble: 0.11, taperF: 0.1, taperR: 0.09, noseC: 0.2, tailC: 0.12,
+    head: [{ x: 0.58, y: 0.64, w: 0.34, h: 0.12, r: 0.04, slant: 0.25 }], grille: [{ y: 0.4, w: 0.85, h: 0.2 }, { y: 0.6, w: 0.42, h: 0.06 }], tail: [{ x: 0.62, y: 0.93, w: 0.3, h: 0.11 }], plateF: 0.44, plateR: 0.6,
+    colors: [0xf2f1ec, 0xb8bcc0, 0xb1121c, 0x29466b, 0x1c1d20, 0xd8b45a], kw: 88, kg: 1000, turn: 4.8, gears: 0, eye: [0.37, 1.15, 2.22], rank: '★★☆' },
+  prius: { generic: G.L('하이브리드 패스트백', 'ハイブリッド・ファストバック'), name: G.L('프리우스 Prius', 'プリウス'), maker: G.L('토요타', 'トヨタ'), type: G.L('하이브리드 세단형', 'ハイブリッドカー'), blurb: G.L('낮고 긴 차체. 앞이 잘 안 보여서 차 앞끝 감각 연습에 좋아요.', '低く長い車体。前が見えにくいので、車の先端の感覚を練習できます。'),
+    L: 4.6, W: 1.78, H: 1.43, wb: 2.75, fo: 0.93, tr: 0.335, tw: 0.195, sill: 0.28,
+    prof: [[0.08, 0.22], [0, 0.38], [0.03, 0.52], [0.18, 0.62], [0.55, 0.72], [1.05, 0.83], [1.28, 0.87], [2.05, 1.34], [2.35, 1.42], [2.7, 1.43], [3.2, 1.37], [3.7, 1.2], [4.15, 1.0], [4.38, 0.98], [4.55, 0.92], [4.6, 0.7], [4.57, 0.42], [4.5, 0.26]],
+    belt: [[1.28, 0.87], [4.15, 1.0]], roof: [2.3, 3.25], pillars: [2.56], tumble: 0.14, taperF: 0.12, taperR: 0.1, noseC: 0.26, tailC: 0.16,
+    head: [{ x: 0.55, y: 0.6, w: 0.44, h: 0.055, r: 0.02, slant: 0.18 }], grille: [{ y: 0.34, w: 1.0, h: 0.12 }], tail: [{ x: 0, y: 0.94, w: 1.62, h: 0.05 }, { x: 0.68, y: 0.9, w: 0.22, h: 0.07 }], plateF: 0.42, plateR: 0.6,
+    colors: [0xf3f2ee, 0xa9adb2, 0x1c1d20, 0xc7a23a, 0x5a6470, 0x2f4f7a], kw: 144, kg: 1400, turn: 5.4, gears: 0, eye: [0.4, 1.08, 2.64], rank: '★★☆' },
+  sienta: { generic: G.L('콤팩트 미니밴', 'コンパクトミニバン'), name: G.L('시엔타 Sienta', 'シエンタ'), maker: G.L('토요타', 'トヨタ'), type: G.L('소형 미니밴', 'コンパクトミニバン'), blurb: G.L('키가 크고 네모난 패밀리카. 슬라이드 도어, 시야가 넓어요.', '背が高く四角いファミリーカー。スライドドアで見晴らしも良好です。'),
+    L: 4.26, W: 1.695, H: 1.695, wb: 2.75, fo: 0.78, tr: 0.3, tw: 0.185, sill: 0.3,
+    prof: [[0.05, 0.25], [0, 0.45], [0.02, 0.66], [0.12, 0.79], [0.55, 0.95], [0.92, 1.03], [1.55, 1.6], [1.8, 1.69], [2.0, 1.695], [3.95, 1.69], [4.15, 1.64], [4.24, 1.45], [4.26, 0.95], [4.25, 0.55], [4.21, 0.27]],
+    belt: [[0.92, 1.03], [4.22, 1.08]], roof: [1.85, 4.0], pillars: [2.16, 3.32], tumble: 0.07, taperF: 0.09, taperR: 0.05, noseC: 0.18, tailC: 0.06,
+    head: [{ x: 0.55, y: 0.8, w: 0.3, h: 0.16, r: 0.07 }], grille: [{ y: 0.78, w: 0.5, h: 0.09 }, { y: 0.42, w: 0.9, h: 0.18 }], tail: [{ x: 0.68, y: 0.98, w: 0.13, h: 0.38 }], plateF: 0.6, plateR: 0.62,
+    colors: [0xb9b09a, 0xf2f1ec, 0x6d7276, 0x1c1d20, 0x9fb7c6], kw: 85, kg: 1300, turn: 5.0, gears: 0, eye: [0.37, 1.3, 2.1], rank: '★★☆' },
+  alphard: { generic: G.L('대형 미니밴', 'Lサイズミニバン'), name: G.L('알파드 Alphard', 'アルファード'), maker: G.L('토요타', 'トヨタ'), type: G.L('대형 고급 미니밴', '高級Lサイズミニバン'), blurb: G.L('길이 5m, 폭 1.85m의 큰 차. 좁은 골목과 회전은 고난도예요.', '全長5m・全幅1.85mの大きな車。狭い路地と右左折は上級者向けです。'),
+    L: 4.995, W: 1.85, H: 1.935, wb: 3.0, fo: 0.98, tr: 0.36, tw: 0.225, sill: 0.34,
+    prof: [[0.08, 0.28], [0, 0.52], [0.01, 0.92], [0.1, 1.08], [0.55, 1.18], [0.98, 1.25], [1.7, 1.86], [1.95, 1.93], [2.2, 1.935], [4.75, 1.93], [4.92, 1.86], [4.985, 1.6], [4.995, 1.0], [4.98, 0.6], [4.92, 0.3]],
+    belt: [[0.98, 1.25], [4.96, 1.3]], roof: [2.0, 4.8], pillars: [2.26, 3.56], tumble: 0.08, taperF: 0.08, taperR: 0.05, noseC: 0.16, tailC: 0.06,
+    head: [{ x: 0.68, y: 1.02, w: 0.36, h: 0.1, r: 0.03 }], grille: [{ y: 0.7, w: 1.25, h: 0.62, chrome: true }], tail: [{ x: 0.62, y: 1.2, w: 0.42, h: 0.12 }, { x: 0.82, y: 0.95, w: 0.1, h: 0.4 }], plateF: 0.35, plateR: 0.7,
+    colors: [0x111214, 0xf2f1ec, 0x4b4f55, 0x5c1f24], kw: 184, kg: 2100, turn: 5.9, gears: 0, eye: [0.42, 1.5, 2.22], rank: '★★★' },
+  jimny: { generic: G.L('박스 4WD K', '軽の四角い4WD'), name: G.L('짐니 Jimny', 'ジムニー'), maker: G.L('스즈키', 'スズキ'), type: G.L('경 SUV · 오프로더', '軽SUV・クロカン'), blurb: G.L('네모나고 높은 차체. 차 앞끝이 잘 보여서 감각 잡기 쉬워요.', '四角く背の高い車体。前の端が見やすく、感覚をつかみやすい一台です。'), kei: true,
+    L: 3.395, W: 1.475, H: 1.725, wb: 2.25, fo: 0.6, tr: 0.345, tw: 0.175, sill: 0.42, clad: 0.5,
+    prof: [[0.12, 0.36], [0, 0.48], [0, 0.92], [0.06, 0.98], [0.95, 1.06], [1.05, 1.08], [1.45, 1.66], [1.55, 1.725], [3.3, 1.725], [3.37, 1.7], [3.395, 1.2], [3.395, 0.6], [3.36, 0.42], [3.25, 0.36]],
+    belt: [[1.05, 1.08], [3.37, 1.12]], roof: [1.52, 3.32], pillars: [2.26], tumble: 0.04, taperF: 0.03, taperR: 0.02, noseC: 0.03, tailC: 0.02,
+    head: [{ x: 0.52, y: 0.84, round: 0.095 }], grille: [{ y: 0.84, w: 0.55, h: 0.17, slots: 5 }], tail: [{ x: 0.62, y: 0.55, w: 0.1, h: 0.22 }], plateF: 0.6, plateR: 0.82, spare: true,
+    colors: [0xe8c51a, 0x3f5a3a, 0xf2f1ec, 0x1c1d20, 0xe9e2cc], kw: 47, kg: 1040, turn: 4.8, gears: 4, eye: [0.33, 1.37, 1.96], rank: '★☆☆' },
+  roadster: { generic: G.L('경량 로드스터', 'ライトウェイトオープン'), name: G.L('로드스터 Roadster', 'ロードスター'), maker: G.L('마쓰다', 'マツダ'), type: G.L('2인승 오픈카', '2人乗りオープンカー'), blurb: G.L('아주 낮은 시트, 긴 보닛. 차체가 낮아서 앞이 안 보이는 감각을 연습해요.', 'とても低いシートと長いボンネット。前が見えにくい感覚を練習できます。'),
+    L: 3.915, W: 1.735, H: 1.235, wb: 2.31, fo: 0.78, tr: 0.3, tw: 0.195, sill: 0.24, roofCol: 0x1a1a1c,
+    prof: [[0.1, 0.18], [0, 0.32], [0.04, 0.46], [0.22, 0.58], [0.8, 0.7], [1.55, 0.83], [1.75, 0.87], [2.1, 1.17], [2.3, 1.235], [2.65, 1.23], [2.95, 1.1], [3.1, 0.93], [3.8, 0.89], [3.91, 0.76], [3.915, 0.52], [3.88, 0.32], [3.8, 0.2]],
+    belt: [[1.75, 0.87], [3.1, 0.93]], roof: [2.2, 2.95], pillars: [], tumble: 0.16, taperF: 0.14, taperR: 0.1, noseC: 0.3, tailC: 0.14,
+    head: [{ x: 0.58, y: 0.56, w: 0.36, h: 0.075, r: 0.03, slant: 0.3 }], grille: [{ y: 0.35, w: 0.75, h: 0.2 }], tail: [{ x: 0.6, y: 0.78, w: 0.22, h: 0.1, r: 0.04 }], plateF: 0.3, plateR: 0.6,
+    colors: [0xa3101a, 0xf2f1ec, 0x8a8e92, 0x23395d, 0x1c1d20], kw: 97, kg: 1010, turn: 4.7, gears: 6, eye: [0.38, 0.95, 2.76], rank: '★★☆' },
+  jpntaxi: { generic: G.L('택시', 'タクシー'), name: 'JPN TAXI', maker: G.L('토요타', 'トヨタ'), type: G.L('택시', 'タクシー'), blurb: G.L('도쿄의 남색 택시.', '東京の濃紺のタクシー。'),
+    L: 4.4, W: 1.695, H: 1.75, wb: 2.75, fo: 0.85, tr: 0.31, tw: 0.185, sill: 0.3, taxi: true,
+    prof: [[0.06, 0.25], [0, 0.46], [0.02, 0.7], [0.12, 0.84], [0.55, 0.98], [0.98, 1.05], [1.62, 1.66], [1.85, 1.74], [2.05, 1.75], [4.05, 1.73], [4.25, 1.62], [4.36, 1.35], [4.4, 0.95], [4.39, 0.55], [4.33, 0.27]],
+    belt: [[0.98, 1.05], [4.3, 1.12]], roof: [1.9, 4.1], pillars: [2.36], tumble: 0.07, taperF: 0.08, taperR: 0.05, noseC: 0.16, tailC: 0.06,
+    head: [{ x: 0.56, y: 0.82, w: 0.26, h: 0.16, r: 0.07 }], grille: [{ y: 0.62, w: 0.6, h: 0.25, chrome: true }], tail: [{ x: 0.66, y: 1.0, w: 0.14, h: 0.35 }], plateF: 0.42, plateR: 0.62,
+    colors: [0x1d2340], kw: 74, kg: 1400, turn: 5.3, gears: 0, eye: [0.38, 1.3, 2.15], npc: true },
+  hiace: { generic: G.L('밴', 'バン'), name: 'HIACE', maker: G.L('토요타', 'トヨタ'), type: G.L('밴', 'バン'), L: 4.695, W: 1.695, H: 1.98, wb: 2.57, fo: 0.68, tr: 0.32, tw: 0.195, sill: 0.34,
+    prof: [[0.04, 0.3], [0, 0.52], [0.01, 0.92], [0.08, 1.04], [0.4, 1.12], [0.58, 1.17], [1.12, 1.9], [1.3, 1.98], [4.62, 1.98], [4.69, 1.92], [4.695, 1.0], [4.69, 0.6], [4.64, 0.32]],
+    belt: [[0.58, 1.17], [4.66, 1.22]], roof: [1.3, 4.62], pillars: [1.56, 3.4], tumble: 0.05, taperF: 0.05, taperR: 0.02, noseC: 0.08, tailC: 0.02,
+    head: [{ x: 0.62, y: 0.98, w: 0.32, h: 0.16, r: 0.05 }], grille: [{ y: 0.92, w: 0.8, h: 0.18 }], tail: [{ x: 0.72, y: 0.85, w: 0.12, h: 0.42 }], plateF: 0.55, plateR: 0.62,
+    colors: [0xf2f1ec, 0xf2f1ec, 0xb8bcc0], kw: 102, kg: 1900, turn: 5.0, npc: true },
+  carry: { generic: G.L('경트럭', '軽トラック'), name: 'CARRY', maker: G.L('스즈키', 'スズキ'), type: G.L('경트럭', '軽トラック'), kei: true, L: 3.395, W: 1.475, H: 1.765, wb: 1.905, fo: 0.48, tr: 0.27, tw: 0.145, sill: 0.42,
+    prof: [[0.03, 0.4], [0, 0.55], [0, 1.02], [0.06, 1.12], [0.3, 1.72], [0.42, 1.765], [1.4, 1.765], [1.42, 1.72], [1.42, 0.45]],
+    belt: [[0.06, 1.12], [1.42, 1.12]], roof: [0.4, 1.4], pillars: [], tumble: 0.04, taperF: 0.03, taperR: 0, noseC: 0.04, tailC: 0,
+    head: [{ x: 0.5, y: 0.78, w: 0.18, h: 0.12, r: 0.03 }], grille: [{ y: 0.95, w: 0.6, h: 0.08 }], tail: [], plateF: 0.6, plateR: 0.55, bed: { f0: 1.46, f1: 3.395, y: 0.68, h: 0.3 },
+    colors: [0xf2f1ec, 0xf2f1ec, 0xdfe3e6], kw: 37, kg: 750, turn: 3.6, npc: true },
+  elf: { generic: G.L('소형 트럭', '小型トラック'), name: 'ELF', maker: G.L('이스즈', 'いすゞ'), type: G.L('소형 트럭', '小型トラック'), L: 4.69, W: 1.695, H: 2.28, wb: 2.5, fo: 0.95, tr: 0.33, tw: 0.2, sill: 0.5,
+    prof: [[0.03, 0.5], [0, 0.7], [0, 1.45], [0.05, 1.55], [0.2, 2.2], [0.35, 2.28], [1.7, 2.28], [1.75, 2.2], [1.75, 0.6]],
+    belt: [[0.05, 1.55], [1.75, 1.55]], roof: [0.32, 1.72], pillars: [], tumble: 0.05, taperF: 0.03, taperR: 0, noseC: 0.05, tailC: 0,
+    head: [{ x: 0.62, y: 0.86, w: 0.22, h: 0.16, r: 0.03 }], grille: [{ y: 1.18, w: 0.9, h: 0.25 }], tail: [], plateF: 0.6, plateR: 0.75, box: { f0: 1.85, f1: 4.69, y0: 0.95, y1: 2.9, W: 1.86 },
+    colors: [0xf2f1ec], kw: 110, kg: 3000, turn: 5.2, npc: true }
+};
+G.PLAYABLE = ['nbox', 'jimny', 'yaris', 'sienta', 'prius', 'roadster', 'alphard'];
+// shown names: real model names, or generic class names for a build without trademark licences
+G.carName = id => { const s = G.CARS[id]; return (G.settings && G.settings.brands === false) ? s.generic : s.name; };
+G.carMaker = id => (G.settings && G.settings.brands === false) ? '' : G.CARS[id].maker;
+
+// ---- 2D helpers in profile space (f, y)
+const lerp = (a, b, t) => a + (b - a) * t;
+function clipHalf(poly, a, b, keepAbove) {   // keep the side of line a->b above (or below) it
+  const side = p => { const v = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]); return keepAbove ? v : -v; };
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length], sp = side(p), sq = side(q);
+    if (sp >= 0) out.push(p);
+    if ((sp >= 0) !== (sq >= 0)) { const t = sp / (sp - sq); out.push([lerp(p[0], q[0], t), lerp(p[1], q[1], t)]); }
+  }
+  return out.filter((p, i, a) => { const q = a[(i + 1) % a.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-4; });
+}
+function silhouette(s) {
+  const top = s.prof, fF = s.fo, fR = s.fo + s.wb, ar = s.tr + 0.05, ys = s.sill;
+  const arch = (fc) => { const o = []; const t0 = Math.asin(Math.max(-1, Math.min(1, (ys - s.tr) / ar))); for (let k = 0; k <= 10; k++) { const t = lerp(t0, PI - t0, k / 10); o.push([fc + ar * Math.cos(t), s.tr + ar * Math.sin(t)]); } return o; };
+  const bottom = [];
+  const last = top[top.length - 1];
+  if (!s.bed && !s.box) { bottom.push([Math.min(last[0] - 0.01, fR + ar + 0.02), Math.min(last[1], ys)]); bottom.push(...arch(fR)); }
+  else bottom.push([last[0], ys]);
+  bottom.push([fF + ar + 0.02, ys], ...arch(fF), [Math.max(top[0][0] + 0.01, fF - ar - 0.02), Math.min(top[0][1], ys)]);
+  return top.concat(bottom);
+}
+const topY = (poly, f) => { let y = -1e9; for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; if ((p[0] - f) * (q[0] - f) > 0 || p[0] === q[0]) continue; y = Math.max(y, lerp(p[1], q[1], (f - p[0]) / (q[0] - p[0]))); } return y; };
+// profile height of a contour side at height y (front: smallest f, rear: largest f)
+function contourF(poly, y, front) {
+  let best = front ? 1e9 : -1e9;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length];
+    if ((p[1] - y) * (q[1] - y) > 0 || p[1] === q[1]) continue;
+    const f = lerp(p[0], q[0], (y - p[1]) / (q[1] - p[1]));
+    best = front ? Math.min(best, f) : Math.max(best, f);
+  }
+  return best;
+}
+function inset(poly, d) {   // inward offset of a convex-ish polygon
+  let A = 0; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length]; A += a[0] * b[1] - b[0] * a[1]; }
+  const sg = A > 0 ? 1 : -1;
+  return poly.map((p, i) => {
+    const a = poly[(i - 1 + poly.length) % poly.length], b = poly[(i + 1) % poly.length];
+    let n1 = [-(p[1] - a[1]), p[0] - a[0]], n2 = [-(b[1] - p[1]), b[0] - p[0]];
+    const l1 = Math.hypot(...n1) || 1, l2 = Math.hypot(...n2) || 1; n1 = n1.map(v => v / l1 * sg); n2 = n2.map(v => v / l2 * sg);
+    let m = [n1[0] + n2[0], n1[1] + n2[1]]; const ml = Math.hypot(...m) || 1; m = m.map(v => v / ml);
+    const c = Math.max(0.4, m[0] * n1[0] + m[1] * n1[1]);
+    return [p[0] + m[0] * d / c, p[1] + m[1] * d / c];
+  });
+}
+
+// ---- body geometry per model (cached), with crease-angle vertex normal smoothing
+const cache = {};
+function smoothNormals(g, creaseDeg = 44) {
+  const pos = g.attributes.position; if (!pos || !pos.count) return g;
+  const p = pos.array, nTri = pos.count / 3, fnx = new Float32Array(nTri), fny = new Float32Array(nTri), fnz = new Float32Array(nTri), areaW = new Float32Array(nTri);
+  const buckets = new Map();
+  for (let t = 0; t < nTri; t++) {
+    const i = t * 9, ax = p[i], ay = p[i + 1], az = p[i + 2], bx = p[i + 3], by = p[i + 4], bz = p[i + 5], cx = p[i + 6], cy = p[i + 7], cz = p[i + 8];
+    const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz) || 1e-9;
+    fnx[t] = nx / l; fny[t] = ny / l; fnz[t] = nz / l; areaW[t] = l;
+    for (let k = 0; k < 3; k++) {
+      const vi = t * 3 + k, q = i + k * 3;
+      const key = `${Math.round(p[q] * 2500)}_${Math.round(p[q + 1] * 2500)}_${Math.round(p[q + 2] * 2500)}`;
+      let b = buckets.get(key); if (!b) { b = []; buckets.set(key, b); } b.push(vi);
+    }
+  }
+  const cosT = Math.cos(creaseDeg * PI / 180), nrm = new Float32Array(pos.count * 3);
+  for (const list of buckets.values()) {
+    for (let a = 0; a < list.length; a++) {
+      const vi = list[a], ti = (vi / 3) | 0, x0 = fnx[ti], y0 = fny[ti], z0 = fnz[ti];
+      let sx = 0, sy = 0, sz = 0;
+      for (let b = 0; b < list.length; b++) {
+        const tj = (list[b] / 3) | 0;
+        if (x0 * fnx[tj] + y0 * fny[tj] + z0 * fnz[tj] >= cosT) { const w = areaW[tj]; sx += fnx[tj] * w; sy += fny[tj] * w; sz += fnz[tj] * w; }
+      }
+      const l = Math.hypot(sx, sy, sz) || 1;
+      nrm[vi * 3] = sx / l; nrm[vi * 3 + 1] = sy / l; nrm[vi * 3 + 2] = sz / l;
+    }
+  }
+  g.setAttribute('normal', new T.BufferAttribute(nrm, 3));
+  return g;
+}
+function extrude(poly, width, bevel, steps) {
+  const sh = new T.Shape(poly.map(p => new T.Vector2(p[0], p[1])));
+  const g = new T.ExtrudeGeometry(sh, { depth: width - 2 * bevel, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel * 0.85, bevelSegments: 4, steps, curveSegments: 6 });
+  return g.toNonIndexed();
+}
+function geoms(id) {
+  if (cache[id]) return cache[id];
+  const s = G.CARS[id], L = s.L, W = s.W, HL = L / 2;
+  const sil = silhouette(s), [b0, b1] = s.belt;
+  const lower = clipHalf(sil, b0, b1, false), upper = clipHalf(sil, b0, b1, true);
+  const beltY = f => lerp(b0[1], b1[1], (f - b0[0]) / (b1[0] - b0[0]));
+  const zone = 0.25 * L;
+  // warp: profile (f,y) + lateral x -> car space (x, y, z) with z = f - L/2 (front at -z)
+  const warpLow = (x, y, f) => {
+    const t = Math.min(1, Math.abs(x) / (W / 2));
+    let ws = 1, dz = 0;
+    if (f < zone) { const k = 1 - f / zone; ws -= s.taperF * k * k; dz += s.noseC * t * t * k * k; }
+    if (f > L - zone) { const k = 1 - (L - f) / zone; ws -= s.taperR * k * k; dz -= s.tailC * t * t * k * k; }
+    const yt = s.sill + 0.14; if (y < yt) ws *= 1 - 0.06 * (1 - y / yt);
+    let yy = y; if (y > beltY(f) - 0.28) yy += 0.035 * (1 - t * t);
+    return [x * ws, yy, f + dz - HL];
+  };
+  const Wg = W - 0.1 - 2 * s.tumble * 0.25;
+  const warpUp = (x, y, f) => {
+    const t = Math.min(1, Math.abs(x) / (Wg / 2)), b = beltY(f), k = Math.max(0, (y - b) / Math.max(0.2, s.H - b));
+    return [x * (1 - s.tumble * k), y + (y > s.H - 0.25 ? 0.03 * (1 - t * t) : 0), f - HL];
+  };
+  const apply = (g, fn, width) => {
+    const p = g.attributes.position;
+    // (f, y, depth) -> (x, y, z): mirror the lateral axis so the swap stays a proper rotation and faces keep pointing out
+    for (let i = 0; i < p.count; i++) { const [x, y, z] = fn(width / 2 - p.getZ(i), p.getY(i), p.getX(i)); p.setXYZ(i, x, y, z); }
+    g.computeVertexNormals(); return g;
+  };
+  // split a geometry's triangles into buckets by a classifier on the unwarped triangle
+  const split = (g, classify, names) => {
+    const p = g.attributes.position.array, out = {}; for (const n of names) out[n] = [];
+    for (let i = 0; i < p.length; i += 9) {
+      const ax = p[i], ay = p[i + 1], az = p[i + 2], bx = p[i + 3], by = p[i + 4], bz = p[i + 5], cx = p[i + 6], cy = p[i + 7], cz = p[i + 8];
+      const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+      const k = classify((ax + bx + cx) / 3, (ay + by + cy) / 3, (az + bz + cz) / 3, nx, ny, nz, Math.min(ay, by, cy));
+      out[k].push(ax, ay, az, bx, by, bz, cx, cy, cz);
+    }
+    const res = {};
+    for (const n of names) { const gg = new T.BufferGeometry(); gg.setAttribute('position', new T.Float32BufferAttribute(out[n], 3)); res[n] = gg; }
+    return res;
+  };
+  const o = {};
+  // lower body: paint, black trim (inner wheel-arch liners facing the axle, sills, lower bumpers)
+  const arch = (f, y, nx, ny) => [s.fo, s.fo + s.wb].some(fc => {
+    const dx = f - fc, dy = y - s.tr;
+    return Math.hypot(dx, dy) < s.tr + 0.14 && (dx * nx + dy * ny < -0.15);
+  });
+  const classify = (sx, sy, sz, nx, ny, nz, minY) => {
+    if (Math.abs(nz) > 0.75) return 'paint';
+    if (arch(sx, sy, nx, ny) && sy < 2 * s.tr + 0.15) return 'trim';
+    if (ny < -0.5) return 'trim';
+    if (Math.abs(nx) > 0.5 && minY < 0.3) return 'trim';   // lower bumper, decided per strip so the edge is clean
+    return 'paint';
+  };
+  o.paint = []; o.trim = [];
+  {
+    const sp = split(extrude(lower, W, 0.075, 8), classify, ['paint', 'trim']);
+    o.paint.push(smoothNormals(apply(sp.paint, warpLow, W - 0.15), 46));
+    o.trim.push(smoothNormals(apply(sp.trim, warpLow, W - 0.15), 42));
+  }
+  // rugged off-road cladding & 3D fender flares for SUVs (e.g. Jimny) without slicing across wheel arches
+  if (s.clad) {
+    const arIn = s.tr + 0.04, arOut = s.tr + 0.125;
+    for (const fc of [s.fo, s.fo + s.wb]) {
+      const sh = new T.Shape(), t0 = Math.asin(Math.max(-0.9, Math.min(0.9, (s.sill - 0.02 - s.tr) / arIn)));
+      for (let k = 0; k <= 12; k++) { const a = lerp(t0, PI - t0, k / 12); const x = Math.cos(a) * arOut, y = Math.sin(a) * arOut; k ? sh.lineTo(x, y) : sh.moveTo(x, y); }
+      for (let k = 12; k >= 0; k--) { const a = lerp(t0, PI - t0, k / 12); sh.lineTo(Math.cos(a) * arIn, Math.sin(a) * arIn); }
+      sh.closePath();
+      for (const sd of [-1, 1]) {
+        const fg = new T.ExtrudeGeometry(sh, { depth: 0.055, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2 }).toNonIndexed();
+        fg.rotateY(sd > 0 ? PI / 2 : -PI / 2);
+        fg.translate(sd * (W / 2 - 0.02), s.tr, fc - HL);
+        o.trim.push(smoothNormals(fg, 45));
+      }
+    }
+    const sillLen = Math.max(0.2, s.wb - 2 * arOut + 0.12), sillZ = (s.fo + s.fo + s.wb) / 2 - HL;
+    for (const sd of [-1, 1]) o.trim.push(new T.BoxGeometry(0.05, 0.11, sillLen).toNonIndexed().translate(sd * (W / 2 - 0.01), s.sill + 0.04, sillZ));
+    o.trim.push(new T.BoxGeometry(W + 0.03, 0.19, 0.16).toNonIndexed().translate(0, s.sill + 0.05, -HL + 0.05));
+    o.trim.push(new T.BoxGeometry(W + 0.03, 0.21, 0.15).toNonIndexed().translate(0, s.sill + 0.06, HL - 0.04));
+  }
+  // the body is a solid extrusion; for the driver's own car, open the cabin so the floor is not at window height
+  {
+    const src = o.paint[0], p = src.attributes.position.array, nrm = src.attributes.normal.array, keep = [], keepN = [], fEnd = Math.min(b1[0], L - 0.22) - 0.04;
+    for (let i = 0; i < p.length; i += 9) {
+      const cx = (p[i] + p[i + 3] + p[i + 6]) / 3, cy = (p[i + 1] + p[i + 4] + p[i + 7]) / 3, cz = (p[i + 2] + p[i + 5] + p[i + 8]) / 3, f = cz + HL;
+      const ux = p[i + 3] - p[i], uy = p[i + 4] - p[i + 1], uz = p[i + 5] - p[i + 2], vx = p[i + 6] - p[i], vy = p[i + 7] - p[i + 1], vz = p[i + 8] - p[i + 2];
+      const ny = uz * vx - ux * vz, nl = Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx) || 1;
+      const inCabin = f > b0[0] - 0.03 && f < fEnd && Math.abs(cx) < W / 2 - 0.085 && cy > beltY(f) - 0.1 && ny / nl > 0.45;
+      if (!inCabin) for (let k = 0; k < 9; k++) { keep.push(p[i + k]); keepN.push(nrm[i + k]); }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(keep, 3));
+    g.setAttribute('normal', new T.Float32BufferAttribute(keepN, 3));
+    o.paintOpenLow = g;
+  }
+  // glasshouse: glass, with the roof panel in body colour
+  const upG = extrude(upper, Wg, 0.028, 6);
+  // the roof panel runs between the profile vertices nearest the spec's roof span, so no face straddles the edge
+  const snap = f => s.prof.reduce((b, p) => Math.abs(p[0] - f) < Math.abs(b - f) ? p[0] : b, s.prof[0][0]);
+  const r0 = snap(s.roof[0]), r1 = snap(s.roof[1]), roofTop = f => topY(upper, f);
+  const upS = split(upG, (sx, sy, sz, nx, ny, nz) => (Math.abs(nz) < 0.85 && sx > r0 && sx < r1 && sy > roofTop(sx) - 0.12) ? 'roof' : 'glass', ['roof', 'glass']);
+  o.glass = [smoothNormals(apply(upS.glass, warpUp, Wg - 0.056), 38)];
+  o.roof = [smoothNormals(apply(upS.roof, warpUp, Wg - 0.056), 46)];
+  // window frame and pillars painted onto the glasshouse sides (planar after the linear tumblehome warp)
+  const ring = (outer, inner) => { const pos = []; for (let i = 0; i < outer.length; i++) { const j = (i + 1) % outer.length, q = [outer[i], outer[j], inner[i], inner[j]]; for (const k of [0, 2, 1, 1, 2, 3]) pos.push(q[k][0], q[k][1]); } return pos; };
+  const flatToSide = (pts2, side) => {   // 2D (f,y) triangles -> both side surfaces of the glasshouse
+    const pos = [];
+    for (let i = 0; i < pts2.length; i += 6) {
+      const tri = [[pts2[i], pts2[i + 1]], [pts2[i + 2], pts2[i + 3]], [pts2[i + 4], pts2[i + 5]]];
+      const ord = side > 0 ? [0, 2, 1] : [0, 1, 2];
+      for (const k of ord) { const [f, y] = tri[k]; pos.push(...warpUp(side * (Wg / 2 + 0.004), y, f)); }
+    }
+    return pos;
+  };
+  const frameOuter = upper, frameInner = inset(upper, 0.075).map(p => [p[0], Math.max(p[1], beltY(p[0]) + 0.05)]);
+  let fpos = [];
+  const ringPos = ring(frameOuter, frameInner);
+  // make each 2D triangle wind the same way before projecting
+  const tri2 = []; for (let i = 0; i < ringPos.length; i += 6) { const a = [ringPos[i], ringPos[i + 1]], b = [ringPos[i + 2], ringPos[i + 3]], c = [ringPos[i + 4], ringPos[i + 5]]; const cr = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); tri2.push(...(cr >= 0 ? [...a, ...b, ...c] : [...a, ...c, ...b])); }
+  const pil = []; for (const pf of s.pillars) { const yb = beltY(pf) + 0.04, yt = topY(upper, pf) - 0.05; const q = [[pf - 0.05, yb], [pf + 0.05, yb], [pf - 0.05, yt], [pf + 0.05, yt]]; for (const k of [0, 1, 2, 2, 1, 3]) pil.push(q[k][0], q[k][1]); }
+  for (const side of [1, -1]) { fpos = fpos.concat(flatToSide(tri2, side)); }
+  const pilPos = []; for (const side of [1, -1]) pilPos.push(...flatToSide(pil, side));
+  const fr = new T.BufferGeometry(); fr.setAttribute('position', new T.Float32BufferAttribute(fpos, 3)); fr.computeVertexNormals();
+  // the window frame shares the body paint; pillars behind doors are black
+  o.paint.push(fr);
+  const pg = new T.BufferGeometry(); pg.setAttribute('position', new T.Float32BufferAttribute(pilPos, 3)); pg.computeVertexNormals(); o.trim.push(pg);
+  // surface helpers for placing lamps, grilles and plates flush on the outer beveled nose and tail
+  const bev = 0.075 * 0.85;
+  const frontF = y => contourF(lower, y, true) - bev, rearF = y => contourF(lower, y, false) + bev;
+  const onFace = (x, y, front) => { const f = front ? frontF(y) : rearF(y); const p = warpLow(x, y, f), p1 = warpLow(x - 0.05, y, f), p2 = warpLow(x + 0.05, y, f); return { p, ang: Math.atan2(p2[2] - p1[2], p2[0] - p1[0]) }; };
+  o.onFace = onFace;
+  const lampShape = (l) => {
+    if (l.round) { const sh = new T.Shape(); sh.absarc(0, 0, l.round, 0, PI * 2); return sh; }
+    const w = l.w, h = l.h, r = Math.min(l.r ?? 0.02, h / 2, w / 2), sl = (l.slant || 0) * h;
+    const sh = new T.Shape();
+    sh.moveTo(-w / 2 + r, -h / 2); sh.lineTo(w / 2 - r, -h / 2); sh.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r);
+    sh.lineTo(w / 2 + sl, h / 2 - r); sh.quadraticCurveTo(w / 2 + sl, h / 2, w / 2 + sl - r, h / 2); sh.lineTo(-w / 2 + r, h / 2); sh.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r); sh.lineTo(-w / 2, -h / 2 + r); sh.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
+    return sh;
+  };
+  const decal = (l, x, front, depth = 0.028, mirror = false, outOff = 0.012) => {
+    const sh = lampShape(l), g = new T.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 10 }).toNonIndexed();
+    if (mirror) g.scale(-1, 1, 1);
+    const { p, ang } = onFace(x, l.y, front);
+    // embed rear face slightly inside the curved panel so edges never gap, with front face standing proud by outOff
+    if (front) g.rotateY(PI);
+    g.rotateY(-ang);
+    g.translate(p[0], p[1], p[2] + (front ? depth - outOff : -(depth - outOff)));
+    if (mirror) { const n = g.attributes.position; for (let i = 0; i < n.count; i += 3) { const ax = n.getX(i + 1), ay = n.getY(i + 1), az = n.getZ(i + 1); n.setXYZ(i + 1, n.getX(i + 2), n.getY(i + 2), n.getZ(i + 2)); n.setXYZ(i + 2, ax, ay, az); } }
+    g.computeVertexNormals(); return g;
+  };
+  o.head = []; o.tail = []; o.blL = []; o.blR = []; o.grille = []; o.chrome = [];
+  for (const l of s.head) for (const sd of [-1, 1]) {
+    // dark headlamp housing bezel so headlamps pop crisply even on white paint
+    const bz = l.round ? { y: l.y, round: l.round + 0.016 } : { y: l.y, w: l.w + 0.028, h: l.h + 0.024, r: (l.r ?? 0.02) + 0.008, slant: l.slant };
+    o.grille.push(decal(bz, sd * l.x, true, 0.026, sd < 0, 0.010));
+    o.head.push(decal(l, sd * l.x, true, 0.032, sd < 0, 0.016));
+    const bl = { y: l.y - (l.round ? l.round + 0.055 : l.h / 2 + 0.032), w: 0.12, h: 0.044, r: 0.015 };
+    (sd < 0 ? o.blL : o.blR).push(decal(bl, sd * (l.x + (l.w || 0.1) * 0.28), true, 0.028, false, 0.014));
+  }
+  for (const l of s.tail) {
+    if (l.x === 0) { o.tail.push(decal(l, 0, false, 0.026, false, 0.014)); continue; }
+    for (const sd of [-1, 1]) {
+      o.tail.push(decal(l, sd * l.x, false, 0.03, sd < 0, 0.015));
+      const bl = { y: l.y - l.h / 2 - 0.038, w: Math.min(0.14, l.w), h: 0.044, r: 0.01 };
+      (sd < 0 ? o.blL : o.blR).push(decal(bl, sd * l.x, false, 0.028, false, 0.014));
+    }
+  }
+  for (const gr of s.grille) {
+    const g = decal({ y: gr.y, w: gr.w, h: gr.h, r: 0.035 }, 0, true, 0.026, false, 0.012);
+    (gr.chrome ? o.chrome : o.grille).push(g);
+    if (!gr.chrome && !gr.slots && gr.y > 0.55) o.chrome.push(decal({ y: gr.y + gr.h * 0.28, w: gr.w * 0.96, h: 0.022, r: 0.008 }, 0, true, 0.03, false, 0.016));
+    if (gr.slots) for (let k = 0; k < gr.slots; k++) o.chrome.push(decal({ y: gr.y, w: 0.032, h: gr.h * 0.82, r: 0.01 }, (k - (gr.slots - 1) / 2) * gr.w / gr.slots, true, 0.03, false, 0.016));
+    if (gr.chrome) for (let k = 0; k < 4; k++) o.grille.push(decal({ y: gr.y - gr.h * 0.35 + k * gr.h * 0.23, w: gr.w * 0.92, h: 0.035, r: 0.01 }, 0, true, 0.03, false, 0.016));
+  }
+  // plates with black mounting bracket
+  const plate = (front) => {
+    const y = front ? s.plateF : s.plateR, { p, ang } = onFace(0, y, front);
+    o.trim.push(decal({ y, w: 0.346, h: 0.178, r: 0.012 }, 0, front, 0.022, false, 0.012));
+    const g = new T.PlaneGeometry(0.33, 0.165); if (front) g.rotateY(PI); g.rotateY(-ang);
+    g.translate(p[0], p[1], p[2] + (front ? -0.015 : 0.015)); return g;
+  };
+  o.plate = [plate(true), plate(false)];
+  // door mirrors on the A-pillar base (kept out of paintOpen so the player's car builds unobstructed side mirrors in car.js)
+  const mf = s.belt[0][0] + 0.18, my = s.belt[0][1] + 0.1;
+  const mSh = new T.Shape(); mSh.moveTo(-0.08, -0.055); mSh.quadraticCurveTo(0.08, -0.06, 0.09, 0.01); mSh.quadraticCurveTo(0.08, 0.065, -0.06, 0.06); mSh.quadraticCurveTo(-0.095, 0.02, -0.08, -0.055);
+  for (const sd of [-1, 1]) {
+    const cap = new T.ExtrudeGeometry(mSh, { depth: 0.13, bevelEnabled: true, bevelThickness: 0.018, bevelSize: 0.016, bevelSegments: 3 }).toNonIndexed();
+    cap.rotateY(sd > 0 ? PI / 2 : -PI / 2);
+    cap.translate(sd * (W / 2 + (sd > 0 ? 0.01 : 0.14)), my, mf - HL);
+    o.paint.push(smoothNormals(cap, 50));
+    const arm = new T.BoxGeometry(0.09, 0.028, 0.045).toNonIndexed(); arm.translate(sd * (W / 2 - 0.01), my - 0.045, mf - HL + 0.01); o.trim.push(arm);
+    // exterior door handles
+    if (!s.bed && !s.box) {
+      const dhF = lerp(s.belt[0][0], s.belt[1][0], 0.36), dhY = beltY(dhF) - 0.09;
+      o.chrome.push(new T.BoxGeometry(0.026, 0.032, 0.15).toNonIndexed().translate(sd * (W / 2 - 0.005), dhY, dhF - HL));
+      if (s.pillars.length) {
+        const dhF2 = lerp(s.belt[0][0], s.belt[1][0], 0.62), dhY2 = beltY(dhF2) - 0.09;
+        o.chrome.push(new T.BoxGeometry(0.026, 0.032, 0.15).toNonIndexed().translate(sd * (W / 2 - 0.005), dhY2, dhF2 - HL));
+      }
+    }
+  }
+  // cargo: kei-truck bed with gates, or a box body
+  if (s.bed) {
+    const b = s.bed, len = b.f1 - b.f0, zc = (b.f0 + b.f1) / 2 - HL;
+    o.bed = [G.box(W - 0.02, 0.06, len, 0, b.y, zc, 1, 1), G.box(0.03, b.h, len, -(W / 2 - 0.02), b.y + b.h / 2, zc, 1, 1), G.box(0.03, b.h, len, W / 2 - 0.02, b.y + b.h / 2, zc, 1, 1), G.box(W - 0.02, b.h, 0.03, 0, b.y + b.h / 2, b.f1 - HL - 0.02, 1, 1), G.box(W - 0.02, 0.5, 0.04, 0, b.y + 0.25 + 0.3, b.f0 - HL + 0.03, 1, 1)];
+    o.trim.push(G.box(0.8, 0.2, len, 0, b.y - 0.15, zc, 1, 1));
+    for (const sd of [-1, 1]) o.tail.push(new T.BoxGeometry(0.16, 0.08, 0.03).toNonIndexed().translate(sd * 0.55, b.y - 0.1, b.f1 - HL + 0.03));
+  }
+  if (s.box) {
+    const b = s.box, len = b.f1 - b.f0, zc = (b.f0 + b.f1) / 2 - HL;
+    o.cargo = [G.box(b.W, b.y1 - b.y0, len, 0, (b.y0 + b.y1) / 2, zc, 1, 1)];
+    o.trim.push(G.box(0.9, 0.25, len + 0.4, 0, b.y0 - 0.2, zc, 1, 1));
+    for (const sd of [-1, 1]) o.tail.push(new T.BoxGeometry(0.2, 0.1, 0.03).toNonIndexed().translate(sd * 0.75, b.y0 - 0.15, b.f1 - HL + 0.03));
+  }
+  if (s.spare) { const g = smoothNormals(new T.CylinderGeometry(0.33, 0.33, 0.2, 28).rotateX(PI / 2).toNonIndexed(), 50); g.translate(0, 0.98, HL + 0.12); o.trim.push(g); }
+  // wheels: smooth-shaded rounded tyre + brake rotor hub + sculpted 5-spoke alloy face
+  const tyre = smoothNormals(new T.LatheGeometry([[0.58, -0.5], [0.85, -0.5], [0.96, -0.41], [1, -0.22], [1, 0.22], [0.96, 0.41], [0.85, 0.5], [0.58, 0.5]].map(([r, y]) => new T.Vector2(r * s.tr, y * s.tw)), 28).rotateZ(PI / 2).toNonIndexed(), 52);
+  const rimS = new T.Shape(); rimS.absarc(0, 0, s.tr * 0.63, 0, PI * 2);
+  const hole = (a) => { const h = new T.Path(), r0 = s.tr * 0.21, r1 = s.tr * 0.52; h.absarc(0, 0, r1, a, a + 0.72); h.lineTo(Math.cos(a + 0.72) * r0 * 1.38, Math.sin(a + 0.72) * r0 * 1.38); h.absarc(0, 0, r0 * 1.38, a + 0.72, a, true); return h; };
+  for (let k = 0; k < 5; k++) rimS.holes.push(hole(k * PI * 2 / 5 + 0.2));
+  const rimFace = smoothNormals(new T.ExtrudeGeometry(rimS, { depth: 0.032, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 2, curveSegments: 10 }).toNonIndexed(), 42);
+  const hub = smoothNormals(new T.CylinderGeometry(s.tr * 0.52, s.tr * 0.52, s.tw * 0.78, 18).rotateZ(PI / 2).toNonIndexed(), 50);
+  o.tyre = tyre; o.rimFace = rimFace; o.hub = hub;
+  o.wheelPos = [];
+  for (const f of [s.fo, s.fo + s.wb]) for (const sd of [-1, 1]) o.wheelPos.push([sd * (W / 2 - s.tw * 0.55), s.tr, f - HL, sd, f === s.fo]);
+  o.shadow = new T.PlaneGeometry(W + 0.68, L + 0.78).rotateX(-PI / 2).translate(0, 0.02, 0);
+  // cockpit reference points: top of the windscreen and the glasshouse half-width at belt / roof
+  const ws = s.prof.find(p => p[0] > b0[0] && p[1] >= s.H - 0.07) || [s.roof[0], s.H];
+  o.cockpit = { wsTop: ws, gBelt: Wg / 2, gRoof: Wg / 2 * (1 - s.tumble) };
+  // paintOpen omits the flat side-frame overlay & blocky exterior mirror so the cockpit has clean single A-pillars & clear mirrors
+  o.paintOpen = [o.paintOpenLow]; delete o.paintOpenLow;
+  for (const k of ['paint', 'paintOpen', 'trim', 'glass', 'roof', 'head', 'tail', 'blL', 'blR', 'grille', 'chrome', 'plate', 'bed', 'cargo']) if (o[k]) o[k] = o[k].length ? U.mergeBufferGeometries(o[k].map(g => { const n = g.index ? g.toNonIndexed() : g; for (const a of Object.keys(n.attributes)) if (a !== 'position' && a !== 'normal') n.deleteAttribute(a); if (!n.attributes.normal) n.computeVertexNormals(); return n; })) : null;
+  return (cache[id] = o);
+}
+G.carGeoms = geoms;
+G.smoothNormals = smoothNormals;
+
+const M = {
+  glass: new T.MeshPhysicalMaterial({ color: G.C(0x0c151e), roughness: 0.06, metalness: 0.08, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.85 }),
+  trim: G.std(0x181a1d, { roughness: 0.68, envMapIntensity: 0.6 }),
+  tyre: G.std(0x191a1c, { roughness: 0.88, envMapIntensity: 0.45 }), rim: G.std(0xd4d8dc, { metalness: 0.88, roughness: 0.22, envMapIntensity: 1.45 }), hub: G.std(0x3a3e42, { metalness: 0.6, roughness: 0.42 }),
+  head: new T.MeshPhysicalMaterial({ color: G.C(0xf8f6ef), emissive: G.C(0x6a6658), roughness: 0.06, metalness: 0.25, clearcoat: 1, envMapIntensity: 1.8 }),
+  tailOff: new T.MeshPhysicalMaterial({ color: G.C(0x881316), roughness: 0.14, metalness: 0.15, clearcoat: 1, envMapIntensity: 1.4 }), tailOn: new T.MeshBasicMaterial({ color: G.C(0xff2c1a), toneMapped: false }),
+  ambOff: G.std(0x8f5e16, { roughness: 0.25 }), ambOn: new T.MeshBasicMaterial({ color: G.C(0xffa61a), toneMapped: false }),
+  grille: G.std(0x111316, { roughness: 0.48, metalness: 0.35 }), chrome: G.std(0xe2e5e8, { metalness: 0.96, roughness: 0.1, envMapIntensity: 1.8 }),
+  bed: G.std(0xe9ebec, { roughness: 0.42, metalness: 0.22 }), cargo: G.std(0xdfe2e5, { metalness: 0.38, roughness: 0.42 }),
+  shadow: new T.MeshBasicMaterial({ map: X.shadow, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })
+};
+M.plates = { white: G.std(0xffffff, { map: X.plate('#f4f4f0', '#1c6b3a'), roughness: 0.38 }), yellow: G.std(0xffffff, { map: X.plate('#f3d33c', '#1a1a1a', true), roughness: 0.38 }), green: G.std(0xffffff, { map: X.plate('#1c6b3a', '#f4f4f0'), roughness: 0.38 }) };
+G.carMat = M;
+const paints = {};
+const paintOf = G.carPaint = c => paints[c] || (paints[c] = new T.MeshPhysicalMaterial({ color: G.C(c), metalness: 0.28, roughness: 0.24, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.35 }));
+const taxiSign = G.tex(128, 64, (g) => { g.fillStyle = '#f7f3e3'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#1d2340'; g.font = '900 30px "M PLUS 1p",Arial'; g.textAlign = 'center'; g.fillText('TAXI', 64, 44); }, false);
+
+// build a car; opt.detail adds spinning wheels (player)
+G.buildCar = (id, color, opt = {}) => {
+  const s = G.CARS[id], o = geoms(id), g = new T.Group();
+  const mesh = (geo, mat, cast) => { if (!geo) return null; const m = new T.Mesh(geo, mat); m.castShadow = !!cast; m.receiveShadow = !!cast; g.add(m); return m; };
+  const paint = paintOf(color ?? s.colors[0]);
+  mesh(opt.interior ? o.paintOpen : o.paint, paint, true); mesh(o.roof, s.roofCol ? G.std(s.roofCol, { roughness: 0.8 }) : paint, true);
+  mesh(o.trim, M.trim, true); mesh(o.glass, M.glass, true); mesh(o.grille, M.grille); mesh(o.chrome, M.chrome);
+  mesh(o.head, M.head); mesh(o.plate, M.plates[s.kei ? 'yellow' : s.taxi || id === 'elf' ? 'green' : 'white']);
+  mesh(o.bed, M.bed, true); mesh(o.cargo, M.cargo, true);
+  if (s.taxi) { const sign = new T.Mesh(new T.BoxGeometry(0.5, 0.2, 0.22).translate(0, s.H + 0.1, 0.1 - s.L / 2 + s.roof[0] + 0.4), [M.trim, M.trim, M.trim, M.trim, G.std(0xffffff, { map: taxiSign, emissive: G.C(0x403a20) }), G.std(0xffffff, { map: taxiSign, emissive: G.C(0x403a20) })]); sign.castShadow = true; g.add(sign); }
+  const wheels = [];
+  for (const [x, y, z, sd, front] of o.wheelPos) {
+    const w = new T.Group(); w.position.set(x, y, z); g.add(w);
+    const spin = new T.Group(); w.add(spin);
+    const t = new T.Mesh(o.tyre, M.tyre); t.castShadow = true; spin.add(t);
+    const h = new T.Mesh(o.hub, M.hub); spin.add(h);
+    const r = new T.Mesh(o.rimFace, M.rim); r.rotation.y = sd > 0 ? PI / 2 : -PI / 2; r.position.x = sd * s.tw * 0.42; spin.add(r);
+    wheels.push({ w, spin, front });
+  }
+  if (!opt.noShadowDecal) mesh(o.shadow, M.shadow);
+  const stop = mesh(o.tail, M.tailOff), bl = { 1: mesh(o.blL, M.ambOff), '-1': mesh(o.blR, M.ambOff) };
+  if (!opt.noAdd) G.scene.add(g);
+  let roll = 0;
+  return { g, s, id, stop, bl, wheels, len: s.L, W: s.W,
+    setLights(brake, blink, hazard) {
+      if (stop) stop.material = brake ? M.tailOn : M.tailOff;
+      const on = (G.time % 0.8) < 0.4;
+      if (bl[1]) bl[1].material = on && (blink === 1 || hazard) ? M.ambOn : M.ambOff;
+      if (bl['-1']) bl['-1'].material = on && (blink === -1 || hazard) ? M.ambOn : M.ambOff;
+    },
+    roll(dist, steer = 0) { roll -= dist / s.tr; for (const w of wheels) { w.spin.rotation.x = roll; if (w.front) w.w.rotation.y = steer; } }
+  };
+};
+}
