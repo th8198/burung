@@ -16,7 +16,7 @@ const colorFor = id => { const s = G.CARS[id]; return s.npc || R() < 0.45 ? s.co
   const parts = { paint: [], dark: [], glass: [], light: [], rim: [], tail: [], plate: [], shadow: [] };
   const m4 = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0);
   const place = (id, x, z, yaw) => {
-    const o = G.carGeoms(id), s = G.CARS[id], col = G.C(colorFor(id));
+    const o = G.carGeoms(id), s = G.CARS[id], col = G.pearlCol ? G.pearlCol(colorFor(id)) : G.C(colorFor(id));
     m4.compose(new T.Vector3(x, 0, z), q.setFromAxisAngle(up, yaw), new T.Vector3(1, 1, 1));
     const strip = g => { for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a); return g; };
     const add = (list, g, c) => { if (!g) return; const k = g.clone().applyMatrix4(m4); if (c) G.paint(k, c.getHex ? '#' + c.clone().convertLinearToSRGB().getHexString() : c); else strip(k); list.push(k); };
@@ -56,7 +56,7 @@ const colorFor = id => { const s = G.CARS[id]; return s.npc || R() < 0.45 ? s.co
   }
   for (const p of G.parkSpots || []) if (R() < 0.7 && !G.hitSolid(p.x, p.z, 1.0)) place(R() < 0.5 ? 'nbox' : ['yaris', 'sienta', 'prius', 'jimny'][R() * 4 | 0], p.x, p.z, p.yaw + (R() < 0.5 ? 0 : PI));
   const M = G.carMat, mk = (list, mat, cast = true) => { if (!list.length) return; for (const m of G.chunked(list, mat, { cast })) m.castShadow = cast; };
-  mk(parts.paint, new T.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.28, roughness: 0.24, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.35 }));
+  mk(parts.paint, new T.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.22, roughness: 0.21, clearcoat: 1, clearcoatRoughness: 0.035, envMapIntensity: 1.72 }));
   mk(parts.dark, M.trim); mk(parts.glass, M.glass); mk(parts.light, M.chrome); mk(parts.rim, M.rim); mk(parts.tail, M.tailOff); mk(parts.plate, G.std(0xe8e6df, { roughness: 0.45 }));
   mk(parts.shadow, M.shadow, false);
 }

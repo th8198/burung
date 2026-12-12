@@ -131,13 +131,22 @@ const WIN = {
 // so the lamps are kept moderate and the pool of light on the road ahead is a soft glow laid on it
 const HEAD = 1.1;   // lamp strength (ACES tone mapping in three r128 scales by exposure / 0.6, so upright things facing the lamps saturate quickly)
 let heads = null, pool = null, headCar = null;
-const poolTex = G.tex(128, 256, (g, w, h) => {
-  const gr = g.createLinearGradient(0, h, 0, 0); gr.addColorStop(0, 'rgba(255,255,255,0.55)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.75)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, w, h);
-  const side = g.createLinearGradient(0, 0, w, 0); side.addColorStop(0, 'rgba(0,0,0,1)'); side.addColorStop(0.3, 'rgba(0,0,0,0)'); side.addColorStop(0.7, 'rgba(0,0,0,0)'); side.addColorStop(1, 'rgba(0,0,0,1)');
-  g.globalCompositeOperation = 'destination-out'; g.fillStyle = side; g.fillRect(0, 0, w, h);
+const poolTex = G.tex(256, 256, (g, w, h) => {
+  g.clearRect(0, 0, w, h);
+  // twin low-beam cones fanning forward from the two headlamps, fading smoothly to zero at all four borders (no hard line at the bumper)
+  for (const cx of [w * 0.39, w * 0.61]) {
+    g.save(); g.translate(cx, h * 0.94); g.scale(0.54, 1.0);
+    const rg = g.createRadialGradient(0, -h * 0.1, 4, 0, -h * 0.42, h * 0.56);
+    rg.addColorStop(0, 'rgba(255,255,255,0.62)'); rg.addColorStop(0.38, 'rgba(255,255,255,0.44)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = rg; g.fillRect(-w, -h, w * 2, h * 1.2); g.restore();
+  }
+  const maskV = g.createLinearGradient(0, h, 0, 0);
+  maskV.addColorStop(0, 'rgba(0,0,0,1)'); maskV.addColorStop(0.13, 'rgba(0,0,0,0)'); maskV.addColorStop(0.84, 'rgba(0,0,0,0)'); maskV.addColorStop(1, 'rgba(0,0,0,1)');
+  g.globalCompositeOperation = 'destination-out'; g.fillStyle = maskV; g.fillRect(0, 0, w, h);
+  const side = g.createLinearGradient(0, 0, w, 0); side.addColorStop(0, 'rgba(0,0,0,1)'); side.addColorStop(0.22, 'rgba(0,0,0,0)'); side.addColorStop(0.78, 'rgba(0,0,0,0)'); side.addColorStop(1, 'rgba(0,0,0,1)');
+  g.fillStyle = side; g.fillRect(0, 0, w, h);
 }, false);
-const poolMat = new T.MeshBasicMaterial({ map: poolTex, color: G.C(0xffe9c4), transparent: true, opacity: 0.3, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false });
+const poolMat = new T.MeshBasicMaterial({ map: poolTex, color: G.C(0xffe9c4), transparent: true, opacity: 0.34, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false });
 function headlights(on) {
   if (heads && headCar !== G.car) {
     for (const l of heads) { l.parent && l.parent.remove(l); l.target.parent && l.target.parent.remove(l.target); if (l.dispose) l.dispose(); }
@@ -194,12 +203,12 @@ env.set = (time, weather) => {
   const M = G.carMat; M.head.emissive.copy(G.C(dark ? 0xfff6e0 : 0x6a6658)); M.head.emissiveIntensity = dark ? 1.6 : 1; M.tailOff.emissive.copy(G.C(dark ? 0x5a0a06 : 0x000000));
   for (const k of ['house', 'apt', 'office', 'shop', 'house2', 'office2', 'shop2']) { const m = G.mats[k]; if (!m) continue; m.emissiveMap = dark ? WIN[k] : null; m.emissive.copy(G.C(dark ? 0xffffff : 0x000000)); m.emissiveIntensity = dark ? (k.startsWith('shop') ? 0.9 : 0.55) : 0; m.needsUpdate = true; }
   headlights(dark || wet);
-  // wet asphalt & sidewalks shine; grip drops
-  const road = G.mats.road; road.roughness = wet ? 0.24 : 0.9; road.envMapIntensity = wet ? 1.45 : 0.65; road.color.copy(G.C(wet ? 0xb4b9be : 0xffffff));
-  if (G.mats.walk) { G.mats.walk.roughness = wet ? 0.36 : 0.88; G.mats.walk.envMapIntensity = wet ? 1.15 : 0.75; }
+  // wet asphalt & sidewalks shine with patchy puddle variation; grip drops
+  const road = G.mats.road; road.roughness = wet ? 0.22 : 0.9; road.metalness = wet ? 0.08 : 0; road.envMapIntensity = wet ? 1.7 : 0.65; road.color.copy(G.C(wet ? 0xa8aeb4 : 0xffffff));
+  if (G.mats.walk) { G.mats.walk.roughness = wet ? 0.32 : 0.88; G.mats.walk.envMapIntensity = wet ? 1.25 : 0.75; }
   rain.visible = wet; env.grip = wet ? 0.72 : 1;
-  // distant hills and Mt Fuji fade into the evening, the night and the rain
-  const tint = { day: [1, 1, 1, 0], dusk: [0.62, 0.5, 0.6, 0], night: [0.07, 0.08, 0.12, 0], rain: [0.85, 0.87, 0.9, 0.55], nightrain: [0.05, 0.05, 0.07, 0] }[key];
+  // distant hills, skyline and Mt Fuji fade naturally into the evening, the night and the rain mist
+  const tint = { day: [1, 1, 1, 0], dusk: [0.62, 0.5, 0.6, 0], night: [0.07, 0.08, 0.12, 0], rain: [0.82, 0.85, 0.88, 0.74], nightrain: [0.05, 0.05, 0.07, 0.35] }[key];
   for (const m of G.far || []) { const b = m.userData.base; m.material.color.setRGB(b.r * tint[0], b.g * tint[1], b.b * tint[2]).lerp(scene.fog.color, tint[3]); }
 };
 let wipeT = 0;

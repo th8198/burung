@@ -312,27 +312,100 @@ function geoms(id) {
   };
   o.head = []; o.tail = []; o.blL = []; o.blR = []; o.grille = []; o.chrome = [];
   for (const l of s.head) for (const sd of [-1, 1]) {
-    // dark headlamp housing bezel so headlamps pop crisply even on white paint
-    const bz = l.round ? { y: l.y, round: l.round + 0.016 } : { y: l.y, w: l.w + 0.028, h: l.h + 0.024, r: (l.r ?? 0.02) + 0.008, slant: l.slant };
+    // multi-layer headlamp: dark smoked bezel + satin chrome reflector bowl + dual projector lenses & upper DRL bar
+    const bz = l.round ? { y: l.y, round: l.round + 0.018 } : { y: l.y, w: l.w + 0.03, h: l.h + 0.026, r: (l.r ?? 0.02) + 0.008, slant: l.slant };
     o.grille.push(decal(bz, sd * l.x, true, 0.026, sd < 0, 0.010));
-    o.head.push(decal(l, sd * l.x, true, 0.032, sd < 0, 0.016));
+    if (l.round) {
+      o.chrome.push(decal({ y: l.y, round: l.round + 0.006 }, sd * l.x, true, 0.029, false, 0.013));
+      o.grille.push(decal({ y: l.y, round: l.round * 0.88 }, sd * l.x, true, 0.031, false, 0.015));
+      o.head.push(decal({ y: l.y, round: l.round * 0.68 }, sd * l.x, true, 0.034, false, 0.018));
+    } else {
+      o.chrome.push(decal({ y: l.y, w: l.w * 0.96, h: l.h * 0.9, r: l.r ?? 0.018, slant: l.slant }, sd * l.x, true, 0.029, sd < 0, 0.013));
+      o.grille.push(decal({ y: l.y - l.h * 0.06, w: l.w * 0.88, h: l.h * 0.72, r: (l.r ?? 0.018) * 0.8, slant: l.slant }, sd * l.x, true, 0.031, sd < 0, 0.015));
+      // upper LED DRL signature bar + twin inner projector optics
+      o.head.push(decal({ y: l.y + l.h * 0.33, w: l.w * 0.9, h: Math.max(0.018, l.h * 0.2), r: 0.008, slant: l.slant }, sd * l.x, true, 0.034, sd < 0, 0.018));
+      const pr = Math.min(l.h * 0.26, l.w * 0.18);
+      if (pr > 0.016) for (const ox of [-l.w * 0.2, l.w * 0.18]) o.head.push(decal({ y: l.y - l.h * 0.07, round: pr }, sd * (l.x + ox), true, 0.035, false, 0.019));
+      else o.head.push(decal({ y: l.y - l.h * 0.08, w: l.w * 0.76, h: l.h * 0.46, r: 0.01, slant: l.slant }, sd * l.x, true, 0.034, sd < 0, 0.018));
+    }
     const bl = { y: l.y - (l.round ? l.round + 0.055 : l.h / 2 + 0.032), w: 0.12, h: 0.044, r: 0.015 };
     (sd < 0 ? o.blL : o.blR).push(decal(bl, sd * (l.x + (l.w || 0.1) * 0.28), true, 0.028, false, 0.014));
   }
   for (const l of s.tail) {
     if (l.x === 0) { o.tail.push(decal(l, 0, false, 0.026, false, 0.014)); continue; }
     for (const sd of [-1, 1]) {
+      const tbz = { y: l.y, w: l.w + 0.018, h: l.h + 0.018, r: (l.r ?? 0.02) + 0.005 };
+      o.trim.push(decal(tbz, sd * l.x, false, 0.025, sd < 0, 0.010));
       o.tail.push(decal(l, sd * l.x, false, 0.03, sd < 0, 0.015));
+      // crisp clear reverse-lamp insert inside the combination tail lamp
+      const revY = l.h > 0.22 ? l.y - l.h * 0.14 : l.y + l.h * 0.18;
+      o.head.push(decal({ y: revY, w: l.w * 0.74, h: Math.min(0.045, l.h * 0.24), r: 0.006 }, sd * l.x, false, 0.033, sd < 0, 0.017));
       const bl = { y: l.y - l.h / 2 - 0.038, w: Math.min(0.14, l.w), h: 0.044, r: 0.01 };
       (sd < 0 ? o.blL : o.blR).push(decal(bl, sd * l.x, false, 0.028, false, 0.014));
     }
   }
-  for (const gr of s.grille) {
+  for (let gi = 0; gi < s.grille.length; gi++) {
+    const gr = s.grille[gi];
     const g = decal({ y: gr.y, w: gr.w, h: gr.h, r: 0.035 }, 0, true, 0.026, false, 0.012);
     (gr.chrome ? o.chrome : o.grille).push(g);
-    if (!gr.chrome && !gr.slots && gr.y > 0.55) o.chrome.push(decal({ y: gr.y + gr.h * 0.28, w: gr.w * 0.96, h: 0.022, r: 0.008 }, 0, true, 0.03, false, 0.016));
+    if (!gr.chrome && !gr.slots) {
+      if (gr.y > 0.55) o.chrome.push(decal({ y: gr.y + gr.h * 0.3, w: gr.w * 0.96, h: 0.022, r: 0.008 }, 0, true, 0.03, false, 0.016));
+      const nSlats = Math.max(1, Math.min(3, Math.round(gr.h / 0.065)));
+      for (let k = 1; k <= nSlats; k++) o.trim.push(decal({ y: gr.y - gr.h / 2 + k * gr.h / (nSlats + 1), w: gr.w * 0.92, h: 0.012, r: 0.004 }, 0, true, 0.03, false, 0.015));
+    }
     if (gr.slots) for (let k = 0; k < gr.slots; k++) o.chrome.push(decal({ y: gr.y, w: 0.032, h: gr.h * 0.82, r: 0.01 }, (k - (gr.slots - 1) / 2) * gr.w / gr.slots, true, 0.03, false, 0.016));
     if (gr.chrome) for (let k = 0; k < 4; k++) o.grille.push(decal({ y: gr.y - gr.h * 0.35 + k * gr.h * 0.23, w: gr.w * 0.92, h: 0.035, r: 0.01 }, 0, true, 0.03, false, 0.016));
+    // front nose chrome emblem badge on the upper grille
+    if (gi === 0) o.chrome.push(decal({ y: gr.y + (gr.h > 0.25 ? gr.h * 0.24 : 0), w: 0.086, h: 0.058, r: 0.026 }, 0, true, 0.034, false, 0.019));
+  }
+  // rear architectural details (tailgate garnish, chrome badge, recessed plate pocket, bumper reflectors, CHMSL, rear wiper, shutlines & shark-fin)
+  if (!s.bed && !s.box) {
+    const py = s.plateR;
+    o.trim.push(decal({ y: py + 0.01, w: 0.52, h: 0.23, r: 0.022 }, 0, false, 0.02, false, 0.007));
+    o.chrome.push(decal({ y: py + 0.145, w: 0.44, h: 0.026, r: 0.008 }, 0, false, 0.028, false, 0.014));
+    o.chrome.push(decal({ y: Math.min(beltY(b1[0]) - 0.06, py + 0.235), w: 0.082, h: 0.054, r: 0.024 }, 0, false, 0.03, false, 0.016));
+    // lower rear bumper reflectors & subtle diffuser trim bar
+    const ry = Math.max(s.sill + 0.06, 0.35), rx = Math.min(W * 0.37, W / 2 - 0.14);
+    for (const sd of [-1, 1]) o.tail.push(decal({ y: ry, w: 0.13, h: 0.024, r: 0.006 }, sd * rx, false, 0.026, false, 0.013));
+    o.trim.push(decal({ y: s.sill + 0.025, w: W * 0.62, h: 0.045, r: 0.012 }, 0, false, 0.024, false, 0.010));
+    // high-mount third brake light & rear glass wiper on hatchbacks / wagons / minivans
+    const rearWagon = L - s.roof[1] < 0.68 && s.H > 1.44;
+    if (rearWagon) {
+      const wy = beltY(b1[0]) + 0.055, { p: wp, ang: wa } = onFace(0.02, Math.min(beltY(b1[0]) - 0.02, wy), false);
+      const wg = new T.BoxGeometry(0.31, 0.018, 0.022).toNonIndexed();
+      wg.rotateZ(-0.08); wg.rotateY(-wa); wg.translate(wp[0] + 0.13, wy, wp[2] + 0.016);
+      o.trim.push(wg);
+      const pivot = new T.CylinderGeometry(0.018, 0.022, 0.026, 10).rotateX(PI / 2).toNonIndexed();
+      pivot.translate(wp[0], wy - 0.01, wp[2] + 0.015); o.trim.push(pivot);
+      const chmsl = new T.BoxGeometry(0.24, 0.022, 0.022).toNonIndexed();
+      chmsl.translate(0, s.H - 0.075, s.roof[1] - HL + 0.055); o.tail.push(chmsl);
+    }
+    // vertical door & tailgate shutlines so white/light body sides read as real stamped panels
+    const doorFs = [b0[0] + 0.14, ...s.pillars, Math.min(b1[0] - 0.16, s.fo + s.wb - s.tr - 0.08)];
+    for (const df of doorFs) {
+      if (df <= s.fo + s.tr + 0.04 || df >= L - 0.25) continue;
+      const yTop = beltY(df) - 0.02, yBot = s.sill + 0.05, h = yTop - yBot;
+      if (h < 0.22) continue;
+      for (const sd of [-1, 1]) {
+        const pMid = warpLow(sd * (W / 2), (yTop + yBot) / 2, df);
+        const sl = new T.BoxGeometry(0.008, h, 0.007).toNonIndexed();
+        sl.translate(pMid[0] + sd * 0.001, pMid[1], pMid[2]); o.trim.push(sl);
+      }
+    }
+    // horizontal tailgate shutline across the rear
+    {
+      const ty = Math.max(s.sill + 0.18, py - 0.15);
+      o.trim.push(decal({ y: ty, w: W * 0.78, h: 0.007, r: 0.002 }, 0, false, 0.022, false, 0.008));
+    }
+    // sleek body-coloured roof shark-fin antenna on modern hatchbacks/sedans/minivans
+    if (!s.taxi && id !== 'jimny' && id !== 'roadster' && id !== 'hiace') {
+      const finS = new T.Shape(); finS.moveTo(-0.07, 0); finS.quadraticCurveTo(0.01, 0.055, 0.065, 0.058); finS.lineTo(0.08, 0); finS.closePath();
+      const fin = new T.ExtrudeGeometry(finS, { depth: 0.026, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 2 }).toNonIndexed();
+      fin.translate(0, 0, -0.013); fin.rotateY(-PI / 2);
+      const rf = Math.max(s.roof[0] + 0.2, s.roof[1] - 0.24);
+      fin.translate(0, topY(upper, rf) + 0.015, rf - HL);
+      o.paint.push(smoothNormals(fin, 45));
+    }
   }
   // plates with black mounting bracket
   const plate = (front) => {
@@ -374,7 +447,11 @@ function geoms(id) {
     o.trim.push(G.box(0.9, 0.25, len + 0.4, 0, b.y0 - 0.2, zc, 1, 1));
     for (const sd of [-1, 1]) o.tail.push(new T.BoxGeometry(0.2, 0.1, 0.03).toNonIndexed().translate(sd * 0.75, b.y0 - 0.15, b.f1 - HL + 0.03));
   }
-  if (s.spare) { const g = smoothNormals(new T.CylinderGeometry(0.33, 0.33, 0.2, 28).rotateX(PI / 2).toNonIndexed(), 50); g.translate(0, 0.98, HL + 0.12); o.trim.push(g); }
+  if (s.spare) {
+    const g = smoothNormals(new T.CylinderGeometry(0.33, 0.33, 0.19, 28).rotateX(PI / 2).toNonIndexed(), 50); g.translate(0, 0.98, HL + 0.115); o.trim.push(g);
+    const cap = smoothNormals(new T.CylinderGeometry(0.245, 0.26, 0.035, 28).rotateX(PI / 2).toNonIndexed(), 50); cap.translate(0, 0.98, HL + 0.205); o.paint.push(cap);
+    const badge = new T.CylinderGeometry(0.048, 0.048, 0.012, 18).rotateX(PI / 2).toNonIndexed(); badge.translate(0, 0.98, HL + 0.222); o.chrome.push(badge);
+  }
   // wheels: smooth-shaded rounded tyre + brake rotor hub + sculpted 5-spoke alloy face
   const tyre = smoothNormals(new T.LatheGeometry([[0.58, -0.5], [0.85, -0.5], [0.96, -0.41], [1, -0.22], [1, 0.22], [0.96, 0.41], [0.85, 0.5], [0.58, 0.5]].map(([r, y]) => new T.Vector2(r * s.tr, y * s.tw)), 28).rotateZ(PI / 2).toNonIndexed(), 52);
   const rimS = new T.Shape(); rimS.absarc(0, 0, s.tr * 0.63, 0, PI * 2);
@@ -411,7 +488,14 @@ const M = {
 M.plates = { white: G.std(0xffffff, { map: X.plate('#f4f4f0', '#1c6b3a'), roughness: 0.38 }), yellow: G.std(0xffffff, { map: X.plate('#f3d33c', '#1a1a1a', true), roughness: 0.38 }), green: G.std(0xffffff, { map: X.plate('#1c6b3a', '#f4f4f0'), roughness: 0.38 }) };
 G.carMat = M;
 const paints = {};
-const paintOf = G.carPaint = c => paints[c] || (paints[c] = new T.MeshPhysicalMaterial({ color: G.C(c), metalness: 0.28, roughness: 0.24, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.35 }));
+// pearl-calibrated automotive clearcoat: ultra-bright whites step down slightly in diffuse albedo so sky reflections & specular highlights pop instead of clipping flat white
+const pearlCol = hex => {
+  const c = G.C(hex);
+  if (c.r > 0.78 && c.g > 0.78 && c.b > 0.74) c.multiplyScalar(0.80);
+  return c;
+};
+G.pearlCol = pearlCol;
+const paintOf = G.carPaint = c => paints[c] || (paints[c] = new T.MeshPhysicalMaterial({ color: pearlCol(c), metalness: 0.22, roughness: 0.21, clearcoat: 1, clearcoatRoughness: 0.035, envMapIntensity: 1.72 }));
 const taxiSign = G.tex(128, 64, (g) => { g.fillStyle = '#f7f3e3'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#1d2340'; g.font = '900 30px "M PLUS 1p",Arial'; g.textAlign = 'center'; g.fillText('TAXI', 64, 44); }, false);
 
 // build a car; opt.detail adds spinning wheels (player)

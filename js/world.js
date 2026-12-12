@@ -41,7 +41,7 @@ const pairs = a => { const o = []; for (let i = 1; i + 1 < a.length; i += 2) o.p
 const base = add(G.flat(7000, 7000), ground(G.std(0xe6e2da, { map: X.lot, roughness: 0.95 })), 0, -0.02, 0);
 base.geometry.attributes.uv.array.forEach((v, i, a) => { a[i] = v * 7000 / 22; }); base.receiveShadow = true; base.renderOrder = -12;
 const AREA = {
-  ce: [X.gravel, 3, 0xe8e4dc], fo: [X.grass, 3, 0x9fb38f], sb: [X.grass, 3, 0xc9d6a8], fa: [X.paddy, 24, 0xd8d0b0], ri: [X.paddy, 24, 0xffffff],
+  ce: [X.grass, 4, 0xc2d2a8], fo: [X.grass, 3, 0x9fb38f], sb: [X.grass, 3, 0xc9d6a8], fa: [X.paddy, 24, 0xd8d0b0], ri: [X.paddy, 24, 0xffffff],
   gr: [X.grass, 3, 0xffffff], pa: [X.grass, 3, 0xffffff], sc: [X.earth, 3, 0xe8c9a6], sp: [X.grass, 3, 0xffffff], br: [X.vacant, 4, 0xffffff],
   rw: [X.earth, 3, 0xb7b0a6], pt: [X.grass, 3, 0xd6f0c0], pk: [X.asphalt, 6, 0xd8d8d8], pkg: [X.gravel, 3, 0xffffff], wa: [null, 1, 0x5f7f8f]
 };
@@ -360,21 +360,21 @@ G.far = [];
   const fm = new T.Mesh(fg, new T.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, side: T.DoubleSide, fog: false }));
   fm.renderOrder = -18; fuji.add(fm); G.far.push(fm);
 
-  // the town going on past the edge of the map: two photo skylines (textures/far_city_*.webp) on a ring 1450 m out,
-  // in front of the hills. Neighbours are mirror images so their joins match; the one with mountains, whose far ends
-  // fade out, faces Okutama to the north-west
-  const RR = 1450, SEG = 12;
+  // the town going on past the edge of the map: seamless photo skylines (textures/far_city_*.webp) on a ring 1450 m out,
+  // in front of the hills. Unflipped (edges are cross-faded in tools/textures.py so there is no mirror-symmetry seam),
+  // shifted off cardinal road axes, and lowered slightly so rooftops sit naturally on the horizon
+  const RR = 1450, SEG = 11, PH = 0.19;
   for (let i = 0; i < SEG; i++) {
-    const hills = i === 7 || i === 8, tex = X.far[hills ? 1 : 0], ar = hills ? 223 / 1344 : 210 / 1344, flip = i % 2 === 1;
-    const a0 = i / SEG * PI * 2, a1 = (i + 1) / SEG * PI * 2, H = (a1 - a0) * RR * ar, N = 10, pos = [], uv = [];
+    const hills = i === 7, tex = X.far[hills ? 1 : 0], ar = hills ? 223 / 1344 : 210 / 1344;
+    const a0 = PH + i / SEG * PI * 2, a1 = PH + (i + 1) / SEG * PI * 2, H = (a1 - a0) * RR * ar, yB = hills ? -9 : -13, N = 12, pos = [], uv = [];
     for (let k = 0; k < N; k++) {
       const t0 = k / N, t1 = (k + 1) / N, b0 = a0 + (a1 - a0) * t0, b1 = a0 + (a1 - a0) * t1;
-      const p0 = [Math.cos(b0) * RR, Math.sin(b0) * RR], p1 = [Math.cos(b1) * RR, Math.sin(b1) * RR], u0 = flip ? 1 - t0 : t0, u1 = flip ? 1 - t1 : t1;
-      const q = [[p0, -6, u0, 0], [p1, -6, u1, 0], [p0, H - 6, u0, 1], [p1, H - 6, u1, 1]];
+      const p0 = [Math.cos(b0) * RR, Math.sin(b0) * RR], p1 = [Math.cos(b1) * RR, Math.sin(b1) * RR];
+      const q = [[p0, yB, t0, 0], [p1, yB, t1, 0], [p0, H + yB, t0, 1], [p1, H + yB, t1, 1]];
       for (const j of [0, 2, 1, 1, 2, 3]) { const [p, y, u, v] = q[j]; pos.push(p[0], y, p[1]); uv.push(u, v); }
     }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-    const m = new T.Mesh(g, new T.MeshBasicMaterial({ map: tex, alphaTest: 0.35, side: T.DoubleSide, fog: false }));
+    const m = new T.Mesh(g, new T.MeshBasicMaterial({ map: tex, alphaTest: 0.48, side: T.DoubleSide, fog: false }));
     m.renderOrder = -17; scene.add(m); G.far.push(m);
   }
   for (const m of G.far) m.userData.base = m.material.color.clone();

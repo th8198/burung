@@ -111,19 +111,33 @@ const house2G = [], office2G = [], shop2G = [];   // second faces: dark metal si
 // a steady 0..1 for a place (the second faces and the tree kinds come from here, so the town's random numbers, and
 // with them its layout, stay as they were)
 const vary = (x, z, k) => { const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
-// wall quads around a footprint, UV running along the perimeter (tile tu x tv metres)
-function walls(list, pts, y0, y1, tu, tv, col, vOff = 0) {
-  const pos = [], uv = []; let run = R() * tu;
-  const ccw = area(pts) > 0;
+// wall quads around a footprint, UV running along the perimeter (tile tu x tv metres), with subtle ground-contact & under-eave AO
+function walls(list, pts, y0, y1, tu, tv, col, vOff = 0, rng = R) {
+  const pos = [], uv = []; let run = rng() * tu;
+  const ccw = area(pts) > 0, tall = y1 - y0 > 0.8 && y0 < 0.5;
+  const ym = tall ? Math.min(y1 - 0.2, y0 + 1.05) : null;
   for (let i = 0; i < pts.length; i++) {
     let a = pts[i], b = pts[(i + 1) % pts.length]; if (!ccw) { a = pts[(i + 1) % pts.length]; b = pts[i]; }
     const L = hyp(b[0] - a[0], b[1] - a[1]); if (L < 0.05) continue;
-    const u0 = run / tu, u1 = (run + L) / tu, v0 = vOff + y0 / tv, v1 = vOff + y1 / tv;
-    const q = [[a[0], y0, a[1], u0, v0], [a[0], y1, a[1], u0, v1], [b[0], y0, b[1], u1, v0], [b[0], y1, b[1], u1, v1]];
-    for (const k of [0, 1, 2, 2, 1, 3]) { pos.push(q[k][0], q[k][1], q[k][2]); uv.push(q[k][3], q[k][4]); }
+    const u0 = run / tu, u1 = (run + L) / tu;
+    const band = (ya, yb) => {
+      const va = vOff + ya / tv, vb = vOff + yb / tv;
+      const q = [[a[0], ya, a[1], u0, va], [a[0], yb, a[1], u0, vb], [b[0], ya, b[1], u1, va], [b[0], yb, b[1], u1, vb]];
+      for (const k of [0, 1, 2, 2, 1, 3]) { pos.push(q[k][0], q[k][1], q[k][2]); uv.push(q[k][3], q[k][4]); }
+    };
+    if (ym !== null) { band(y0, ym); band(ym, y1); } else band(y0, y1);
     run += L;
   }
-  if (pos.length) list.push(G.soup(pos, uv, col));
+  if (!pos.length) return;
+  const g = G.soup(pos, uv, col);
+  if (tall) {
+    const p = g.attributes.position, c = g.attributes.color;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i), ao = y <= y0 + 0.02 ? 0.77 : y >= y1 - 0.02 ? 0.93 : 1.0;
+      if (ao !== 1.0) c.setXYZ(i, c.getX(i) * ao, c.getY(i) * ao, c.getZ(i) * ao);
+    }
+  }
+  list.push(g);
 }
 function flatRoof(pts, y, col, parapet) {
   const pos = [], uv = [];
@@ -248,6 +262,52 @@ for (const b of blds) {
     flatRoof(pts, H, 0xb9b8b2, 0.8);
   }
 }
+// ---- residential infill on unmapped parcels (uses its own PRNG so G.rand and every road/traffic test stay identical)
+const FR = (() => { let s = 51487; return () => (s = s * 16807 % 2147483647) / 2147483647; })();
+const infillPolys = [], infillYards = [];
+{
+  const special = (G.areaPolys || []).filter(a => a.k !== 'br').map(a => {
+    const xs = a.pts.map(p => p[0]), zs = a.pts.map(p => p[1]);
+    return { pts: a.pts, k: a.k, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] };
+  });
+  const inSpecial = (x, z) => { for (const a of special) { const b = a.box; if (x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3] && G.inPoly(a.pts, x, z)) return true; } return false; };
+  const taken = [];
+  let budget = 950;
+  for (const e of net.edges) {
+    if (budget <= 0) break;
+    if (e.course || e.rank < 2 || e.rank > 3 || e.mlen < 24 || e.cls === 'service') continue;
+    for (const side of [1, -1]) {
+      const sw = side > 0 ? e.sw[0] : e.sw[1];
+      for (let s = 12; s < e.mlen - 12 && budget > 0; s += 14.5) {
+        const p = G.polyAt(e.mid, e.midCum, s), [lx, lz] = G.leftOf(p.dx, p.dz);
+        const hw = 3.4 + FR() * 0.8, hd = 2.9 + FR() * 0.6, setback = e.W / 2 + sw + 2.8 + hd;
+        const cx = p.x + lx * side * setback, cz = p.z + lz * side * setback;
+        if (Math.abs(cx) > G.HX - 40 || Math.abs(cz) > G.HZ - 40 || G.inCourse(cx, cz, 12) || inSpecial(cx, cz)) continue;
+        let near = false;
+        for (const it of G.solidsNear(cx, cz)) if (it.poly) { const b = it.box; if (cx > b[0] - 9.5 && cx < b[2] + 9.5 && cz > b[1] - 9.5 && cz < b[3] + 9.5) { near = true; break; } }
+        if (near || taken.some(q => hyp(cx - q[0], cz - q[1]) < 12.5)) continue;
+        const ax = [p.dx, p.dz], bx = [lx * side, lz * side];
+        const corners = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([u, v]) => [cx + ax[0] * u + bx[0] * v, cz + ax[1] * u + bx[1] * v]);
+        let clear = true;
+        for (const [qx, qz] of corners.concat([[cx, cz]])) {
+          const loc = net.locate(qx, qz);
+          if (loc.kind !== 'off' || (loc.e && Math.abs(loc.u) < loc.e.W / 2 + 2.6) || G.hitSolid(qx, qz, 1.4) || inSpecial(qx, qz)) { clear = false; break; }
+        }
+        if (!clear) continue;
+        taken.push([cx, cz]); infillPolys.push(corners); budget--;
+        const H = (FR() < 0.18 ? 1 : 2) * 2.9 + 0.3, col = WALL[FR() * WALL.length | 0];
+        const pOut = corners.map(q2 => [q2[0] + (q2[0] - cx) * 0.01, q2[1] + (q2[1] - cz) * 0.01]);
+        walls(plinthG, pOut, -0.02, 0.32, 2, 2, 0x9b9890, 0, FR);
+        if (FR() < 0.32) walls(house2G, corners, 0.3, H, 4, 2.9, 0xffffff, -0.3 / 2.9, FR);
+        else walls(houseG, corners, 0.3, H, 4, 2.9, col, -0.3 / 2.9, FR);
+        const o = { c: [cx, cz], hu: hw, hv: hd, ax, bx: [-ax[1], ax[0]] };
+        if (hd > hw) { [o.hu, o.hv] = [o.hv, o.hu]; o.ax = [bx[0], bx[1]]; o.bx = [-bx[1], bx[0]]; }
+        pitched(o, H, ROOF[FR() * ROOF.length | 0], col, FR() < 0.58);
+        infillYards.push({ x: p.x + lx * side * (e.W / 2 + sw + 1.5), z: p.z + lz * side * (e.W / 2 + sw + 1.5), ax, side, lx, lz });
+      }
+    }
+  }
+}
 const vc = { vertexColors: true };
 const convTex = G.tex(512, 64, (g, w, h) => { g.fillStyle = '#f8f8f5'; g.fillRect(0, 0, w, h); g.fillStyle = '#188c48'; g.fillRect(0, 0, w, 17); g.fillStyle = '#e5432e'; g.fillRect(0, 17, w, 6); g.fillStyle = '#1b62a6'; g.fillRect(0, h - 11, w, 11); g.fillStyle = '#1d242b'; g.font = `900 24px ${G.JP}`; g.textBaseline = 'middle'; g.fillText('コンビニ  24H', 22, 37); g.fillText('コンビニ  24H', 278, 37); });
 G.chunked(plinthG, G.std(0xffffff, { ...vc, map: X.concrete, roughness: 0.88 }), { cast: false });
@@ -267,7 +327,9 @@ G.chunked(signG, G.std(0xffffff, { ...vc, map: convTex, roughness: 0.35, emissiv
 const blockG = [], hedgeG = [], fenceG = [];
 function wallAlong(list, a, b, h, th, tile = 2, tileV = 1, col) {
   const L = hyp(b[0] - a[0], b[1] - a[1]); if (L < 0.3) return;
-  const g = G.box(L, h, th, 0, h / 2, 0, tile, tileV, col); g.rotateY(-Math.atan2(b[1] - a[1], b[0] - a[0])); g.translate((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2);
+  const g = G.box(L, h, th, 0, h / 2, 0, tile, tileV, col);
+  { const p = g.attributes.position, c = g.attributes.color; for (let i = 0; i < p.count; i++) if (p.getY(i) < 0.05) c.setXYZ(i, c.getX(i) * 0.74, c.getY(i) * 0.74, c.getZ(i) * 0.74); }
+  g.rotateY(-Math.atan2(b[1] - a[1], b[0] - a[0])); g.translate((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2);
   list.push(g); G.solidSeg(a, b, th / 2);
 }
 for (const br of M.barriers) {
@@ -429,6 +491,38 @@ if (G.noPhotos) {
   inst(crownGeo, G.std(0xffffff, { map: X.leaf, vertexColors: true, roughness: 0.86, envMapIntensity: 0.55 }), crowns, ([x, z, y, s]) => m4.compose(v3.set(x, y, z), q.setFromAxisAngle(up, (x * 7 + z * 3) % 6.28), sc.set(s, s * 0.88, s)), true, 'tree', crownLods);
   inst(new T.CircleGeometry(1.45, 14).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: X.shadow, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), trunks, ([x, z, y, s]) => m4.compose(v3.set(x, y + 0.018, z), q.identity(), sc.set(s * 1.35, 1, s * 1.35)), false, 'tree');
 } else {
+  // garden trees for infill yards and leafy sakura/pine rows along park-cemetery avenues (using FR so G.rand is untouched)
+  for (const yd of infillYards) {
+    if (FR() < 0.68) {
+      const tx = yd.x + yd.ax[0] * (FR() - 0.5) * 3.4, tz = yd.z + yd.ax[1] * (FR() - 0.5) * 3.4;
+      const loc = net.locate(tx, tz);
+      if (loc.kind === 'off' && (!loc.e || Math.abs(loc.u) > loc.e.W / 2 + 1.4)) {
+        const sp = ['matsu', 'sakura', 'tsutsuji', 'keyaki_1'][FR() * 4 | 0];
+        sprite(tx, tz, 0, sp, sp === 'tsutsuji' ? 0.9 : sp === 'matsu' ? 4.4 + FR() * 1.3 : 6.2 + FR() * 1.8);
+      }
+    }
+  }
+  const ceAreas = (G.areaPolys || []).filter(a => a.k === 'ce');
+  if (ceAreas.length) {
+    const inCe = (x, z) => ceAreas.some(a => G.inPoly(a.pts, x, z));
+    let ceBudget = 320;
+    for (const e of net.edges) {
+      if (ceBudget <= 0 || e.course || e.mlen < 22 || e.rank > 4) continue;
+      const mid = G.polyAt(e.mid, e.midCum, e.mlen / 2);
+      if (!inCe(mid.x, mid.z)) continue;
+      for (const side of [1, -1]) {
+        const u = side * (e.W / 2 + (side > 0 ? e.sw[0] : e.sw[1]) + 1.8);
+        for (let s = 8; s < e.mlen - 8 && ceBudget > 0; s += 13.5) {
+          const [tx, tz] = at(e, s, u), loc = net.locate(tx, tz);
+          if (loc.kind !== 'off' || (loc.e && Math.abs(loc.u) < loc.e.W / 2 + 1.5) || !inCe(tx, tz)) continue;
+          const sp = ['sakura', 'kusunoki', 'matsu', 'keyaki_1'][vary(tx, tz, 3) * 4 | 0];
+          sprite(tx, tz, 0, sp, sp === 'matsu' ? 4.8 : sp === 'sakura' ? 6.8 : 9.6);
+          if (FR() < 0.55) { const [sx, sz] = at(e, s + 4.5, u * 0.92); if (net.locate(sx, sz).kind === 'off') sprite(sx, sz, 0, 'tsutsuji', 0.9); }
+          ceBudget--;
+        }
+      }
+    }
+  }
   G.spriteTrees(sprites);
   // a soft shade under each crown or shrub, for when shadows are off or far away
   inst(new T.CircleGeometry(1.45, 14).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: X.shadow, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), sprites, t => { const r = t.h * G.TREE_ATLAS[t.sp][4] * (t.sp === 'tsutsuji' ? 0.36 : 0.26) / 1.45; return m4.compose(v3.set(t.x, (t.y || 0) + 0.018, t.z), q.identity(), sc.set(r, 1, r)); }, false, 'tree');
@@ -505,4 +599,5 @@ for (const p of M.pois) if (p[0] === 'station') {
   const pl = new T.Mesh(new T.BoxGeometry(3.0, 0.75, 0.08), G.std(0xffffff, { map: signTex(`${p[3]} 駅`, '#ffffff', '#1d1f22', 512, 128, 72) })); pl.position.y = 3.0; g.add(pl);
   G.station = { x, z, name: p[3] };
 }
+for (const pts of infillPolys) G.solidPoly(pts);
 }

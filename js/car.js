@@ -5,9 +5,12 @@ const T = THREE, PI = Math.PI, net = G.net;
 const P = G.player = { x: 0, z: 0, yaw: 0, v: 0, steer: 0, thr: 0, thrHold: 0, brk: 0, brkHold: 0, emerg: false, gear: 'P', pbrake: true, blink: 0, hazard: false, look: 0, mlook: 0, glanceT: 0, glanceDir: 0, rpm: 800, acc: 0, curb: false, wall: false, hitV: 0, contact: null, view: 0, blinkMax: 0, len: 4.4, W: 1.7, dr: 1.2 };
 const keys = G.keys = {};
 let model = null, own = [], blinkStalk = null, shiftStick = null;   // own: GPU objects only the player's car uses (cockpit, mirrors), freed on a car change
-// (the dashboard, trims and headliner wear the cabin photos, textures/int_*.jpg, tinted to each part's shade)
+// (the dashboard, trims and headliner wear the cabin photos, textures/int_*.jpg, tiled at realistic automotive grain scale)
+G.T.dash.repeat.set(6, 6); if (G.T.dash.bump) G.T.dash.bump.repeat.set(6, 6);
+G.T.trimTex.repeat.set(4.5, 4.5);
+G.T.lining.repeat.set(5, 5);
 const dashGrain = G.dataTex(128, 128, (g, w, h) => { g.fillStyle = '#808080'; g.fillRect(0, 0, w, h); G.noise(g, w, h, 5000, 96, 162, 1.3, 0.55); });
-const dark = G.std(0x141619, { roughness: 0.62, envMapIntensity: 0.38 }), trim = G.std(0x404246, { map: G.T.trimTex, roughness: 0.58, envMapIntensity: 0.42 }), liner = G.std(0xb6b3ae, { map: G.T.lining, roughness: 0.95, envMapIntensity: 0.32 }), soft = G.std(0xcccccc, { map: G.T.dash, bumpMap: G.T.dash.bump, bumpScale: 0.003, roughness: 0.84, envMapIntensity: 0.34 }), dashLow = G.std(0x4d4f53, { map: G.T.trimTex, bumpMap: dashGrain, bumpScale: 0.002, roughness: 0.86, envMapIntensity: 0.3 }), seatM = G.std(0x2d3036, { bumpMap: dashGrain, bumpScale: 0.004, roughness: 0.88 }), leather = G.std(0x1d1f23, { bumpMap: dashGrain, bumpScale: 0.0025, roughness: 0.46, envMapIntensity: 0.55 }), silver = G.std(0xc9ced4, { metalness: 0.82, roughness: 0.24, envMapIntensity: 0.9 }), hazardM = G.std(0xc8261e, { emissive: G.C(0x4a0b08), roughness: 0.35 });
+const dark = G.std(0x141619, { roughness: 0.62, envMapIntensity: 0.38 }), trim = G.std(0x404246, { map: G.T.trimTex, roughness: 0.58, envMapIntensity: 0.42 }), liner = G.std(0xb8b4ae, { map: G.T.lining, roughness: 0.94, envMapIntensity: 0.34 }), soft = G.std(0xb6b8bc, { map: G.T.dash, bumpMap: G.T.dash.bump, bumpScale: 0.0018, roughness: 0.78, envMapIntensity: 0.4 }), dashLow = G.std(0x4d4f53, { map: G.T.trimTex, bumpMap: dashGrain, bumpScale: 0.0015, roughness: 0.84, envMapIntensity: 0.32 }), seatM = G.std(0x2d3036, { bumpMap: dashGrain, bumpScale: 0.004, roughness: 0.88 }), leather = G.std(0x1d1f23, { bumpMap: dashGrain, bumpScale: 0.0022, roughness: 0.44, envMapIntensity: 0.58 }), silver = G.std(0xc9ced4, { metalness: 0.82, roughness: 0.24, envMapIntensity: 0.9 }), hazardM = G.std(0xc8261e, { emissive: G.C(0x4a0b08), roughness: 0.35 });
 const wakaba = G.tex(64, 72, (g) => { g.fillStyle = '#ffd400'; g.beginPath(); g.moveTo(32, 18); g.lineTo(4, 3); g.lineTo(4, 47); g.lineTo(32, 69); g.fill(); g.fillStyle = '#00a040'; g.beginPath(); g.moveTo(32, 18); g.lineTo(60, 3); g.lineTo(60, 47); g.lineTo(32, 69); g.fill(); }, false);
 const wm = new T.MeshStandardMaterial({ map: wakaba, transparent: true, roughness: 0.45 });
 // live 3D cockpit instrument cluster & center infotainment screen (module-level singletons so zero texture leaks on car swap)
@@ -138,8 +141,11 @@ G.setPlayerCar = (id, color) => {
   // driver's meter binnacle anchored at dz1 (well ahead of the steering wheel) so the live gauges are framed cleanly through the wheel rim
   const gy = Math.max(yA + 0.078, ey - 0.258);
   G.add(prof([[dz1 - 0.22, yA + 0.02], [dz1 - 0.08, gy + 0.08], [dz1 + 0.015, gy + 0.078], [dz1 + 0.01, yA + 0.01]], 0.42, ex, 0.012), soft, 0, 0, 0, car);
+  box(0.384, 0.148, 0.016, dark, ex, gy - 0.002, dz1 + 0.028);
+  box(0.392, 0.006, 0.018, silver, ex, gy + 0.072, dz1 + 0.028);
+  box(wi * 1.15, 0.006, 0.045, dark, 0, yA + 0.026, dz0 + 0.22);
   {
-    const cl = G.add(new T.PlaneGeometry(0.36, 0.135), clusterMat, ex, gy - 0.002, dz1 + 0.036, car);
+    const cl = G.add(new T.PlaneGeometry(0.36, 0.135), clusterMat, ex, gy - 0.002, dz1 + 0.037, car);
     cl.rotation.x = -0.04; drawCluster();
   }
   // side AC vents + floating center infotainment tablet display + hazard switch & climate dials
@@ -179,8 +185,10 @@ G.setPlayerCar = (id, color) => {
     box(0.065, 0.045, 0.48, dashLow, sd * (s.W / 2 - 0.135), yA - 0.16, ez - 0.12);
     // single seamless A-pillar covering the glasshouse edge cleanly (zero double-bar gap)
     const a0 = new T.Vector3(sd * (ck.gBelt - 0.02), yA - 0.01, z(fA) + 0.01), a1 = new T.Vector3(sd * (ck.gRoof - 0.02), ws[1] - 0.02, z(ws[0]) + 0.01);
-    const len = a0.distanceTo(a1), pil = box(0.072, len + 0.04, 0.088, liner, (a0.x + a1.x) / 2, (a0.y + a1.y) / 2, (a0.z + a1.z) / 2);
+    const len = a0.distanceTo(a1), pil = box(0.068, len + 0.04, 0.084, liner, (a0.x + a1.x) / 2, (a0.y + a1.y) / 2, (a0.z + a1.z) / 2);
     pil.lookAt(a1); pil.rotateX(PI / 2);
+    const seal = box(0.016, len + 0.03, 0.022, dark, (a0.x + a1.x) / 2 - sd * 0.033, (a0.y + a1.y) / 2, (a0.z + a1.z) / 2 - 0.018);
+    seal.lookAt(a1); seal.rotateX(PI / 2);
     for (const pf of s.pillars) box(0.07, ttop - yA - 0.08, 0.105, trim, sd * (ck.gBelt - 0.045) * (1 - s.tumble * 0.5), (yA + ttop) / 2, z(pf));
   }
   // articulated wipers parked along the bottom of the windscreen
@@ -275,14 +283,17 @@ G.setPlayerCar = (id, color) => {
   P.model = model;
 };
 
-// ---- spawn: parked at the kerb on a quiet street near the test centre
+// ---- spawn: parked at the kerb on a quiet two-sided residential/town street near the test centre
 G.spawn = () => {
   const tgt = G.testCenter ? G.testCenter.gate : [0, 0];
   let best = null, bd = 1e9;
   for (const ln of net.lanes) {
-    const e = ln.e; if (ln.k !== ln.n - 1 || e.rank < 2 || e.rank > 4 || ln.len < 55 || e.oneway || e.course) continue;
+    const e = ln.e; if (ln.k !== ln.n - 1 || e.rank < 2 || e.rank > 4 || ln.len < 55 || e.oneway || e.course || e.limit < 20) continue;
     const p = G.polyAt(ln.pts, ln.cum, ln.len * 0.45), d = Math.hypot(p.x - tgt[0], p.z - tgt[1]);
-    if (d < bd) { bd = d; best = { ln, p }; }
+    const [lx, lz] = G.leftOf(p.dx, p.dz);
+    const sideBld = sd => (G.solidsNear(p.x + lx * sd * 11, p.z + lz * sd * 11) || []).some(it => it.poly);
+    const score = d - (sideBld(1) && sideBld(-1) ? 260 : 0);
+    if (score < bd) { bd = score; best = { ln, p }; }
   }
   const { ln, p } = best, [lx, lz] = G.leftOf(p.dx, p.dz), off = Math.max(0, ln.e.lw / 2 - P.W / 2 - 0.3);
   Object.assign(P, { x: p.x + lx * off, z: p.z + lz * off, yaw: G.face(p.dx, p.dz), v: 0, steer: 0, thr: 0, brk: 0, brkHold: 0, emerg: false, glanceT: 0, gear: 'P', pbrake: true, blink: 0, hazard: false });

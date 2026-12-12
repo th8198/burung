@@ -548,6 +548,7 @@ function hud() {
   const lkL = G.time - G.looks.left < 1, lkR = G.time - G.looks.right < 1;
   lookEls[0].classList.toggle('on', lkL); lookEls[1].classList.toggle('on', lkR); lookEls[2].classList.toggle('ok', lkL); lookEls[3].classList.toggle('ok', lkR);
   $('whg').setAttribute('transform', `rotate(${-P.steer * 540})`);
+  document.body.classList.toggle('cockpit', P.view === 0 && !G.camOverride);
   const nt = lot ? null : nextTurn();
   let nav = '';
   if (nt && nt.turn !== 'G' && nt.d < 400) nav = `${nt.turn === 'L' ? L('↰ 좌회전', '↰ 左折') : nt.turn === 'R' ? L('↱ 우회전', '↱ 右折') : L('⮌ 유턴', '⮌ Uターン')} ${Math.max(0, Math.round(nt.d / 10) * 10)} m${nt.name ? ' · ' + nt.name : ''}`;
@@ -889,20 +890,20 @@ const preview = (() => {
   pr.setPixelRatio(Math.min(devicePixelRatio, G.mobile ? 1.5 : 2)); pr.outputEncoding = T.sRGBEncoding; pr.toneMapping = T.ACESFilmicToneMapping; pr.toneMappingExposure = 1.08;
   pr.shadowMap.enabled = true; pr.shadowMap.type = G.mobile ? T.PCFShadowMap : T.PCFSoftShadowMap;
   const sc = new T.Scene();
-  sc.add(new T.HemisphereLight(0xf4f8ff, 0x8f887c, 0.85));
-  const dl = new T.DirectionalLight(0xfff8ee, 2.35); dl.position.set(-4.5, 7, 5.5);
+  sc.add(new T.HemisphereLight(0xeef4ff, 0x262a32, 0.92));
+  const dl = new T.DirectionalLight(0xfff7ec, 2.45); dl.position.set(-4.5, 7.2, 5.5);
   dl.castShadow = true; dl.shadow.mapSize.set(G.mobile ? 512 : 1024, G.mobile ? 512 : 1024); dl.shadow.bias = -0.0005;
   Object.assign(dl.shadow.camera, { left: -3.5, right: 3.5, top: 3.5, bottom: -3.5, near: 1, far: 18 });
   sc.add(dl);
-  const rim = new T.DirectionalLight(0xd2e6ff, 1.35); rim.position.set(5, 3.5, -5); sc.add(rim);
+  const rim = new T.DirectionalLight(0xb8d8ff, 1.55); rim.position.set(5.2, 3.8, -5.2); sc.add(rim);
   const padTex = G.tex(512, 512, (g, w, h) => {
-    const gr = g.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, w / 2);
-    gr.addColorStop(0, '#f2f0ea'); gr.addColorStop(0.68, '#e3dfd7'); gr.addColorStop(0.92, '#d5d1c8'); gr.addColorStop(1, 'rgba(213,209,200,0)');
+    const gr = g.createRadialGradient(w / 2, h / 2, 16, w / 2, h / 2, w / 2);
+    gr.addColorStop(0, '#3e4654'); gr.addColorStop(0.55, '#2b313b'); gr.addColorStop(0.86, '#1d222a'); gr.addColorStop(1, 'rgba(22,26,33,0)');
     g.fillStyle = gr; g.fillRect(0, 0, w, h);
   }, false);
-  const floor = new T.Mesh(new T.CircleGeometry(4.4, 64).rotateX(-PI / 2), new T.MeshStandardMaterial({ map: padTex, transparent: true, roughness: 0.45, metalness: 0.08, envMapIntensity: 0.9 }));
+  const floor = new T.Mesh(new T.CircleGeometry(4.4, 64).rotateX(-PI / 2), new T.MeshStandardMaterial({ map: padTex, transparent: true, roughness: 0.34, metalness: 0.22, envMapIntensity: 1.1 }));
   floor.receiveShadow = true; sc.add(floor);
-  const ring = new T.Mesh(new T.RingGeometry(2.55, 2.63, 72).rotateX(-PI / 2), new T.MeshStandardMaterial({ color: G.C(0x00a040), roughness: 0.4, metalness: 0.3, transparent: true, opacity: 0.45 }));
+  const ring = new T.Mesh(new T.RingGeometry(2.52, 2.60, 72).rotateX(-PI / 2), new T.MeshBasicMaterial({ color: G.C(0x22d87a), transparent: true, opacity: 0.55 }));
   ring.position.y = 0.004; sc.add(ring);
   const pcam = new T.PerspectiveCamera(29, 1.6, 0.1, 50);
   let show = null, raf = 0, ang = -2.28, last = 0;
@@ -1044,6 +1045,7 @@ if (location.hash.includes('shot=')) {
     else if (h.shot === 'chase') P.view = 1;
     else if (h.shot === 'high') P.view = 2;
     if (h.look) P.mlook = +h.look;
+    document.body.classList.toggle('cockpit', P.view === 0 && !G.camOverride);
   };
   if (h.test && /^[a-z0-9_-]+$/.test(h.test)) { const s = document.createElement('script'); s.src = `tools/${h.test}.js`; s.onload = after; document.body.appendChild(s); }
   else if (h.run) { const s = document.createElement('script'); s.src = 'tools/autotest.js'; s.onload = () => { window.AT.start = () => {}; const res = window.AT.run(+h.run); res.stage = mode() && mode().st.id; res.log2 = mode() ? mode().log.map(l => l.t) : []; res.bikes = G.bikes.filter(b => Math.hypot(b.x - P.x, b.z - P.z) < 150).length; res.fps = G.fps; res.npc = G.npcs.length; document.title = JSON.stringify(res).slice(0, 1400); after(); }; document.body.appendChild(s); }

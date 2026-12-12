@@ -79,11 +79,19 @@ html,body{height:100%;margin:0;background:#1c1f23;color:var(--ink);font:15px/1.5
 .look.on{opacity:1;transform:none}
 #lookL{left:14px}
 #lookR{right:14px}
+@media (pointer:fine){
+body.cockpit #cluster{left:168px;transform:none;padding:9px 16px;gap:12px}
+body.cockpit #spd{font-size:38px}
+body.cockpit #lim{width:50px;height:50px;font-size:19px}
+body.cockpit #sub{bottom:auto;top:56px;background:rgba(12,15,20,.78);border:1px solid var(--line)}
+body.cockpit #hint{bottom:auto;top:98px}
+body.cockpit #toasts{top:138px}
+}
 #start{position:fixed;inset:0;display:grid;place-items:center;padding:18px;overflow:auto;background:linear-gradient(155deg,rgba(14,18,24,.78),rgba(16,22,28,.64)),url('textures/title.jpg') center/cover no-repeat}
 html.no-photos #start{background:linear-gradient(160deg,rgba(14,16,19,.92),rgba(14,16,19,.75))}
 .card{display:grid;grid-template-columns:minmax(0,410px) minmax(0,1fr);gap:28px;max-width:1060px;width:100%;padding:26px;background:rgba(248,247,242,.96);color:#1b1d20;border:1px solid rgba(255,255,255,.65);border-radius:24px;box-shadow:0 26px 72px rgba(0,0,0,.48);backdrop-filter:blur(12px)}
 .garage{display:flex;flex-direction:column;gap:10px}
-#preview{width:100%;aspect-ratio:16/10;border-radius:18px;background:radial-gradient(ellipse at 50% 28%,#ffffff,#ebe8e0 62%,#d6d1c7);box-shadow:inset 0 1px 0 #fff,0 6px 20px rgba(0,0,0,.08);display:block}
+#preview{width:100%;aspect-ratio:16/10;border-radius:18px;background:radial-gradient(ellipse at 50% 34%,#38404d 0%,#232933 58%,#151920 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 10px 26px rgba(0,0,0,.22);display:block}
 .hero-art{height:112px;border-radius:16px;margin-bottom:14px;background:linear-gradient(90deg,rgba(18,24,28,.48),rgba(18,24,28,.08) 60%),url('textures/title.jpg') center 52%/cover no-repeat;display:flex;align-items:flex-end;padding:12px 16px;box-shadow:0 6px 18px rgba(0,0,0,.12);position:relative;overflow:hidden}
 html.no-photos .hero-art{display:none}
 .hero-badge{display:inline-flex;align-items:center;gap:8px;background:rgba(16,20,24,.78);color:#f7f7f2;padding:5px 12px;border-radius:999px;font:800 12.5px/1 var(--txt);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.18)}

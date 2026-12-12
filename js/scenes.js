@@ -20,11 +20,18 @@ const leftRoom = () => { const [fx, fz] = fwd(), la = net.laneAt(P.x, P.z, fx, f
 const clearNear = (x, z, r, keep) => { for (const n of G.npcs) if (n !== keep && hyp(n.x - x, n.z - z) < r) G.npcAway(n); };
 
 const SCENES = G.SCENES = {
-  // ---- すれ違い: a narrow two-way street, an oncoming car
+  // ---- すれ違い: a narrow two-way residential street, an oncoming car
   pass: {
     setup(S) {
+      const hasHouses = l => {
+        if (l.e.limit < 20) return false;
+        const p = G.polyAt(l.pts, l.cum, 38), [lx, lz] = G.leftOf(p.dx, p.dz);
+        const sideHas = sd => (G.solidsNear(p.x + lx * sd * 8, p.z + lz * sd * 8) || []).some(it => it.poly);
+        return sideHas(1) && sideHas(-1);
+      };
       const ok = w => net.lanes.filter(l => !l.e.course && !l.e.oneway && l.e.center === 'none' && l.e.W <= w && l.e.nF === 1 && l.e.nB === 1 && l.len >= 85 && inside(l) && straightish(l, 6, 80));
-      const ln = nearest(ok(4.6)) || nearest(ok(5.2)); if (!ln) return null;
+      const ln = nearest(ok(4.6).filter(hasHouses)) || nearest(ok(5.2).filter(hasHouses)) || nearest(ok(4.6)) || nearest(ok(5.2));
+      if (!ln) return null;
       startOn(ln, 7);
       S.sc = { ln, opp: ln.dir > 0 ? ln.e.lanesB[0] : ln.e.lanesF[0], car: null, phase: 0, maxKmh: 0, minGap: 9, waited: false, done: false };
       return [{ t: 'start' }, { t: 'scene', say: L('좁은 길이에요. 맞은편에서 차가 와요. 왼쪽으로 붙고, 천천히 지나가거나 멈춰서 먼저 보내요', '狭い道です。向こうから車が来ます。左に寄せて、ゆっくりすれ違うか、止まって先に通しましょう') }, { t: 'curbstop' }];
@@ -32,10 +39,11 @@ const SCENES = G.SCENES = {
     update(S) {
       const sc = S.sc, [fx, fz] = fwd();
       if (!sc.car) {
-        // the oncoming car waits at the far end until we are on our way
-        const n = G.npcs[0]; if (!n || !sc.opp) return;
+        // the oncoming car waits at the far end until we are on our way (on a sub-4.3 m lane, pick a compact/kei traffic car so two cars can physically pass)
+        const n = (sc.ln.e.W < 4.3 && G.npcs.find(q => q.W <= 1.55)) || G.npcs[0]; if (!n || !sc.opp) return;
         const p0 = G.polyAt(sc.ln.pts, sc.ln.cum, 7);
         clearNear(p0.x + fx * 50, p0.z + fz * 50, 120, n);
+        for (const p of G.peds || []) if (p.e === sc.ln.e) { p.e = null; p.x = p.z = 1e5; }
         G.npcPlace(n, sc.opp, Math.max(2, sc.opp.len - 7 - 62), 0); n.cap = 0; sc.car = n; return;
       }
       const o = sc.car; if (sc.phase === 0 && P.v > 1) { o.cap = 5; sc.phase = 1; }

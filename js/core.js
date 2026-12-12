@@ -271,7 +271,7 @@ X.house2 = G.photo('house_wall_2.jpg', '#3d3f42', () => G.tex(256, 192, (g, w, h
 X.trees = G.photo('trees.webp', 'rgba(0,0,0,0)', null, { wrap: false });
 X.far = ['far_city_1.webp', 'far_city_2.webp'].map(f => { const t = G.photo(f, 'rgba(0,0,0,0)', null); t.wrapT = T.ClampToEdgeWrapping; return t; });
 // where each picture sits in trees.webp (u0, v0, u1, v1 and width / height), as tools/textures.py prints it
-G.TREE_ATLAS = { ichou_1: [0.0, 0.67285, 0.1582, 1.0, 0.4836], ichou_2: [0.16211, 0.67285, 0.31689, 1.0, 0.4731], keyaki_1: [0.3208, 0.67285, 0.60352, 1.0, 0.8642], matsu: [0.60742, 0.67285, 0.92969, 1.0, 0.9851], sakura: [0.0, 0.3418, 0.44385, 0.66895, 1.3567], kusunoki: [0.44775, 0.3418, 0.7959, 0.66895, 1.0642], tsutsuji: [0.0, 0.01074, 0.63281, 0.33789, 1.9343] };
+G.TREE_ATLAS = { ichou_1: [0.0, 0.67285, 0.15967, 1.0, 0.4881], ichou_2: [0.16357, 0.67285, 0.31738, 1.0, 0.4701], keyaki_1: [0.32129, 0.67285, 0.60205, 1.0, 0.8582], matsu: [0.60596, 0.67285, 0.92188, 1.0, 0.9657], sakura: [0.0, 0.3418, 0.44385, 0.66895, 1.3567], kusunoki: [0.44775, 0.3418, 0.79639, 0.66895, 1.0657], tsutsuji: [0.0, 0.01074, 0.63281, 0.33789, 1.9343] };
 
 // the ground between roads and buildings: gravel (drawn at its own size, about 2.75 m to a picture, 22 m to a repeat)
 // with soft patches of weedy soil and lawn and a few concrete driveway slabs; painted the old way on a file:// page

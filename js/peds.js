@@ -18,6 +18,13 @@ const im = (geo) => { const m = new T.InstancedMesh(geo, G.std(0xffffff, { rough
 const pedShadow = new T.InstancedMesh(new T.CircleGeometry(0.36, 14).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: G.T.shadow, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), COUNT);
 pedShadow.frustumCulled = false; pedShadow.instanceMatrix.setUsage(T.DynamicDrawUsage); G.scene.add(pedShadow);
 const Mb = { torso: im(torsoG), hips: im(hipG), head: im(headG), hair: im(hairG), legL: im(cyl), legR: im(cyl), armL: im(cyl), armR: im(cyl), bag: im(boxG) };
+// rain umbrellas (ビニール傘 & coloured canopies), drawn only while it rains; colours derive from index k so G.rand stays untouched
+const umbG = new T.SphereGeometry(1, 10, 6, 0, PI * 2, 0, PI * 0.42);
+const umbTop = new T.InstancedMesh(umbG, G.std(0xffffff, { roughness: 0.28, metalness: 0.05, side: T.DoubleSide, transparent: true, opacity: 0.88 }), COUNT);
+umbTop.castShadow = false; umbTop.frustumCulled = false; umbTop.visible = false; umbTop.instanceMatrix.setUsage(T.DynamicDrawUsage); G.scene.add(umbTop);
+const umbPole = new T.InstancedMesh(cyl, G.std(0x2a2d32, { metalness: 0.6, roughness: 0.35 }), COUNT);
+umbPole.frustumCulled = false; umbPole.visible = false; umbPole.instanceMatrix.setUsage(T.DynamicDrawUsage); G.scene.add(umbPole);
+const UMB = [0xe8eef4, 0xdde5ee, 0x223654, 0x7c2530, 0x2b3038, 0xe8eef4, 0x3b5848];
 const SKIN = [0xf1d2b6, 0xe8c3a0, 0xdcb08c, 0xc99a74], HAIR = [0x1b1714, 0x2a201a, 0x3b2c22, 0x5a4636];
 const TOPS = [0xf4f4f2, 0x2b3a55, 0x8a2f3a, 0xd9c7a3, 0x5f7b56, 0x444b52, 0xe7a23b, 0x9ab4cf, 0xc9776b];
 const BOTS = [0x2a2d33, 0x3a4a66, 0x585c63, 0x7a6a55, 0x1f2a44];
@@ -89,7 +96,9 @@ for (let k = 0; k < COUNT; k++) {
   setCol(k, 'hips', bot); setCol(k, 'legL', bot); setCol(k, 'legR', bot);
   setCol(k, 'bag', kid ? [0xb3202a, 0x1d1d1f, 0x8a5a3a][R() * 3 | 0] : suit ? 0x1c1c1c : 0x7a5a3a);
   p.bag = kid ? 1 : suit ? 2 : R() < 0.3 ? 3 : 0;
+  umbTop.setColorAt(k, col.copy(G.C(kid ? 0xf5cd28 : UMB[k % UMB.length])));
 }
+if (umbTop.instanceColor) umbTop.instanceColor.needsUpdate = true;
 for (const k in Mb) if (Mb[k].instanceColor) Mb[k].instanceColor.needsUpdate = true;
 // someone waiting at the kerb to cross street e on its crosswalk at end o of junction J (side sd of the street)
 G.pedWaitAt = (p, e, sd, J, o) => {
@@ -188,25 +197,34 @@ function part(name, k, px, py, pz, sx, sy, sz, rot, len) {
   mS.makeScale(sx, sy, sz); mL.multiply(mS); out.multiplyMatrices(mB, mL); Mb[name].setMatrixAt(k, out);
 }
 G.drawPeds = () => {
+  const wet = !!(G.env && G.env.weather === 'rain');
+  umbTop.visible = umbPole.visible = wet;
   for (const p of peds) {
     const k = p.k, s = p.h / 1.7, y = p.onRoad || !p.e ? 0 : 0.15;
     const amp = Math.min(1, p.v / 0.8), sw = Math.sin(p.ph) * 0.5 * amp, bob = Math.abs(Math.cos(p.ph)) * 0.025 * amp;
+    const holdUmb = wet && !p.dash;
     mB.compose(pos.set(p.x, y + bob, p.z), q.setFromAxisAngle(up, p.yaw), scl.set(s, s, s));
     part('legL', k, -0.085, 0.86, 0, 0.068, 0.86, 0.068, sw, 0.86);
     part('legR', k, 0.085, 0.86, 0, 0.068, 0.86, 0.068, -sw, 0.86);
     part('hips', k, 0, 0.94, 0, 0.17, 0.18, 0.11);
     part('torso', k, 0, 1.2, 0, 0.2, 0.46, 0.12);
     part('armL', k, -0.235, 1.4, 0, 0.045, 0.6, 0.045, -sw * 0.75, 0.6);
-    part('armR', k, 0.235, 1.4, 0, 0.045, 0.6, 0.045, sw * 0.75, 0.6);
+    part('armR', k, 0.235, 1.4, 0, 0.045, 0.6, 0.045, holdUmb ? -0.78 : sw * 0.75, 0.6);
     part('head', k, 0, 1.57, 0, 0.098, 0.115, 0.105);
     part('hair', k, 0, 1.585, 0.008, p.kid ? 0.13 : 0.106, p.kid ? 0.1 : 0.12, p.kid ? 0.13 : 0.112);
     if (p.bag === 1) part('bag', k, 0, 1.22, 0.17, 0.27, 0.32, 0.15);
     else if (p.bag === 2) part('bag', k, 0.3, 0.82, -0.02, 0.07, 0.3, 0.4, sw * 0.4, 0.3);
     else if (p.bag === 3) part('bag', k, -0.26, 1.08, 0.04, 0.08, 0.28, 0.3);
     else part('bag', k, 0, 0, 0, 0, 0, 0);
+    if (wet) {
+      const us = holdUmb ? 1 : 0;
+      mL.makeTranslation(0.14, 1.56, -0.22); mS.makeScale(0.009 * us, 0.72 * us, 0.009 * us); mL.multiply(mS); out.multiplyMatrices(mB, mL); umbPole.setMatrixAt(k, out);
+      mL.makeTranslation(0.14, 1.76, -0.22); mS.makeScale(0.56 * us, 0.38 * us, 0.56 * us); mL.multiply(mS); out.multiplyMatrices(mB, mL); umbTop.setMatrixAt(k, out);
+    }
     mL.compose(pos.set(p.x, y + 0.018, p.z), q.identity(), scl.set(s, 1, s)); pedShadow.setMatrixAt(k, mL);
   }
   pedShadow.instanceMatrix.needsUpdate = true;
+  if (wet) { umbTop.instanceMatrix.needsUpdate = true; umbPole.instanceMatrix.needsUpdate = true; }
   for (const k in Mb) Mb[k].instanceMatrix.needsUpdate = true;
 };
 }
