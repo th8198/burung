@@ -382,7 +382,8 @@ G.updatePlayer = dt => {
     if (P.bothT > 0.6 && G.time > (P.bothWarn || 0)) { P.bothWarn = G.time + 12; toast(G.L('액셀과 브레이크를 같이 밟고 있어요. 브레이크가 우선이에요', 'アクセルとブレーキを同時に踏んでいます。ブレーキが優先されます'), 'warn'); }
   } else P.bothT = 0;
   const sl = k.KeyA || k.ArrowLeft, sr = k.KeyD || k.ArrowRight;
-  if (G.touchSteer != null) P.steer += (G.touchSteer - P.steer) * Math.min(1, dt * 14);   // the touch wheel, held
+  if (G.demoSteer != null) P.steer += (G.demoSteer - P.steer) * Math.min(1, dt * 12);   // お手本 (demo.js) at the wheel
+  else if (G.touchSteer != null) P.steer += (G.touchSteer - P.steer) * Math.min(1, dt * 14);   // the touch wheel, held
   else if (pad && pad.steer !== null) P.steer += (pad.steer - P.steer) * Math.min(1, dt * 12);
   else if (sl && !sr) P.steer = Math.min(1, P.steer + dt * sens * (P.steer < 0 ? 2.2 : 1.1));
   else if (sr && !sl) P.steer = Math.max(-1, P.steer - dt * sens * (P.steer > 0 ? 2.2 : 1.1));

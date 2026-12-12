@@ -408,7 +408,7 @@ function rules(dt) {
         else if (st.cwYield === ln.end) good('pedok', L('보행자에게 길을 양보했어요', '歩行者に道を譲れました'));
       }
     }
-    if (s > ln.len - 2) st.inJ = { from: ln, blink: P.blink, blinkDist: st.blinkDist, travel: st.laneTravel, lookL: G.time - G.looks.left < 6, lookR: G.time - G.looks.right < 6 };
+    if (s > ln.len - 2) st.inJ = { from: ln, blink: P.blink, blinkDist: st.blinkDist, travel: st.laneTravel, blinkFrom: st.laneTravel - st.blinkDist, lookL: G.time - G.looks.left < 6, lookR: G.time - G.looks.right < 6 };
     st.prevS = s; st.prevF = front;
     let gap = 1e9;
     for (const n of G.nearMovers(P.x + fx * 12, P.z + fz * 12)) { if (n === P || n.ped || n.bike) continue; const rx = n.x - P.x, rz = n.z - P.z, al = rx * fx + rz * fz; if (al > 0 && Math.abs(rx * fz - rz * fx) < 1.6) gap = Math.min(gap, al - (n.len || 4) / 2 - P.len / 2); }
@@ -430,12 +430,13 @@ function rules(dt) {
   }
 }
 // a turn through a junction: the indicator on from 30 m before it (on a shorter street, from as early as it
-// could be), and a look over the shoulder on that side
+// could be: on again within 6 m of the street's start, once a turn just before has cancelled it, counts as that),
+// and a look over the shoulder on that side
 function checkTurn(j, to) {
   const c = net.connBetween(j.from, to); if (!c || c.turn === 'S' || c.turn === 'U') return;
   const want = c.turn === 'L' ? 1 : -1, need = Math.min(30, j.travel) - 4;
   if (j.blink !== want) viol('sig', 3);
-  else if (j.blinkDist < need) soft('siglate', L(`깜빡이가 늦었어요. 교차로 30m 앞에서 켜요 (이번엔 약 ${Math.round(j.blinkDist)}m 앞)`, `合図が遅れました。交差点の30m手前で出しましょう（今回は約${Math.round(j.blinkDist)}m手前）`));
+  else if (j.blinkDist < need && !(j.blinkFrom <= 6 && j.travel < 40)) soft('siglate', L(`깜빡이가 늦었어요. 교차로 30m 앞에서 켜요 (이번엔 약 ${Math.round(j.blinkDist)}m 앞)`, `合図が遅れました。交差点の30m手前で出しましょう（今回は約${Math.round(j.blinkDist)}m手前）`));
   else good('sigok', L('깜빡이 OK', '合図OK'));
   if (want > 0 ? !j.lookL : !j.lookR) soft('turncheck', want > 0 ? L('좌회전 전에는 왼쪽 뒤(자전거)를 눈으로 봐요 (巻き込み確認)', '左折の前は左後方（自転車）を目で確認しましょう（巻き込み確認）') : L('우회전 전에는 오른쪽을 눈으로 봐요', '右折の前は右側を目で確認しましょう'));
 }
@@ -465,7 +466,7 @@ const HINTS = {
 const touchBtns = [...document.querySelectorAll('#touch [data-k]')];
 function hint() {
   let k = null; const m = mode(), tr = m && G.inLotStage() && G.LOT.tr;
-  if (SET.hints) {
+  if (SET.hints && !G.demo.on) {   // (during the お手本 the game is driving: no hints for the player)
     if (tr) {
       if (tr.done) k = null;
       else if (tr.inBay && P.gear !== 'P' && !P.pbrake) k = 'park';
@@ -804,16 +805,22 @@ function pause() {
 const togglePause = () => (running ? pause() : $('report').hidden && mode() ? resume() : null);
 function begin(id, opts) {
   const st2 = G.stageById(id); if (!st2) return;
+  if (G.demo.on) G.demo.stop();   // a お手本 still under way ends with the stage it belonged to
   if (st2.choose) opts = { time: $('ftime').value, weather: $('fweather').value };
   G.sayClear(); G.sayPause(false);
   resetRules(); stageCar = carId; restartPending = false;
   const s = G.startStage(id, opts); s.opts = opts;
   arrived = 0; goal.visible = flag.visible = s.free; if (s.free) newGoal();
   G.spawnTraffic(st2.where === 'lot' ? 0 : SET.traffic); G.spawnPeds(); G.spawnBikes(); G.env.resetHeadlights();
-  $('report').hidden = true;
+  $('report').hidden = true; $('lesson').hidden = true;
+  // a lesson starts behind its card (goal, why, what is watched); the お手本 drives it once before the player does
+  if (st2.kind === 'lesson' && !(opts && (opts.noIntro || opts.demo)) && !location.hash.includes('shot=')) { hold(); G.lessonIntro(s); return; }
+  if (opts && opts.demo) G.demo.start(s);
   resume();
 }
-G.ui = { begin, menu: () => { $('report').hidden = true; pause(); go.hidden = true; $('quit').hidden = true; }, paused: b => { running = G.running = !b; if (b) { letGo(); startEl.style.display = 'none'; } } };
+// a stage waiting behind a card: drawn, standing still, its first words held back
+function hold() { running = G.running = false; letGo(); G.sayPause(true); startEl.style.display = 'none'; $('hud').classList.add('on'); preview.stop(); }
+G.ui = { begin, hold, resume, menu: () => { $('report').hidden = true; pause(); go.hidden = true; $('quit').hidden = true; }, paused: b => { running = G.running = !b; if (b) { letGo(); startEl.style.display = 'none'; } } };
 go.addEventListener('click', resume);
 // phones: fullscreen in landscape where the browser allows it (Android); held upright, a short suggestion to turn it
 // ---- offline play (PWA), where the game has its own address: not inside the Claude viewer (it allows no service
@@ -959,6 +966,7 @@ showPanel('stages');
 // ---- one simulation step (also used by the headless test autopilot)
 function step(dt) {
   G.time += dt;
+  if (G.demo.on) G.demo.step(dt);   // お手本: the game holds the controls
   G.updateLamps(); G.updatePlayer(dt); G.trains.update(dt); G.updateTraffic(dt); G.updatePeds(dt); G.updateBikes(dt);
   rules(dt); G.updateHazard(dt, r => r === 'wait' ? good('hz', L('위험 예측 OK — 멈춰서 아이가 다 건널 때까지 기다렸어요', '危険予測OK — 止まって、子どもが渡り終えるまで待てました'))
     : r === 'stop' ? good('hz', L('잘 멈췄어요. 아이가 다 건널 때까지 기다리면 더 좋아요', 'よく止まれました。子どもが渡り終えるまで待つとさらに良いです'))
@@ -980,7 +988,8 @@ function loop(now) {
   const prof = G.profile();
   if (running) {
     // the simulation runs in steps of at most 1/30 s, so a slow phone keeps real time (up to four steps a frame)
-    let left = G.hold ? 0 : Math.min(real, 4 / 30); while (left > 1e-4) { const h = Math.min(1 / 30, left); step(h); left -= h; }   // (G.hold: dev screenshots freeze the moment)
+    if (G.replay.on) G.replay.tick(real);   // a replay moves the car itself; nothing else runs
+    else { let left = G.hold ? 0 : Math.min(real, 4 / 30); while (left > 1e-4) { const h = Math.min(1 / 30, left); step(h); left -= h; } }   // (G.hold: dev screenshots freeze the moment)
     if (frame % 3 === 0) hud();
     flag.position.y = 4 + Math.sin(G.time * 3) * 0.4; flag.rotation.y += dt;
   }
