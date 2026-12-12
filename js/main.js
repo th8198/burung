@@ -97,7 +97,9 @@ const post = (() => {
 function resize() {
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h;
   post.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
-  cam.fov = Math.max(50, Math.min(cam.aspect < 1 ? 86 : 66, 2 * Math.atan(1 / cam.aspect) * 180 / PI)) + (SET.fov || 0); cam.updateProjectionMatrix();
+  // upright screens see up to 86° tall; a landscape one about 80° across but never under 50° tall (a taller view than that
+  // fills a 16:9 monitor with dashboard and roof lining)
+  cam.fov = (cam.aspect < 1 ? Math.max(50, Math.min(86, 2 * Math.atan(1 / cam.aspect) * 180 / PI)) : Math.max(50, Math.min(62, 2 * Math.atan(0.839 / cam.aspect) * 180 / PI))) + (SET.fov || 0); cam.updateProjectionMatrix();
 }
 // the quality profile (G.profile in core.js): resolution, shadows, bloom, mirrors, texture filtering and bump maps.
 // With 'auto' the resolution starts low and follows the frame rate (see the loop)

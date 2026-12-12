@@ -130,20 +130,20 @@ G.setPlayerCar = (id, color) => {
   };
   // matte black wiper cowl deck & full-width upper dash pad sealing both A-pillar bases cleanly
   const ex = s.eye[0], ey = s.eye[1], ez = z(s.eye[2]);
-  const dz0 = z(fA) - 0.04, dz1 = Math.min(z(fA) + 0.58, ez - 0.56);
+  const dz0 = z(fA) - 0.04, dz1 = Math.min(z(fA) + 0.58, ez - 0.56), dp = Math.min(0.24, (dz1 - dz0) * 0.5);   // dp: where the pad's crown sits (a seat far forward leaves a shallow dash)
   box(s.W + 0.02, 0.08, 0.34, dark, 0, yA - 0.012, dz0 + 0.02);
   // two-tone sculpted dashboard: soft-touch upper pad + warm slate lower knee panel + satin silver accent strip
-  G.add(prof([[dz0, yA - 0.005], [dz0 + 0.24, yA + 0.028], [dz1 - 0.02, yA + 0.034], [dz1 + 0.025, yA - 0.06], [dz1 - 0.01, yA - 0.14], [dz0, yA - 0.14]], wi * 2 + 0.12), soft, 0, 0, 0, car);
+  G.add(prof([[dz0, yA - 0.005], [dz0 + dp, yA + 0.028], [dz1 - 0.02, yA + 0.034], [dz1 + 0.025, yA - 0.06], [dz1 - 0.01, yA - 0.14], [dz0, yA - 0.14]], wi * 2 + 0.12), soft, 0, 0, 0, car);
   G.add(prof([[dz0 + 0.06, yA - 0.14], [dz1 + 0.02, yA - 0.14], [dz1 - 0.03, yA - 0.5], [dz0 + 0.06, yA - 0.5]], wi * 2 - 0.01, 0, 0.008), dashLow, 0, 0, 0, car);
   box(wi * 2 - 0.04, 0.014, 0.02, silver, 0, yA - 0.072, dz1 + 0.024);
   // small encouraging wakaba card resting on the far-left dashboard corner
-  { const wk = G.add(new T.PlaneGeometry(0.085, 0.10), wm, -(wi - 0.16), yA + 0.044, dz0 + 0.24, car); wk.rotation.set(-0.55, 0.28, -0.08); }
+  { const wk = G.add(new T.PlaneGeometry(0.085, 0.10), wm, -(wi - 0.16), yA + 0.044, dz0 + dp, car); wk.rotation.set(-0.55, 0.28, -0.08); }
   // driver's meter binnacle anchored at dz1 (well ahead of the steering wheel) so the live gauges are framed cleanly through the wheel rim
-  const gy = Math.max(yA + 0.078, ey - 0.258);
-  G.add(prof([[dz1 - 0.22, yA + 0.02], [dz1 - 0.08, gy + 0.08], [dz1 + 0.015, gy + 0.078], [dz1 + 0.01, yA + 0.01]], 0.42, ex, 0.012), soft, 0, 0, 0, car);
+  const gy = ey - 0.28;   // its hood stays 20 cm under the eye so the road shows over it (in a low car it sinks into the dash)
+  if (gy + 0.08 > yA + 0.05) G.add(prof([[dz1 - 0.22, yA + 0.02], [dz1 - 0.08, gy + 0.08], [dz1 + 0.015, gy + 0.078], [dz1 + 0.01, yA + 0.01]], 0.42, ex, 0.012), soft, 0, 0, 0, car);
   box(0.384, 0.148, 0.016, dark, ex, gy - 0.002, dz1 + 0.028);
   box(0.392, 0.006, 0.018, silver, ex, gy + 0.072, dz1 + 0.028);
-  box(wi * 1.15, 0.006, 0.045, dark, 0, yA + 0.026, dz0 + 0.22);
+  box(wi * 1.15, 0.006, 0.045, dark, 0, yA + 0.026, dz0 + dp - 0.02);
   {
     const cl = G.add(new T.PlaneGeometry(0.36, 0.135), clusterMat, ex, gy - 0.002, dz1 + 0.037, car);
     cl.rotation.x = -0.04; drawCluster();
@@ -176,8 +176,8 @@ G.setPlayerCar = (id, color) => {
   box(s.W - 0.22, 0.04, s.L - 0.95, dark, 0, s.sill + 0.08, 0.1);
   const ck = G.carGeoms(id).cockpit, ws = ck.wsTop, wsT = ws;
   G.add(new T.PlaneGeometry(wi * 2, Math.max(0.5, (s.roof[1] - wsT[0]) + 0.14)).rotateX(PI / 2), liner, 0, ttop - 0.065, z((wsT[0] + s.roof[1]) / 2 + 0.04), car);
-  box(wi * 2 - 0.06, 0.065, 0.15, liner, 0, wsT[1] - 0.055, z(wsT[0]) + 0.07);
-  for (const sd of [-1, 1]) box(wi * 0.72, 0.018, 0.13, liner, sd * wi * 0.5, wsT[1] - 0.09, z(wsT[0]) + 0.12).rotation.x = 0.18;
+  box(wi * 2 - 0.06, 0.04, 0.15, liner, 0, wsT[1] - 0.042, z(wsT[0]) + 0.07);
+  for (const sd of [-1, 1]) box(wi * 0.72, 0.018, 0.13, liner, sd * wi * 0.5, wsT[1] - 0.064, z(wsT[0]) + 0.14).rotation.x = 0.04;   // folded up, as while driving
   for (const sd of [-1, 1]) {
     const dLen = Math.min(2.6, s.L - fA - 0.55), dZ = z(fA + dLen / 2 + 0.02);
     box(0.075, 0.44, dLen, trim, sd * (s.W / 2 - 0.095), yA - 0.18, dZ);
@@ -252,9 +252,12 @@ G.setPlayerCar = (id, color) => {
     }
     G.mirrors.push({ rt, cam }); own.push(rt, glassM);
   };
-  const zg = y => z(fA) + (y - yA) / (wsT[1] - yA) * (z(wsT[0]) - z(fA));
-  const ry = Math.min(wsT[1] - 0.12, ey + 0.16), rz = Math.max(ez - 0.58, zg(ry) + 0.07), rx = Math.max(-0.1, ex - 0.34);
-  mirror(512, 144, 0.225, 0.062, 18, [0, ttop - 0.05, z(s.roof[1]) + 0.2], PI, [rx, ry, rz], 0.42, 0);
+  // the room mirror sits in the same place in the driver's view in every car (about 27° left and 15° up, as big as a
+  // 22.5 cm mirror 58 cm away); under a low or steeply raked windscreen it comes nearer and is made smaller to match
+  const gb = (z(wsT[0]) - z(fA)) / (wsT[1] - yA), ga = z(fA) - gb * yA;   // the glass: z = ga + gb * y
+  const k = Math.max(0.5, Math.min(1, (ez - ga - gb * ey - 0.07) / (0.58 + 0.16 * gb), (Math.min(ttop - 0.07, wsT[1]) - 0.05 - ey) / 0.16));
+  const rx = ex - 0.3 * k, ry = ey + 0.16 * k, rz = ez - 0.58 * k;
+  mirror(512, 144, 0.225 * k, 0.062 * k, 18, [0, ttop - 0.05, z(s.roof[1]) + 0.2], PI, [rx, ry, rz], 0.42, 0);
   { const top = Math.min(ttop - 0.07, wsT[1]), h = top - ry - 0.02; if (h > 0.03) box(0.018, h, 0.018, dark, rx, ry + 0.02 + h / 2, rz - 0.015); }
   // back monitor (バックモニター)
   if (G.backCam) { G.eye.remove(G.backCam.screen); G.eye.remove(G.backCam.frame); }
