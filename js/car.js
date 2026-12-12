@@ -5,8 +5,9 @@ const T = THREE, PI = Math.PI, net = G.net;
 const P = G.player = { x: 0, z: 0, yaw: 0, v: 0, steer: 0, thr: 0, thrHold: 0, brk: 0, brkHold: 0, emerg: false, gear: 'P', pbrake: true, blink: 0, hazard: false, look: 0, mlook: 0, glanceT: 0, glanceDir: 0, rpm: 800, acc: 0, curb: false, wall: false, hitV: 0, contact: null, view: 0, blinkMax: 0, len: 4.4, W: 1.7, dr: 1.2 };
 const keys = G.keys = {};
 let model = null, own = [], blinkStalk = null, shiftStick = null;   // own: GPU objects only the player's car uses (cockpit, mirrors), freed on a car change
+// (the dashboard, trims and headliner wear the cabin photos, textures/int_*.jpg, tinted to each part's shade)
 const dashGrain = G.dataTex(128, 128, (g, w, h) => { g.fillStyle = '#808080'; g.fillRect(0, 0, w, h); G.noise(g, w, h, 5000, 96, 162, 1.3, 0.55); });
-const dark = G.std(0x141619, { roughness: 0.62, envMapIntensity: 0.38 }), trim = G.std(0x272a30, { roughness: 0.54, envMapIntensity: 0.42 }), liner = G.std(0x88847c, { roughness: 0.94, envMapIntensity: 0.32 }), soft = G.std(0x202328, { bumpMap: dashGrain, bumpScale: 0.003, roughness: 0.84, envMapIntensity: 0.34 }), dashLow = G.std(0x32363c, { bumpMap: dashGrain, bumpScale: 0.002, roughness: 0.86, envMapIntensity: 0.3 }), seatM = G.std(0x2d3036, { bumpMap: dashGrain, bumpScale: 0.004, roughness: 0.88 }), leather = G.std(0x1d1f23, { bumpMap: dashGrain, bumpScale: 0.0025, roughness: 0.46, envMapIntensity: 0.55 }), silver = G.std(0xc9ced4, { metalness: 0.82, roughness: 0.24, envMapIntensity: 0.9 }), hazardM = G.std(0xc8261e, { emissive: G.C(0x4a0b08), roughness: 0.35 });
+const dark = G.std(0x141619, { roughness: 0.62, envMapIntensity: 0.38 }), trim = G.std(0x404246, { map: G.T.trimTex, roughness: 0.58, envMapIntensity: 0.42 }), liner = G.std(0xb6b3ae, { map: G.T.lining, roughness: 0.95, envMapIntensity: 0.32 }), soft = G.std(0xcccccc, { map: G.T.dash, bumpMap: G.T.dash.bump, bumpScale: 0.003, roughness: 0.84, envMapIntensity: 0.34 }), dashLow = G.std(0x4d4f53, { map: G.T.trimTex, bumpMap: dashGrain, bumpScale: 0.002, roughness: 0.86, envMapIntensity: 0.3 }), seatM = G.std(0x2d3036, { bumpMap: dashGrain, bumpScale: 0.004, roughness: 0.88 }), leather = G.std(0x1d1f23, { bumpMap: dashGrain, bumpScale: 0.0025, roughness: 0.46, envMapIntensity: 0.55 }), silver = G.std(0xc9ced4, { metalness: 0.82, roughness: 0.24, envMapIntensity: 0.9 }), hazardM = G.std(0xc8261e, { emissive: G.C(0x4a0b08), roughness: 0.35 });
 const wakaba = G.tex(64, 72, (g) => { g.fillStyle = '#ffd400'; g.beginPath(); g.moveTo(32, 18); g.lineTo(4, 3); g.lineTo(4, 47); g.lineTo(32, 69); g.fill(); g.fillStyle = '#00a040'; g.beginPath(); g.moveTo(32, 18); g.lineTo(60, 3); g.lineTo(60, 47); g.lineTo(32, 69); g.fill(); }, false);
 const wm = new T.MeshStandardMaterial({ map: wakaba, transparent: true, roughness: 0.45 });
 // live 3D cockpit instrument cluster & center infotainment screen (module-level singletons so zero texture leaks on car swap)
@@ -352,7 +353,8 @@ G.updatePlayer = dt => {
   else if (brake || touchBrk) {
     if (brake && (k.ShiftLeft || k.ShiftRight)) emergency();
     P.brkHold += dt;
-    let cap = P.emerg ? 1 : touchBrk ? tp.brk * tp.brk : Math.min(0.5, 0.3 + Math.max(0, P.brkHold - 0.6) * 0.15);
+    // the key held brakes firmly but stays under 0.4 G (急ブレーキ in a driving test): 0.42 × 8.5 m/s² plus rolling drag
+    let cap = P.emerg ? 1 : touchBrk ? tp.brk * tp.brk : Math.min(0.42, 0.3 + Math.max(0, P.brkHold - 0.6) * 0.15);
     if (!P.emerg) {
       const need = assistNeed(), want = Math.min(1, (need - 0.16) / (8.5 * (G.env ? G.env.grip : 1)) * 1.15);
       if (want > cap) { cap = want; if (want > 0.55 && !P.assisted) { P.assisted = true; toast(G.L('브레이크 어시스트', 'ブレーキアシスト'), 'warn'); } }

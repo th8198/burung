@@ -41,16 +41,18 @@ const pairs = a => { const o = []; for (let i = 1; i + 1 < a.length; i += 2) o.p
 const base = add(G.flat(7000, 7000), ground(G.std(0xe6e2da, { map: X.lot, roughness: 0.95 })), 0, -0.02, 0);
 base.geometry.attributes.uv.array.forEach((v, i, a) => { a[i] = v * 7000 / 22; }); base.receiveShadow = true; base.renderOrder = -12;
 const AREA = {
-  ce: [X.earth, 3, 0xe4ded2], fo: [X.grass, 3, 0x9fb38f], sb: [X.grass, 3, 0xc9d6a8], fa: [X.paddy, 24, 0xd8d0b0], ri: [X.paddy, 24, 0xffffff],
-  gr: [X.grass, 3, 0xffffff], pa: [X.grass, 3, 0xffffff], sc: [X.earth, 3, 0xe8c9a6], sp: [X.grass, 3, 0xffffff], br: [X.earth, 3, 0xd6cbb8],
-  rw: [X.earth, 3, 0xb7b0a6], pt: [X.grass, 3, 0xd6f0c0], pk: [X.asphalt, 6, 0xd8d8d8], wa: [null, 1, 0x5f7f8f]
+  ce: [X.gravel, 3, 0xe8e4dc], fo: [X.grass, 3, 0x9fb38f], sb: [X.grass, 3, 0xc9d6a8], fa: [X.paddy, 24, 0xd8d0b0], ri: [X.paddy, 24, 0xffffff],
+  gr: [X.grass, 3, 0xffffff], pa: [X.grass, 3, 0xffffff], sc: [X.earth, 3, 0xe8c9a6], sp: [X.grass, 3, 0xffffff], br: [X.vacant, 4, 0xffffff],
+  rw: [X.earth, 3, 0xb7b0a6], pt: [X.grass, 3, 0xd6f0c0], pk: [X.asphalt, 6, 0xd8d8d8], pkg: [X.gravel, 3, 0xffffff], wa: [null, 1, 0x5f7f8f]
 };
+// small car parks are mostly gravel (月極駐車場); big ones, at shops, asphalt
+const gravelLot = p => { let A = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; A += a[0] * b[1] - b[0] * a[1]; } const v = Math.sin(p[0][0] * 12.9898 + p[0][1] * 78.233) * 43758.5453; return Math.abs(A) / 2 < 1500 && v - Math.floor(v) < 0.65; };
 const areaGeo = {};
 const inCourseArea = a => { const p = pairs(a), c = p.reduce((s, q) => [s[0] + q[0] / p.length, s[1] + q[1] / p.length], [0, 0]); return G.inCourse(c[0], c[1]); };
-for (const a of M.areas) { const k = a[0], spec = AREA[k]; if (!spec || inCourseArea(a)) continue; const g = polyGeo(pairs(a), -0.015, spec[1], spec[2]); if (g) (areaGeo[k] = areaGeo[k] || []).push(g); }
+for (const a of M.areas) { const k = a[0] === 'pk' && gravelLot(pairs(a)) ? 'pkg' : a[0], spec = AREA[k]; if (!spec || inCourseArea(a)) continue; const g = polyGeo(pairs(a), -0.015, spec[1], spec[2]); if (g) (areaGeo[k] = areaGeo[k] || []).push(g); }
 G.areaPolys = M.areas.filter(a => !inCourseArea(a)).map(a => ({ k: a[0], pts: pairs(a) }));
 let ord = -11;
-for (const k of ['ce', 'fa', 'ri', 'fo', 'sb', 'gr', 'pa', 'sc', 'sp', 'br', 'rw', 'pt', 'pk', 'wa']) {
+for (const k of ['ce', 'fa', 'ri', 'fo', 'sb', 'gr', 'pa', 'sc', 'sp', 'br', 'rw', 'pt', 'pk', 'pkg', 'wa']) {
   if (!areaGeo[k]) continue; const [map] = AREA[k];
   const mat = ground(k === 'wa' ? G.std(0xffffff, { vertexColors: true, roughness: 0.15, metalness: 0.3, envMapIntensity: 1.2 }) : G.std(0xffffff, { map, vertexColors: true, roughness: 0.95 }));
   for (const m of G.chunked(areaGeo[k], mat, { order: ord })) m.renderOrder = ord;
@@ -120,6 +122,23 @@ for (const J of net.juncs) {
     curbG.push(cg);
   }
 }
+// side gutters (側溝) along small streets without sidewalks: a row of concrete lids at each edge of the asphalt,
+// inside the edge line; the photo about 2.1 m to a repeat along the street, its road side towards the middle
+const gutG = [];
+for (const e of net.edges) {
+  if (e.course || e.rank > 3 || e.W < 3.5 || e.cls === 'service') continue;
+  const gw = e.W < 5 ? 0.27 : 0.38, cum = G.polyLen(e.mid);
+  for (const side of [1, -1]) {
+    if (side > 0 ? e.sw[0] : e.sw[1]) continue;
+    const I = G.polyOffset(e.mid, side * (e.W / 2 - gw)), O = G.polyOffset(e.mid, side * e.W / 2), pos = [], uv = [];
+    for (let i = 1; i < e.mid.length; i++) {
+      const q = [[I[i - 1], cum[i - 1] / 2.1, 1], [O[i - 1], cum[i - 1] / 2.1, 0], [I[i], cum[i] / 2.1, 1], [O[i], cum[i] / 2.1, 0]];
+      for (const k of (side > 0 ? [0, 2, 1, 2, 3, 1] : [0, 1, 2, 2, 1, 3])) { const [p, u, v] = q[k]; pos.push(p[0], 0.004, p[1]); uv.push(u, v); }
+    }
+    if (pos.length) gutG.push(G.soup(pos, uv));
+  }
+}
+G.chunked(gutG, G.std(0xffffff, { map: X.gutter, bumpMap: X.gutter.bump, bumpScale: 0.02, roughness: 0.86, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), { order: 0, cast: false });
 X.asphalt.repeat.set(1, 1);
 G.chunked(roadG, G.mats.road = G.std(0xffffff, { map: X.asphalt, bumpMap: X.asphalt.bump, bumpScale: 0.016, roughnessMap: X.asphalt.rough, vertexColors: true, roughness: 0.9, envMapIntensity: 0.65 }), { order: -1 });
 G.chunked(walkG, G.mats.walk = G.std(0xffffff, { map: X.walk, bumpMap: X.walk.bump, bumpScale: 0.02, vertexColors: true, roughness: 0.88 }));
@@ -340,6 +359,24 @@ G.far = [];
   fg.setAttribute('color', new T.Float32BufferAttribute(fCol, 3));
   const fm = new T.Mesh(fg, new T.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, side: T.DoubleSide, fog: false }));
   fm.renderOrder = -18; fuji.add(fm); G.far.push(fm);
+
+  // the town going on past the edge of the map: two photo skylines (textures/far_city_*.webp) on a ring 1450 m out,
+  // in front of the hills. Neighbours are mirror images so their joins match; the one with mountains, whose far ends
+  // fade out, faces Okutama to the north-west
+  const RR = 1450, SEG = 12;
+  for (let i = 0; i < SEG; i++) {
+    const hills = i === 7 || i === 8, tex = X.far[hills ? 1 : 0], ar = hills ? 223 / 1344 : 210 / 1344, flip = i % 2 === 1;
+    const a0 = i / SEG * PI * 2, a1 = (i + 1) / SEG * PI * 2, H = (a1 - a0) * RR * ar, N = 10, pos = [], uv = [];
+    for (let k = 0; k < N; k++) {
+      const t0 = k / N, t1 = (k + 1) / N, b0 = a0 + (a1 - a0) * t0, b1 = a0 + (a1 - a0) * t1;
+      const p0 = [Math.cos(b0) * RR, Math.sin(b0) * RR], p1 = [Math.cos(b1) * RR, Math.sin(b1) * RR], u0 = flip ? 1 - t0 : t0, u1 = flip ? 1 - t1 : t1;
+      const q = [[p0, -6, u0, 0], [p1, -6, u1, 0], [p0, H - 6, u0, 1], [p1, H - 6, u1, 1]];
+      for (const j of [0, 2, 1, 1, 2, 3]) { const [p, y, u, v] = q[j]; pos.push(p[0], y, p[1]); uv.push(u, v); }
+    }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    const m = new T.Mesh(g, new T.MeshBasicMaterial({ map: tex, alphaTest: 0.35, side: T.DoubleSide, fog: false }));
+    m.renderOrder = -17; scene.add(m); G.far.push(m);
+  }
   for (const m of G.far) m.userData.base = m.material.color.clone();
 }
 }

@@ -136,8 +136,8 @@ G.spawn();
 // ---- scoring: toasts, deductions through G.pen (logged per stage), cooldowns per kind of mistake
 let running = false, started = false, arrived = 0, stageCar = null, restartPending = false;
 G.looks = { left: -99, right: -99 };
-const cool = {}, st = {};
-const resetRules = () => { for (const k in cool) delete cool[k]; Object.assign(st, { lane: null, s: 0, prevS: 0, prevF: 0, minV: 99, stopped: false, overRed: false, overStop: false, lxStop: false, lxLook: { l: false, r: false }, wrongT: 0, rightT: 0, fastT: 0, closeT: 0, blinkLong: 0, lastLimit: 40, hint: '', hintKeys: '', inJ: null, blinkOnT: 0, blinkDir: 0, blinkDist: 0, laneTravel: 0, offT: 0, offcT: 0 }); started = false; };
+const cool = {}, st = {}, pend = new Set();   // (pend: traffic cars that braked for the player, judged in yieldCheck)
+const resetRules = () => { for (const k in cool) delete cool[k]; Object.assign(st, { lane: null, s: 0, prevS: 0, prevF: 0, minV: 99, stopped: false, farStop: false, overRed: false, overStop: false, sgPrev: null, yCould: false, lxStop: false, lxLook: { l: false, r: false }, wrongT: 0, rightT: 0, fastT: 0, closeT: 0, gapAhead: 1e9, lcT: -99, blinkLong: 0, lastLimit: 40, hint: '', hintKeys: '', inJ: null, blinkOnT: 0, blinkDir: 0, blinkDist: 0, laneTravel: 0, offT: 0, offcT: 0, lastJ: null, lastJT: -9 }); G.forced.length = 0; pend.clear(); started = false; };
 resetRules();
 const toastBox = $('toasts');
 G.toast = (msg, kind = 'info', pts = 0) => {
@@ -165,8 +165,8 @@ function stopLines(kmh, fx, fz) {
   const ahead = P.len / 2 + 2.5, cands = [net.laneAt(P.x, P.z, fx, fz), net.laneAt(P.x + fx * ahead, P.z + fz * ahead, fx, fz)];
   for (const la of cands) {
     const ln = la && la.lane; if (!ln || la.wrongWay || ln.conn) continue;
-    if (ln.stopLine && st.app !== ln.stopLine) { const d = G.stopGap(ln.stopLine); if (d < 0.2 && d > -40) Object.assign(st, { app: ln.stopLine, appLane: ln, prevD: d, minV: 99, stopped: false, overRed: false, overStop: false }); }
-    for (const m of ln.marks) if (m.line && st.lxLine !== m.line) { const d = G.stopGap(m.line); if (d < 0.2 && d > -40) Object.assign(st, { lxLine: m.line, lxLane: ln, lxMark: m, lxPrevD: d, lxMin: 99, lxStop: false, lxLook: { l: false, r: false } }); }
+    if (ln.stopLine && st.app !== ln.stopLine) { const d = G.stopGap(ln.stopLine); if (d < 0.2 && d > -40) Object.assign(st, { app: ln.stopLine, appLane: ln, prevD: d, minV: 99, stopped: false, farStop: false, overRed: false, overStop: false, sgPrev: null, yCould: false }); }
+    for (const m of ln.marks) if (m.line && st.lxLine !== m.line) { const d = G.stopGap(m.line); if (d < 0.2 && d > -40) Object.assign(st, { lxLine: m.line, lxLane: ln, lxMark: m, lxPrevD: d, lxMin: 99, lxStop: false, lxFar: false, lxLook: { l: false, r: false } }); }
   }
   if (st.app) {
     const ln = st.appLane, d = G.stopGap(st.app);
@@ -174,43 +174,108 @@ function stopLines(kmh, fx, fz) {
       if (st.overRed && !st.overStop) viol('red', 5);   // went on into the junction after crossing the line on red
       st.app = null;
     } else {
-      // 一時停止 is a real stop: the wheels still (under ~0.3 km/h) with the front within 3.5 m of the line
-      const crossed = st.prevD < 0 && d >= 0 && P.v > 0;
+      // 一時停止 is a real stop: the wheels still (under ~0.3 km/h) with the front within about 2 m of the line
+      // (停止線の直前). Further back, with no car stopped ahead, it is still a stop but 停止位置不適, unless the car
+      // moves up and stops again at the line
+      const crossed = st.prevD < 0 && d >= 0 && P.v > 0, still = Math.abs(P.v) < 0.08;
       if (d < 0.3 && d > -12) st.minV = Math.min(st.minV, kmh);
-      if (d < 0.4 && d > -3.5 && Math.abs(P.v) < 0.08) st.stopped = true;
+      if (still && d < 0.4 && d > -2.3) st.stopped = true;
+      else if (still && d > -8 && st.gapAhead > 7 && ln.ctrl !== 'sig' && !st.stopped) { st.farStop = true; warn('stopfarnow', L('조금 더 앞, 정지선 바로 앞에서 멈춰요', 'もう少し前、停止線の直前で止まりましょう')); }
       if (ln.ctrl === 'sig') {
         const sg = net.sigState(ln.to, ln.end.phase, G.time);
-        if (crossed) { if (sg === 'R') st.overRed = true; else if (sg === 'Y') warn('yellow', L('노란불 진입 — 멈출 수 있으면 멈춰요', '黄色で進入 — 止まれるなら止まりましょう')); }
+        // yellow: when it comes on, could the car still stop at the line without braking hard (a moment to react,
+        // then under 0.3 G)? If so, going on over the line is 信号無視 just as on red; if not, going on is right
+        if (sg === 'Y' && st.sgPrev !== 'Y' && d < 0) { const room = -d - Math.max(0, P.v) * 0.75; st.yCould = P.v < 1.5 || (room > 0 && P.v * P.v / (2 * room) < 2.9); }
+        else if (sg !== 'Y') st.yCould = false;
+        st.sgPrev = sg;
+        if (crossed) { if (sg === 'R') st.overRed = true; else if (sg === 'Y' && st.yCould) viol('yellow', 5); }
         if (st.overRed) {
           if (sg !== 'R') { st.overRed = false; st.overStop = false; }
-          else if (d > 1.6) { viol('red', 5); st.overRed = false; }
-          else if (Math.abs(P.v) < 0.05 && !st.overStop) { st.overStop = true; soft('stopover'); }
+          // on red no part of the car may pass the line: half a metre over is a stop in the wrong place, more is 信号無視
+          else if (d > 0.5) { viol('red', 5); st.overRed = false; }
+          else if (still && !st.overStop) { st.overStop = true; soft('stopover'); }
         }
       } else if (crossed) {
         if (st.stopped) good('stopok', L('일시정지 OK', '一時停止OK'));
+        else if (st.farStop) soft('stopfar');
         else if (st.minV < 4) viol('stoproll', 5, L('속도는 줄였지만 완전히 멈추기 전에 정지선을 넘었어요', '速度は落ちましたが、止まりきる前に停止線を越えました'));
         else viol('stop', 5);
       }
       st.prevD = d;
     }
   }
-  // level crossings: a real stop with the front within 4.5 m of the line 3.5 m before the rails, both sides looked at
+  // level crossings: a real stop with the front within about 2 m of the line 3.5 m before the rails (踏切の直前), both
+  // sides looked at. Stopping further back does not count: move up and stop again at the line
   if (st.lxLine) {
     const d = G.stopGap(st.lxLine);
     if (d > 12 || d < -40 || G.stopSide(st.lxLine) > 6) st.lxLine = null;
     else {
       if (d < 0.3 && d > -15) st.lxMin = Math.min(st.lxMin, kmh);
-      if (d < 0.3 && d > -4.5) { if (Math.abs(P.v) < 0.08) st.lxStop = true; if (Math.abs(P.v) < 0.4) { if (P.look > 0.75) st.lxLook.l = true; if (P.look < -0.75) st.lxLook.r = true; } }
+      if (d < 0.3 && d > -2.3) { if (Math.abs(P.v) < 0.08) st.lxStop = true; if (Math.abs(P.v) < 0.4) { if (P.look > 0.75) st.lxLook.l = true; if (P.look < -0.75) st.lxLook.r = true; } }
+      else if (d > -8 && Math.abs(P.v) < 0.08 && st.gapAhead > 7 && !st.lxStop) { st.lxFar = true; warn('lxfar', L('건널목은 정지선 바로 앞(2m 안쪽)까지 가서 멈춰요', '踏切は停止線の直前（2m以内）まで進んで止まります')); }
       if (st.lxPrevD < 0 && d >= 0 && P.v > 0) {
         const ln = st.lxLane;
         if (G.trains.closedAt(ln.e, ln.dir, st.lxMark.s)) viol('lxgate', 6);
+        else if (!st.lxStop && st.lxFar) viol('lx', 6, L('정지선에서 먼 곳에서만 멈췄어요. 건널목은 정지선 바로 앞(2m 안쪽)에서 멈춰요', '停止線から離れた所でしか止まっていません。踏切は停止線の直前（2m以内）で止まります'));
         else if (!st.lxStop) viol(st.lxMin < 4 ? 'lxroll' : 'lx', 6);
         else if (!(st.lxLook.l && st.lxLook.r)) soft('lxcheck', L('건널목에서는 멈춘 채 좌우를 둘 다 봐요', '踏切では止まったまま左右を両方見ます'));
         else good('lxok', L('건널목 일시정지·좌우 확인 OK', '踏切の一時停止・左右確認OK'));
-        st.lxStop = false; st.lxMin = 99; st.lxLook = { l: false, r: false };
+        st.lxStop = false; st.lxFar = false; st.lxMin = 99; st.lxLook = { l: false, r: false };
       }
       st.lxPrevD = d;
     }
+  }
+}
+
+// a sudden danger close in front (within about 2 s or 6 m): a person or bicycle in the way, or the car in front
+// braking hard. Braking hard for that is avoiding danger, not 急ブレーキ; braking hard for a car that has been
+// standing there all along is braking too late, and still counts
+function dangerAhead(fx, fz) {
+  const reach = Math.max(6, Math.abs(P.v) * 2) + P.len / 2;
+  for (const n of G.nearMovers(P.x + fx * reach / 2, P.z + fz * reach / 2)) {
+    if (n === P) continue;
+    const rx = n.x - P.x, rz = n.z - P.z, al = rx * fx + rz * fz;
+    if (!(al > 0 && al < reach + (n.len || 1) / 2 && Math.abs(rx * fz - rz * fx) < P.W / 2 + (n.W || 0.6) / 2 + 0.8)) continue;
+    if (n.ped || n.bike || ((n.acc ?? 0) < -3 && n.v > 1)) return true;
+  }
+  return false;
+}
+
+// ---- 進行妨害 / 優先判断不良 / 後車妨害: a traffic car that goes first had to brake because the player came into its
+// way (traffic.js reports every car braking for the player). Who goes first, as in the test standard: before a right
+// turn, oncoming cars going straight or turning left; after a 止まれ, cars on the crossing street; after a lane
+// change, cars behind in the new lane. Each meeting is judged once: over about 4 m/s² of braking is 進行妨害 (or
+// 後車妨害), both 検定中止; a firm 2-4 m/s² is 優先判断不良
+function whoGoesFirst(n, fx, fz) {
+  const j = st.inJ || (G.time - (st.lastJT || -9) < 2 ? st.lastJ : null), cur = n.path && n.path[n.i];
+  if (!cur) return null;
+  // (only a car coming up to that same junction, or already in it)
+  if (j && j.from && j.from.end && (cur.conn ? cur.J === j.from.to : cur.to === j.from.to)) {
+    const dd = j.from.end.dd, along = n.hx * dd[0] + n.hz * dd[1];   // +1: coming the other way (dd faces out of the junction, back where the player came from)
+    const [lx, lz] = G.leftOf(-dd[0], -dd[1]), turned = fx * lx + fz * lz;   // below 0: the player has swung right
+    const nxt = cur.conn ? cur : n.path[n.i + 1], appr = cur.conn ? n.path[n.i - 1] : cur;
+    if (along > 0.7 && turned < -0.3 && !(nxt && nxt.conn && nxt.turn === 'R')) return 'R';
+    if (j.from.ctrl === 'stop' && Math.abs(along) < 0.5 && appr && appr.ctrl !== 'stop') return 'stop';
+  }
+  if (G.time - st.lcT < 4 && n.hx * fx + n.hz * fz > 0.8 && (n.x - P.x) * fx + (n.z - P.z) * fz < 0) return 'lc';
+  return null;
+}
+function yieldCheck(fx, fz) {
+  for (const { n, a } of G.forced) {
+    const kind = whoGoesFirst(n, fx, fz);
+    if (!kind) continue;
+    const e = n.yv && G.time - n.yv.t < 1.5 ? n.yv : (n.yv = { a: 0, done: false });
+    e.t = G.time; e.kind = kind; e.a = Math.max(e.a, a);
+    if (!e.done && e.a > 4) { e.done = true; viol(kind === 'lc' ? 'cutin' : 'block', 4); }
+    pend.add(n);
+  }
+  G.forced.length = 0;
+  for (const n of pend) {
+    const e = n.yv; if (e && G.time - e.t < 0.6) continue;
+    pend.delete(n); n.yv = null;
+    if (!e || e.done || e.a <= 2) continue;
+    if (e.kind === 'lc') warn('cutsoft', L('뒤차가 브레이크를 밟았어요. 진로 변경은 거리가 충분할 때만', '後ろの車がブレーキを踏みました。進路変更は距離が十分なときだけ'));
+    else soft('yield');
   }
 }
 
@@ -267,8 +332,8 @@ function rules(dt) {
   // the supermarket car park has its own checks (lot.js); only the parking brake is minded here
   if (m && G.inLotStage()) { if (P.pbrake && kmh > 3) warn('pb', L('주차 브레이크가 걸려 있어요', 'パーキングブレーキがかかっています'), 6); return; }
   const loc = P.loc || net.locate(P.x, P.z), course = G.inCourse(P.x, P.z);
-  // poles on the course count as 接触; anything else solid is a crash
-  if (P.wall && course && G.COURSE.poles.some(p => hyp(p.x - P.x, p.z - P.z) < P.len / 2 + 0.6)) viol('pole', 3);
+  // poles on the course: a touch is 接触小, a hard knock 接触大 (検定中止); anything else solid is a crash
+  if (P.wall && course && G.COURSE.poles.some(p => hyp(p.x - P.x, p.z - P.z) < P.len / 2 + 0.6)) viol(P.hitV > 1.2 ? 'polebig' : 'pole', 3);
   else if (P.wall && P.hitV > 1.2) viol('wall', 3);
   else if (P.wall) warn('stuck', L('막혔어요 — 멈춘 뒤 R로 후진하세요', '進めません — 止まってからRでバックしましょう'));
   // kerbs: sidewalk on public roads, 脱輪 on the course
@@ -306,15 +371,16 @@ function rules(dt) {
     else if (p.crossing && Math.abs(P.v) > 1 && al > -1 && al < 8 && Math.abs(la) < 2.8) viol('ped', 6);
   }
   if (P.pbrake && kmh > 5) viol('pb', 10);
-  // 急ブレーキ, except while a ball or child is actually coming out in front (stopping then is right)
+  // 急ブレーキ: braking harder than about 0.4 G, except to avoid a sudden danger (a ball or child coming out, a
+  // person or bicycle in the way, the car in front braking hard)
   const hzA = G.hazard.active;
-  if (P.acc < -6.5 * (G.env.grip || 1) && Math.abs(P.v) > 4 && !(hzA && !hzA.done)) viol('hard', 6);
+  if (P.acc < -3.9 && P.brk > 0.2 && Math.abs(P.v) > 3 && !P.wall && !(hzA && !hzA.done) && !dangerAhead(fx, fz)) viol('hard', 6);
   if (loc.kind === 'off' && !course && Math.abs(P.v) > 1) { st.offT += dt; if (st.offT > 1) warn('off', L('도로 밖이에요 — 차도로 돌아가세요', '道路の外です — 車道に戻りましょう')); } else st.offT = 0;
   const la = net.laneAt(P.x, P.z, fx, fz);
   if (la && la.wrongWay && loc.kind === 'road' && P.v > 1) { st.wrongT += dt; if (st.wrongT > 1) viol('oneway', 8); } else if (!la || !la.wrongWay) st.wrongT = 0;
   if (loc.kind === 'road' && la && la.lane) {
     const ln = la.lane, e = ln.e; st.lastLimit = e.limit;
-    if (kmh > e.limit + 5) { st.fastT += dt; if (st.fastT > 1.5) viol('fast', 8); } else st.fastT = 0;
+    if (kmh > e.limit + 2) { st.fastT += dt; if (st.fastT > 1.5) viol('fast', 8); } else st.fastT = 0;
     if (!e.oneway && P.v > 2) {
       const fwd = fx * loc.dx + fz * loc.dz >= 0, u = fwd ? loc.u - e.div : -(loc.u - e.div), lim = e.center === 'none' ? -0.6 : -0.25;
       if (u < lim) { st.rightT += dt; if (st.rightT > (e.center === 'none' ? 2.5 : 1.2)) viol('wrong', 10); } else st.rightT = 0;
@@ -325,6 +391,7 @@ function rules(dt) {
       if (old && old.to === ln.from && st.inJ) checkTurn(st.inJ, ln);
       else if (old && ln.e === old.e && ln.dir === old.dir && ln.k !== old.k) laneChange(old, ln);
       if (!(old && ln.e === old.e && ln.dir === old.dir)) st.laneTravel = 0;   // a new street; a lane change keeps counting
+      if (st.inJ) { st.lastJ = st.inJ; st.lastJT = G.time; }   // the junction just left, for a car braking a moment later
       Object.assign(st, { lane: ln, prevS: s, prevF: front, inJ: null });
     }
     st.s = s; st.laneTravel += Math.max(0, front - st.prevF);
@@ -343,9 +410,12 @@ function rules(dt) {
     st.prevS = s; st.prevF = front;
     let gap = 1e9;
     for (const n of G.nearMovers(P.x + fx * 12, P.z + fz * 12)) { if (n === P || n.ped || n.bike) continue; const rx = n.x - P.x, rz = n.z - P.z, al = rx * fx + rz * fz; if (al > 0 && Math.abs(rx * fz - rz * fx) < 1.6) gap = Math.min(gap, al - (n.len || 4) / 2 - P.len / 2); }
-    if (P.v > 5 && gap < P.v * 0.9) { st.closeT += dt; if (st.closeT > 2) viol('close', 10); } else st.closeT = 0;
-  }
+    st.gapAhead = gap;
+    // a safe distance is about the speed less 15, in metres (40 km/h: 25 m)
+    if (P.v > 5 && gap < kmh - 15) { st.closeT += dt; if (st.closeT > 2) viol('close', 10); } else st.closeT = 0;
+  } else st.gapAhead = 1e9;
   stopLines(kmh, fx, fz);
+  yieldCheck(fx, fz);
   // the indicator: how long and how far it has been on, one way
   if (P.blink && P.blink === st.blinkDir) { st.blinkOnT += dt; st.blinkDist += Math.abs(P.v) * dt; } else { st.blinkDir = P.blink; st.blinkOnT = 0; st.blinkDist = 0; }
   if (P.blink && Math.abs(P.steer) < 0.1 && P.v > 8) { st.blinkLong += dt; if (st.blinkLong > 14) { warn('blinkon', L('깜빡이가 켜진 채예요', 'ウインカーが出たままです')); st.blinkLong = -30; } } else if (!P.blink) st.blinkLong = 0;
@@ -370,6 +440,7 @@ function checkTurn(j, to) {
 // changing lanes on a wider road: the indicator on 3 seconds before
 function laneChange(from, to) {
   const want = to.u > from.u ? 1 : -1;
+  st.lcT = G.time;   // for 後車妨害: a car behind in the new lane that has to brake hard
   if (st.blinkDir !== want) soft('lcsig', L('차선을 바꿀 때는 3초 전에 깜빡이를 켜요', '進路変更の3秒前に合図を出しましょう'));
   else if (st.blinkOnT < 2.6) soft('lclate', L(`깜빡이를 켜고 3초 뒤에 차선을 바꿔요 (이번엔 ${st.blinkOnT.toFixed(1)}초)`, `合図から3秒たってから進路変更しましょう（今回は${st.blinkOnT.toFixed(1)}秒）`));
   else good('lcok', L('진로 변경 OK', '進路変更OK'));
@@ -378,16 +449,16 @@ function laneChange(from, to) {
 // ---- hints: the next step of the start routine (or of the parking practice), named for the controls in
 // use right now; on a phone the buttons for that step glow
 const HINTS = {
-  brakeD: { key: L('S(브레이크)를 누른 채 4 → D', 'S（ブレーキ）を押したまま 4 → D'), touch: L('BRK를 누른 채 D를 탭', 'ブレーキを押したまま、Dをタップ'), pad: L('LT(브레이크)를 누른 채 A → D', 'LT（ブレーキ）を押したまま A → D'), btn: ['ArrowDown', 'Digit4'] },
-  nowD: { key: L('그대로 4를 눌러 D에 넣으세요', 'そのまま 4 でDに入れます'), touch: L('그대로 D를 탭', 'そのままDをタップ'), pad: L('그대로 A → D', 'そのまま A → D'), btn: ['Digit4'] },
-  brakeR: { key: L('S(브레이크)를 누른 채 2 → R (후진)', 'S（ブレーキ）を押したまま 2 → R（バック）'), touch: L('BRK를 누른 채 R을 탭', 'ブレーキを押したまま、Rをタップ'), pad: L('LT를 누른 채 B → R', 'LTを押したまま B → R'), btn: ['ArrowDown', 'Digit2'] },
-  nowR: { key: L('그대로 2를 눌러 R에 넣으세요', 'そのまま 2 でRに入れます'), touch: L('그대로 R을 탭', 'そのままRをタップ'), pad: L('그대로 B → R', 'そのまま B → R'), btn: ['Digit2'] },
-  pb: { key: L('Space로 주차 브레이크를 풀어요', 'Spaceでパーキングブレーキを戻します'), touch: L('「주차 브레이크」를 탭해서 풀어요', '「パーキング」をタップして戻します'), pad: L('X로 주차 브레이크를 풀어요', 'Xでパーキングブレーキを戻します'), btn: ['Space'] },
-  go: { key: L('E로 오른쪽 깜빡이 → C로 오른쪽 뒤 확인 → 출발', 'Eで右の合図 → Cで右後方を確認 → 発進'), touch: L('▷ 오른쪽 깜빡이 → 「확인 ▶」 → 출발', '▷ 右の合図 → 「確認 ▶」 → 発進'), pad: L('RB 오른쪽 깜빡이 → 오른쪽 스틱으로 확인 → 출발', 'RBで右の合図 → 右スティックで確認 → 発進'), btn: ['KeyE', 'KeyC'] },
+  brakeD: { key: L('S(브레이크)를 누른 채 4 → D', 'S（ブレーキ）を押したまま 4 → D'), touch: L('BRK를 누른 채 왼쪽 레버를 D로', 'ブレーキを押したまま、左のレバーをDへ'), pad: L('LT(브레이크)를 누른 채 A → D', 'LT（ブレーキ）を押したまま A → D'), btn: ['ArrowDown', 'Digit4'] },
+  nowD: { key: L('그대로 4를 눌러 D에 넣으세요', 'そのまま 4 でDに入れます'), touch: L('그대로 레버를 D로', 'そのままレバーをDへ'), pad: L('그대로 A → D', 'そのまま A → D'), btn: ['Digit4'] },
+  brakeR: { key: L('S(브레이크)를 누른 채 2 → R (후진)', 'S（ブレーキ）を押したまま 2 → R（バック）'), touch: L('BRK를 누른 채 왼쪽 레버를 R로', 'ブレーキを押したまま、左のレバーをRへ'), pad: L('LT를 누른 채 B → R', 'LTを押したまま B → R'), btn: ['ArrowDown', 'Digit2'] },
+  nowR: { key: L('그대로 2를 눌러 R에 넣으세요', 'そのまま 2 でRに入れます'), touch: L('그대로 레버를 R로', 'そのままレバーをRへ'), pad: L('그대로 B → R', 'そのまま B → R'), btn: ['Digit2'] },
+  pb: { key: L('Space로 주차 브레이크를 풀어요', 'Spaceでパーキングブレーキを戻します'), touch: L('레버 옆 P를 탭해서 주차 브레이크를 풀어요', 'レバーの横のPをタップしてパーキングブレーキを戻します'), pad: L('X로 주차 브레이크를 풀어요', 'Xでパーキングブレーキを戻します'), btn: ['Space'] },
+  go: { key: L('E로 오른쪽 깜빡이 → C로 오른쪽 뒤 확인 → 출발', 'Eで右の合図 → Cで右後方を確認 → 発進'), touch: L('▷ 오른쪽 깜빡이 → 화면 오른쪽 끝을 탭해서 확인 → 출발', '▷ 右の合図 → 画面の右端をタップして確認 → 発進'), pad: L('RB 오른쪽 깜빡이 → 오른쪽 스틱으로 확인 → 출발', 'RBで右の合図 → 右スティックで確認 → 発進'), btn: ['KeyE', 'KeyC'] },
   creep: { key: L('브레이크를 떼면 천천히 움직여요. W로 살짝 가속', 'ブレーキを離すとゆっくり動きます。Wで軽くアクセル'), touch: L('BRK에서 손을 떼면 천천히 움직여요. GAS는 살짝 (누른 채 위로 밀면 깊게)', 'ブレーキを離すとゆっくり動きます。アクセルは軽く（押したまま上へずらすと深く）'), pad: L('LT를 놓으면 천천히 움직여요. RT는 살짝', 'LTを離すとゆっくり動きます。RTは軽く'), btn: ['ArrowUp'] },
   back: { key: L('S를 짧게 톡톡 눌러 아주 천천히. A·D로 핸들, 거울과 후방 카메라를 봐요', 'Sを短くちょんちょんと押してごくゆっくり。A・Dでハンドル、ミラーとバックモニターを見ます'), touch: L('BRK를 누른 채 손가락을 조금 내리면 아주 천천히 가요. 핸들은 왼쪽 아래 원을 돌려요', 'ブレーキを押したまま指を少し下げるとごくゆっくり進みます。ハンドルは左下の円を回します'), pad: L('LT를 조금씩 놓으며 아주 천천히. 스틱으로 핸들', 'LTを少しずつ離してごくゆっくり。スティックでハンドル'), btn: ['Steer', 'ArrowDown'] },
-  park: { key: L('칸에 다 들어갔어요. 멈추고 1 (P)', '枠に入りました。止まって 1（P）'), touch: L('칸에 다 들어갔어요. 멈추고 P를 탭', '枠に入りました。止まってPをタップ'), pad: L('칸에 다 들어갔어요. 멈추고 Y (P)', '枠に入りました。止まって Y（P）'), btn: ['ArrowDown', 'Digit1'] },
-  notIn: { key: L('아직 칸에 다 안 들어갔어요. 2(R)로 조금 더, 또는 4(D)로 나와서 다시', 'まだ枠に収まっていません。2（R）でもう少し、または4（D）で出て直します'), touch: L('아직 칸에 다 안 들어갔어요. R로 조금 더, 또는 D로 나와서 다시', 'まだ枠に収まっていません。Rでもう少し、またはDで出て直します'), pad: L('아직 칸에 다 안 들어갔어요. B(R)로 조금 더, 또는 A(D)로 나와서 다시', 'まだ枠に収まっていません。B（R）でもう少し、またはA（D）で出て直します'), btn: ['Digit2', 'Digit4'] }
+  park: { key: L('칸에 다 들어갔어요. 멈추고 1 (P)', '枠に入りました。止まって 1（P）'), touch: L('칸에 다 들어갔어요. 멈추고 레버를 P로', '枠に入りました。止まってレバーをPへ'), pad: L('칸에 다 들어갔어요. 멈추고 Y (P)', '枠に入りました。止まって Y（P）'), btn: ['ArrowDown', 'Digit1'] },
+  notIn: { key: L('아직 칸에 다 안 들어갔어요. 2(R)로 조금 더, 또는 4(D)로 나와서 다시', 'まだ枠に収まっていません。2（R）でもう少し、または4（D）で出て直します'), touch: L('아직 칸에 다 안 들어갔어요. 레버 R로 조금 더, 또는 D로 나와서 다시', 'まだ枠に収まっていません。レバーをRにしてもう少し、またはDで出て直します'), pad: L('아직 칸에 다 안 들어갔어요. B(R)로 조금 더, 또는 A(D)로 나와서 다시', 'まだ枠に収まっていません。B（R）でもう少し、またはA（D）で出て直します'), btn: ['Digit2', 'Digit4'] }
 };
 const touchBtns = [...document.querySelectorAll('#touch [data-k]')];
 function hint() {
@@ -406,13 +477,13 @@ function hint() {
   }
   if (Math.abs(P.v) > 3) started = true;
   const h = k ? HINTS[k][G.input] || HINTS[k].key : '';
-  if (h !== st.hint) { st.hint = h; $('hint').textContent = h; }
+  if (h !== st.hint) { st.hint = h; $('hint').textContent = h; flash(hintEl, 6); }
   const on = k && G.input === 'touch' ? HINTS[k].btn : null, sig = on ? on.join() : '';
   if (sig !== st.hintKeys) { st.hintKeys = sig; for (const b of touchBtns) b.classList.toggle('pulse', !!on && on.includes(b.dataset.k)); }
 }
 
 // ---- HUD and minimap (pre-drawn real map, heading up)
-const gearEls = [...$('gears').children], mapC = $('map').getContext('2d'), lookEls = ['lookL', 'lookR', 'tZ', 'tC'].map($);
+const gearEls = [...$('gears').children], mapC = $('map').getContext('2d'), lookEls = ['lookL', 'lookR', 'zL', 'zR'].map($);
 const MAPS = 2, mapImg = document.createElement('canvas'), HX = G.HX, HZ = G.HZ;
 mapImg.width = Math.round(2 * HX * MAPS); mapImg.height = Math.round(2 * HZ * MAPS);
 {
@@ -437,6 +508,13 @@ const fmt = t => { t = Math.max(0, t); return `${String(Math.floor(t / 60)).padS
 // the instruction under way as a subtitle above the cluster; practice shows no score while driving
 const navEl = $('nav'), stat1 = $('stat1'), stat2 = $('stat2'), subEl = $('sub'), retryBtn = $('retryBtn'), hintEl = $('hint');
 // the hint sits above the instruction line, higher when that wraps onto a second line (narrow screens)
+// phones: an instruction or hint shows for a few seconds when it changes, then fades (the button to press keeps
+// glowing, and a tap on the next-turn line shows them again)
+function flash(el, sec) {
+  if (!G.mobile) return;
+  el.classList.add('show'); clearTimeout(el.fadeT); el.fadeT = setTimeout(() => el.classList.remove('show'), sec * 1000);
+}
+navEl.addEventListener('click', () => { flash(subEl, 6); flash(hintEl, 6); });
 function placeHint() {
   hintEl.style.bottom = '';
   if (!subEl.textContent) return;
@@ -455,7 +533,7 @@ function hud() {
   if (stat1.textContent !== s1) stat1.textContent = s1;
   if (stat2.textContent !== s2) stat2.textContent = s2;
   const sub = !m ? '' : lot ? L('초록색 빈 칸에 후진으로 넣고 P', '緑の空き枠にバックで入れてP') : m.free ? (tgt ? L(`목적지: ${tgt.name} — 왼쪽에 붙여 세우고 P 또는 주차 브레이크`, `目的地：${tgt.name} — 左に寄せて止め、Pかパーキングブレーキ`) : '') : (m.say || '');
-  if (subEl.textContent !== sub) { subEl.textContent = sub; placeHint(); }
+  if (subEl.textContent !== sub) { subEl.textContent = sub; placeHint(); if (sub) flash(subEl, 6); }
   retryBtn.hidden = !lot;
   $('spd').textContent = Math.round(kmhOf(P.v));
   $('lim').textContent = st.lastLimit;
@@ -464,6 +542,7 @@ function hud() {
   const on = (G.time % 0.8) < 0.4;
   $('bl').classList.toggle('on', on && (P.blink === 1 || P.hazard)); $('br').classList.toggle('on', on && (P.blink === -1 || P.hazard));
   $('pbl').classList.toggle('on', P.pbrake);
+  if (G.mobile) { tabL.classList.toggle('on', on && (P.blink === 1 || P.hazard)); tabR.classList.toggle('on', on && (P.blink === -1 || P.hazard)); pbBtn.classList.toggle('on', P.pbrake); gearUI(); }
   $('pa').firstChild.style.height = P.thr * 100 + '%'; $('pk').firstChild.style.height = P.brk * 100 + '%';
   if (wheelG && G.touchSteer === null) { wheelG.style.transform = `rotate(${-P.steer * 270}deg)`; wheelEl.setAttribute('aria-valuenow', Math.round(-P.steer * 100)); }
   const lkL = G.time - G.looks.left < 1, lkR = G.time - G.looks.right < 1;
@@ -475,8 +554,10 @@ function hud() {
   else if (m && m.free && tgt) nav = L(`↑ 목적지까지 ${Math.round(nt ? nt.d : hyp(tgt.x - P.x, tgt.z - P.z))} m`, `↑ 目的地まで ${Math.round(nt ? nt.d : hyp(tgt.x - P.x, tgt.z - P.z))} m`);
   else if (nt) nav = L('↑ 직진', '↑ 直進');
   if (navEl.textContent !== nav) navEl.textContent = nav;
-  $('map').hidden = !SET.minimap || lot;
-  if (!SET.minimap || lot) return;
+  // (phones: behind the map icon, closed to start with)
+  $('mapBtn').hidden = !G.mobile || !SET.minimap || lot;
+  $('map').hidden = !SET.minimap || lot || (G.mobile && !mapOpen);
+  if ($('map').hidden) return;
   const W = 340, c = mapC, sc = 0.625;
   c.save(); c.clearRect(0, 0, W, W); c.translate(W / 2, W / 2 + 40); c.rotate(P.yaw); c.scale(sc, sc);
   c.drawImage(mapImg, -(P.x + HX) * MAPS, -(P.z + HZ) * MAPS);
@@ -672,6 +753,34 @@ for (const b of document.querySelectorAll('#touch button')) {
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => { keys[k] = false; });
 }
 
+// the gear lever (phones): P R N D from the top, under the left thumb while the right one holds the brake. Drag the
+// knob or tap a gear; the car's own rules decide (the brake to leave P; P, and R or D against the motion, only when
+// stopped), and the knob always comes to rest on the gear the car is in
+const gearBox = $('tgear'), gearStops = [...gearBox.querySelectorAll('span')], GEARS = ['P', 'R', 'N', 'D'];
+const tabL = $('tQ'), tabR = $('tE'), pbBtn = $('tPB');
+let gearDrag = null;
+const gearAt = y => { const r = gearBox.getBoundingClientRect(); return Math.max(0, Math.min(3, Math.floor((y - r.top) / r.height * 4))); };
+function gearUI() {
+  const now = GEARS.indexOf(P.gear);
+  gearBox.style.setProperty('--g', gearDrag !== null ? gearDrag : now);
+  gearStops.forEach((s, i) => s.classList.toggle('on', i === (gearDrag !== null ? gearDrag : now)));
+  gearBox.setAttribute('aria-valuetext', P.gear);
+}
+{
+  let id = null;
+  gearBox.addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); G.input = 'touch'; id = e.pointerId; try { gearBox.setPointerCapture(id); } catch (er) { /* capture unsupported */ } gearDrag = gearAt(e.clientY); gearUI(); });
+  gearBox.addEventListener('pointermove', e => { if (e.pointerId === id) { gearDrag = gearAt(e.clientY); gearUI(); } });
+  const done = e => {
+    if (e.pointerId !== id) return; id = null;
+    const g = gearDrag; gearDrag = null;
+    if (g !== null && GEARS[g] !== P.gear) { const was = P.gear; G.press('Digit' + (g + 1)); if (P.gear !== was && navigator.vibrate) navigator.vibrate(12); }
+    gearUI();
+  };
+  for (const ev of ['pointerup', 'pointercancel']) gearBox.addEventListener(ev, done);
+}
+let mapOpen = false;
+$('mapBtn').addEventListener('click', () => { mapOpen = !mapOpen; $('mapBtn').classList.toggle('on', mapOpen); });
+
 // ---- menus: stages, the car picker, settings, pause and results
 const go = $('go'), startEl = $('start');
 const panels = { stages: $('stages'), settings: $('settings'), help: $('help') }, stageList = $('stagelist');
@@ -687,6 +796,7 @@ function resume() {
 function pause() {
   running = G.running = false; letGo(); G.sayPause(true);
   go.hidden = false; go.textContent = goText(); $('quit').hidden = false; startEl.style.display = ''; G.renderStages(stageList, st2 => begin(st2.id)); preview.start();
+  const ps = $('pauseStat'); ps.textContent = mode() ? [stat1.textContent, stat2.textContent].filter(Boolean).join('・') : ''; ps.hidden = !ps.textContent;
 }
 const togglePause = () => (running ? pause() : $('report').hidden && mode() ? resume() : null);
 function begin(id, opts) {

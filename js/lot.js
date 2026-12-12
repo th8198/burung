@@ -122,11 +122,18 @@ function build() {
     for (let c = 0; c < 5; c++) boxm(0.52, 0.72, 0.78, G.std(0xc8cdd2, { metalness: 0.7, roughness: 0.3 }), x - 1.2 + c * 0.55, 0.55, z, false);
   }
   // surrounding neighbourhood trees & houses beyond the hedges so the car park feels embedded in Fuchu
-  if (G.crownGeo && G.trunkGeo) {
+  const treeSpots = [];
+  for (let u = -34; u <= 34; u += 8.5) treeSpots.push([u, 4.4, 0.85 + (Math.abs(u * 7) % 5) * 0.08]);
+  for (const su of [-36, 36]) for (let v = -18; v <= 3; v += 7.5) treeSpots.push([su, v, 0.8 + (Math.abs(v * 3) % 4) * 0.09]);
+  if (!G.noPhotos) {
+    // photo trees (G.spriteTrees): a row of ginkgos along the back hedge, zelkovas and cherries at the sides
+    const kinds = ['ichou_1', 'ichou_2'], list = treeSpots.map(([tu, tv, ts], i) => {
+      const [tx, tz] = W(tu, tv), sp = tv > 4 ? kinds[i % 2] : i % 3 === 0 ? 'sakura' : 'keyaki_1';
+      return { x: tx, z: tz, sp, h: (sp === 'sakura' ? 6.5 : 9) * (0.85 + ts * 0.18), flip: i % 2 === 1, c: 0xf0f0ec };
+    });
+    G.spriteTrees(list, { parent: grp, kind: 'prop' });
+  } else if (G.crownGeo && G.trunkGeo) {
     const trkM = G.std(0x5e4a3b, { roughness: 0.92 }), crnM = G.std(0x4e8a3c, { map: X.leaf, vertexColors: true, roughness: 0.86 });
-    const treeSpots = [];
-    for (let u = -34; u <= 34; u += 8.5) treeSpots.push([u, 4.4, 0.85 + (Math.abs(u * 7) % 5) * 0.08]);
-    for (const su of [-36, 36]) for (let v = -18; v <= 3; v += 7.5) treeSpots.push([su, v, 0.8 + (Math.abs(v * 3) % 4) * 0.09]);
     for (const [tu, tv, ts] of treeSpots) {
       const [tx, tz] = W(tu, tv), h = 2.4 * ts;
       const tk = new T.Mesh(G.trunkGeo, trkM); tk.position.set(tx, 0, tz); tk.scale.set(ts, h, ts); tk.castShadow = true; grp.add(tk);

@@ -5,9 +5,12 @@ const store = G.store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable: keep it for this visit */ } }
 };
 const DEF = { lang: G.lang, quality: 'auto', qv: 2, fov: 0, seatY: 0, seatZ: 0, pitch: 0, steerSens: 1, steerReturn: 1, shake: 0.7, traffic: 42, volume: 0.8, vVoice: 1, vCar: 0.8, vAlert: 1, voice: true, hints: true, minimap: true, sonar: true, backcam: true, guide: 'auto', brands: true, allOpen: false, padDead: 0.06 };
-const S = G.settings = Object.assign({}, DEF, store.get('pd.settings', {}));
+const kept = store.get('pd.settings', {}) || {};
+const S = G.settings = Object.assign({}, DEF, kept);
 // 'high' was the default before there was 'auto': a phone that kept it gets 'auto' once
 if (!(S.qv >= 2)) { if (S.quality === 'high') S.quality = 'auto'; S.qv = 2; }
+// a language saved before lv 2 came from the browser, not from a choice: the page is Japanese until one is made here
+if (!(kept.lv >= 2)) { S.lang = G.lang; S.lv = 2; }
 G.saveSettings = () => store.set('pd.settings', S);
 const L = G.L;
 

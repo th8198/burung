@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ja">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>페이퍼 드라이버 연습 — 후추 면허시험장</title>
+<title>ペーパードライバー練習 — 府中の実際の道</title>
 <meta name="claude:search" content="A practice game for Japanese paper drivers on the real streets of Fuchu, Tokyo, built from OpenStreetMap. Start with back-in parking at a supermarket (retry from the same spot, see which side came closest), drive to real places by day, at dusk, at night and in the rain, then the driving-school course lessons (S-curve, crank, garage, parallel parking, level crossing) and the two exams. Japanese and Korean, with spoken directions, a back monitor and corner sensors. Pick a real Japanese car such as an N-BOX, Jimny, Yaris or Alphard. Also called a paper driver trainer, ペーパードライバー練習 or 教習所 game.">
 <meta name="theme-color" content="#1c1f23">
 <link rel="manifest" href="manifest.json">
@@ -50,6 +50,10 @@ html,body{height:100%;margin:0;background:#1c1f23;color:var(--ink);font:15px/1.5
 #sub:empty{display:none}
 #hint{position:fixed;left:50%;bottom:158px;transform:translateX(-50%);padding:8px 16px;border-radius:999px;background:var(--panel);border:1px solid var(--y);font-size:14px;width:max-content;max-width:calc(100vw - 32px);text-align:center}
 #hint:empty{display:none}
+/* where the drive stands (score, tries, time), in the pause menu: phones show no status while driving */
+#pauseStat{margin:6px 0 0;font:800 14px/1.3 var(--num);color:#00803a}
+#pauseStat[hidden]{display:none}
+#mapBtn{display:none}
 #cluster{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:center;gap:15px;padding:11px 20px}
 #lim{width:56px;height:56px;flex:none;border-radius:50%;background:#fff;border:6px solid #d0102c;box-shadow:0 3px 10px rgba(0,0,0,.35);display:grid;place-items:center;color:#1d3e8f;font:800 21px/1 var(--num)}
 #spd{font:800 46px/1 var(--num);min-width:2.3ch;text-align:right;font-variant-numeric:tabular-nums;text-shadow:0 2px 10px rgba(127,209,255,.22)}
@@ -164,50 +168,65 @@ kbd{font:800 12px/1.6 var(--num);background:#fff;border:1px solid #c9c6bb;border
 #touch{display:none}
 #rotate{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);padding:14px 18px;border-radius:14px;font:800 16px/1.45 var(--txt);color:var(--ink);text-align:center;max-width:80vw;pointer-events:none}
 #rotate[hidden]{display:none}
-/* phones: touch pads along the bottom, map and status smaller, the cluster between the pads */
+/* phones: the left thumb steers, signals and shifts (the lever stands by the wheel, as it stands by the driver's left
+   hand in a Japanese car), the right thumb only works the pedals, so the brake can be held while shifting. A tap on
+   either edge of the screen looks that way; menu, map and retry are small icons at the top right; instructions fade
+   after a few seconds (a tap on the next-turn line brings them back); the cluster keeps the speed and the limit */
 @media (pointer:coarse){
 #touch{display:block}
 #touch button{position:fixed;width:64px;height:64px;border-radius:16px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:800 18px/1 var(--num);touch-action:none}
-#touch button.pulse{border:2px solid var(--y);box-shadow:0 0 0 4px rgba(255,212,0,.35);animation:glow 1s ease-in-out infinite alternate}
+#touch button.pulse,#tgear span.pulse{border:2px solid var(--y);box-shadow:0 0 0 4px rgba(255,212,0,.35);animation:glow 1s ease-in-out infinite alternate}
 @keyframes glow{to{box-shadow:0 0 0 9px rgba(255,212,0,.12)}}
-#pedals{display:none}
-#map{width:120px;height:120px}
-#status{top:142px;width:120px;padding:5px 9px}
-#status b{font-size:16px}
-#status b,#status small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#gearKeys{display:none}
-#retryBtn{height:44px;font-size:13px}
-#helpBtn{top:14px;bottom:auto;right:144px;height:40px;padding:0 12px;font-size:13px}
-#nav{left:14px;right:262px;transform:none;margin:0 auto;width:fit-content;max-width:none;font-size:15px}
-#toasts{top:58px;left:14px;right:148px;transform:none;width:auto}
+#pedals,#status,.look,.kb,#gearKeys,#rpm,#cluster .lamp,#cluster .gearbox{display:none}
+#map{top:64px;right:12px;width:120px;height:120px}
+#helpBtn,#mapBtn,#retryBtn{position:fixed;top:12px;bottom:auto;left:auto;transform:none;width:44px;height:44px;padding:0;font-size:0;display:flex;align-items:center;justify-content:center;color:var(--ink)}
+#mapBtn[hidden],#retryBtn[hidden]{display:none}
+#helpBtn{right:12px}
+#mapBtn{right:62px}
+#retryBtn{right:112px}
+#helpBtn::before{content:'≡';font:800 24px/1 var(--num)}
+#retryBtn::before{content:'↺';font:800 22px/1 var(--num)}
+#mapBtn.on{border-color:var(--y);color:var(--y)}
+#nav{left:50%;right:auto;transform:translateX(-50%);max-width:44vw;font-size:15px;cursor:pointer}
+#toasts{top:56px;left:50%;right:auto;transform:translateX(-50%);width:min(440px,56vw)}
+#sub,#hint{opacity:0;transition:opacity .35s;pointer-events:none}
+#sub.show,#hint.show{opacity:1}
+#sub{max-width:calc(100vw - 32px);font-size:13px}
 #cluster{transform:translateX(-50%) scale(.78);transform-origin:bottom center;gap:10px;padding:8px 12px}
-.look{display:none}
-#touch .tlook{width:auto;height:48px;padding:0 14px;font:800 14px/1 var(--txt)}
-#touch .ped{background:linear-gradient(to top,rgba(126,226,168,.42) calc(var(--d,0) * 100%),transparent 0) var(--panel)}
-#touch .ped.brk{background:linear-gradient(to top,rgba(255,138,128,.42) calc(var(--d,0) * 100%),transparent 0) var(--panel)}
-#touch .tlook.ok{background:#0a7a4f;border-color:#0a7a4f}
+#touch .tzone{top:62px;height:auto;min-height:40px;width:12vw;min-width:64px;background:transparent;border:1px dashed rgba(255,255,255,.24);border-radius:18px;color:rgba(255,255,255,.55);font:800 15px/1 var(--txt)}
+#zL{left:6px;bottom:200px}
+#zR{right:6px;bottom:172px}
+#touch .tzone.ok{border:1px solid #0a7a4f;background:rgba(10,122,79,.38);color:#fff}
 #twheel{position:fixed;left:10px;bottom:10px;width:146px;height:146px;border-radius:50%;background:radial-gradient(circle,rgba(15,18,23,.25) 30%,rgba(15,18,23,.7) 31%,rgba(15,18,23,.7) 58%,rgba(15,18,23,.25) 59%);touch-action:none}
 #twheel svg{width:100%;height:100%;display:block}
 #twheel.pulse{box-shadow:0 0 0 4px rgba(255,212,0,.35);animation:glow 1s ease-in-out infinite alternate}
-.kb{display:none}
-#retryBtn{right:auto;left:50%;transform:translateX(-50%)}
-#helpBtn{right:14px}
-#map:not([hidden])~#helpBtn{right:144px}
-#tZ{left:14px;top:46%}
-#tC{right:14px;top:46%}
-#sub{max-width:calc(100vw - 32px);font-size:13px}
+#touch .tsig{width:46px;height:38px;bottom:160px;border-radius:12px;font-size:16px}
+#tQ{left:8px}
+#tE{left:112px}
+#touch .tsig.on{background:#1f9d55;border-color:#1f9d55;color:#fff}
+#tgear{position:fixed;left:166px;bottom:10px;width:54px;height:176px;border-radius:16px;border:1px solid var(--line);background:var(--panel);display:grid;grid-template-rows:repeat(4,1fr);padding:3px;touch-action:none}
+#tgear span{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;border-radius:12px;font:800 17px/1 var(--num);color:var(--mute)}
+#tgear span.on{color:#15181c}
+#tknob{position:absolute;left:3px;right:3px;top:calc(3px + var(--g,0) * (100% - 6px) / 4);height:calc((100% - 6px) / 4);border-radius:12px;background:var(--y);transition:top .12s}
+#touch #tPB{left:226px;bottom:10px;width:50px;height:50px;border-radius:50%;font-size:16px}
+#touch #tPB.on{border:2px solid var(--r);color:var(--r)}
+#touch .ped{width:84px;height:150px;bottom:12px;border-radius:20px;font-size:17px;background:linear-gradient(to top,rgba(126,226,168,.42) calc(var(--d,0) * 100%),transparent 0) var(--panel)}
+#touch .ped.brk{right:106px;color:#ff8a80;background:linear-gradient(to top,rgba(255,138,128,.42) calc(var(--d,0) * 100%),transparent 0) var(--panel)}
+#touch .ped.thr{right:12px;color:#7ee2a8}
 }
 @media (pointer:coarse) and (orientation:landscape){
-#tZ{top:auto;bottom:214px}
-#tC{top:auto;bottom:152px}
-#hint{max-width:calc(100vw - 420px);bottom:120px}
-/* the instruction goes up under the next turn, between the room mirror and the map, so the road stays in view */
-#sub{bottom:auto;top:58px;left:calc(67vw - 95px);max-width:calc(66vw - 190px);font-size:12px;padding:4px 12px}
+#hint{max-width:calc(100vw - 470px);bottom:120px}
+/* the instruction goes up under the next turn, so the road stays in view */
+#sub{bottom:auto;top:56px;left:50%;transform:translateX(-50%);max-width:56vw;font-size:12px;padding:4px 12px}
 }
 @media (pointer:coarse) and (orientation:portrait){
-#cluster{bottom:212px;transform:translateX(-50%) scale(.62)}
-#sub{bottom:282px}
-#hint{bottom:322px}
+#cluster{bottom:252px;transform:translateX(-50%) scale(.62)}
+#sub{bottom:316px}
+#hint{bottom:356px}
+#touch .ped{width:68px;height:130px}
+#touch .ped.brk{right:88px}
+#touch #tPB{left:168px;bottom:194px}
+#touch .tzone{top:34%;bottom:auto;height:22%}
 }
 @media (max-width:720px){
 #toasts{width:auto}
@@ -224,6 +243,7 @@ kbd{font:800 12px/1.6 var(--num);background:#fff;border:1px solid #c9c6bb;border
 .hero-art,#carblurb,.card>div:last-child>p{display:none}
 .card>div:last-child{display:flex;flex-direction:column}
 .card>div:last-child>.row{order:-1;margin:0 0 8px!important}
+#pauseStat{order:-1;margin:-2px 0 8px}
 .card h1{font-size:22px;margin:0}
 .card .sub{margin:0 0 6px;font-size:12.5px}
 #stagelist{max-height:calc(100vh - 150px)}
@@ -242,7 +262,7 @@ kbd{font:800 12px/1.6 var(--num);background:#fff;border:1px solid #c9c6bb;border
   <div id="nav" class="panel"></div>
   <canvas id="map" width="340" height="340"></canvas>
   <div id="status" class="panel"><b id="stat1"></b><small id="stat2"></small></div>
-  <button id="retryBtn" class="panel" hidden data-ja="↺ 同じ場所でやり直す<span class=&quot;kb&quot;>（Enter）</span>">↺ 같은 자리에서 다시<span class="kb"> (Enter)</span></button>
+  <button id="retryBtn" class="panel" hidden data-ko="↺ 같은 자리에서 다시<span class=&quot;kb&quot;> (Enter)</span>">↺ 同じ場所でやり直す<span class="kb">（Enter）</span></button>
   <div id="toasts"></div>
   <div id="sub"></div>
   <div id="hint"></div>
@@ -251,86 +271,86 @@ kbd{font:800 12px/1.6 var(--num);background:#fff;border:1px solid #c9c6bb;border
     <svg class="lamp" id="bl" viewBox="0 0 30 30"><path d="M2 15 15 3v7h13v10H15v7z" fill="#2fd35c"/></svg>
     <div><div id="spd">0</div><div class="unit">km/h</div><div id="rpm"><i></i></div></div>
     <svg class="lamp" id="br" viewBox="0 0 30 30"><path d="M28 15 15 3v7H2v10h13v7z" fill="#2fd35c"/></svg>
-    <div><div id="gears"><span>P</span><span>R</span><span>N</span><span>D</span></div><div class="unit" id="gearKeys" data-ja="シフト 1・2・3・4">기어 1·2·3·4</div></div>
+    <div class="gearbox"><div id="gears"><span>P</span><span>R</span><span>N</span><span>D</span></div><div class="unit" id="gearKeys" data-ko="기어 1·2·3·4">シフト 1・2・3・4</div></div>
     <div id="pbl" class="lamp">P</div>
   </div>
   <div id="pedals" class="panel">
-    <div><div class="ped" id="pa"><i></i></div><div class="pl" data-ja="アクセル">액셀</div></div>
-    <div><div class="ped" id="pk"><i></i></div><div class="pl" data-ja="ブレーキ">브레이크</div></div>
+    <div><div class="ped" id="pa"><i></i></div><div class="pl" data-ko="액셀">アクセル</div></div>
+    <div><div class="ped" id="pk"><i></i></div><div class="pl" data-ko="브레이크">ブレーキ</div></div>
     <svg id="wh" viewBox="-30 -30 60 60"><g id="whg"><circle r="25" fill="none" stroke="#f5f5f0" stroke-width="5"/><path d="M-24 2h48M0 2v22" stroke="#f5f5f0" stroke-width="5"/><circle r="6" fill="#f5f5f0"/><rect x="-3" y="-30" width="6" height="8" rx="2" fill="#ffd400"/></g></svg>
   </div>
-  <button id="helpBtn" class="panel" data-ja="メニュー<span class=&quot;kb&quot;>・Esc</span>">메뉴<span class="kb"> · Esc</span></button>
-  <div class="look" id="lookL" data-ja="◀ 左 確認 ✓">◀ 왼쪽 확인 ✓</div>
-  <div class="look" id="lookR" data-ja="右 確認 ✓ ▶">오른쪽 확인 ✓ ▶</div>
+  <button id="mapBtn" class="panel" hidden aria-label="地図" data-ko-label="지도"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z"/><path d="M9 4v13.5M15 6.5V20"/></svg></button>
+  <button id="helpBtn" class="panel" data-ko="메뉴<span class=&quot;kb&quot;> · Esc</span>">メニュー<span class="kb">・Esc</span></button>
+  <div class="look" id="lookL" data-ko="◀ 왼쪽 확인 ✓">◀ 左 確認 ✓</div>
+  <div class="look" id="lookR" data-ko="오른쪽 확인 ✓ ▶">右 確認 ✓ ▶</div>
   <div id="touch">
-    <button class="tlook" id="tZ" data-k="KeyZ" aria-label="왼쪽 확인" data-ja-label="左を確認" data-ja="◀ 確認">◀ 확인</button>
-    <button class="tlook" id="tC" data-k="KeyC" aria-label="오른쪽 확인" data-ja-label="右を確認" data-ja="確認 ▶">확인 ▶</button>
-    <div id="twheel" data-k="Steer" role="slider" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-label="핸들 (손가락으로 돌려요)" data-ja-label="ハンドル（指で回します）"><svg viewBox="-50 -50 100 100" aria-hidden="true"><g id="twg"><circle r="42" fill="none" stroke="#e6e8eb" stroke-width="9"/><path d="M-38 6 L-11 9 M38 6 L11 9 M0 15 L0 38" stroke="#e6e8eb" stroke-width="8" stroke-linecap="round"/><circle r="13" fill="#262b31" stroke="#e6e8eb" stroke-width="3"/><circle cy="-42" r="5" fill="#ffd400"/></g></svg></div>
-    <button class="ped brk" data-k="ArrowDown" data-ped="brk" style="right:90px;bottom:20px;color:#ff8a80" aria-label="브레이크 (누른 채 위로 밀면 세게, 내리면 약하게)" data-ja-label="ブレーキ（押したまま上へずらすと強く、下げると弱く）">BRK</button>
-    <button class="ped" data-k="ArrowUp" data-ped="thr" style="right:14px;bottom:20px;color:#7ee2a8" aria-label="액셀 (누른 채 위로 밀면 깊게)" data-ja-label="アクセル（押したまま上へずらすと深く）">GAS</button>
-    <button data-k="Digit4" style="right:14px;bottom:96px;height:44px">D</button>
-    <button data-k="Digit2" style="right:90px;bottom:96px;height:44px">R</button>
-    <button data-k="Digit1" style="right:166px;bottom:96px;height:44px">P</button>
-    <button data-k="Space" style="right:166px;bottom:20px;font-size:12px" data-ja="パーキング">주차<br>브레이크</button>
-    <button data-k="KeyQ" style="left:14px;bottom:162px;height:42px" aria-label="왼쪽 깜빡이" data-ja-label="左ウインカー">◁</button>
-    <button data-k="KeyE" style="left:90px;bottom:162px;height:42px" aria-label="오른쪽 깜빡이" data-ja-label="右ウインカー">▷</button>
+    <button class="tzone" id="zL" data-k="KeyZ" aria-label="左を確認" data-ko-label="왼쪽 확인">◀</button>
+    <button class="tzone" id="zR" data-k="KeyC" aria-label="右を確認" data-ko-label="오른쪽 확인">▶</button>
+    <div id="twheel" data-k="Steer" role="slider" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-label="ハンドル（指で回します）" data-ko-label="핸들 (손가락으로 돌려요)"><svg viewBox="-50 -50 100 100" aria-hidden="true"><g id="twg"><circle r="42" fill="none" stroke="#e6e8eb" stroke-width="9"/><path d="M-38 6 L-11 9 M38 6 L11 9 M0 15 L0 38" stroke="#e6e8eb" stroke-width="8" stroke-linecap="round"/><circle r="13" fill="#262b31" stroke="#e6e8eb" stroke-width="3"/><circle cy="-42" r="5" fill="#ffd400"/></g></svg></div>
+    <button class="tsig" id="tQ" data-k="KeyQ" aria-label="左ウインカー" data-ko-label="왼쪽 깜빡이">◁</button>
+    <button class="tsig" id="tE" data-k="KeyE" aria-label="右ウインカー" data-ko-label="오른쪽 깜빡이">▷</button>
+    <div id="tgear" role="slider" aria-label="シフトレバー（P・R・N・D）" data-ko-label="기어 레버 (P·R·N·D)" aria-valuetext="P"><i id="tknob"></i><span data-k="Digit1">P</span><span data-k="Digit2">R</span><span data-k="Digit3">N</span><span data-k="Digit4">D</span></div>
+    <button id="tPB" data-k="Space" aria-label="パーキングブレーキ" data-ko-label="주차 브레이크">P</button>
+    <button class="ped brk" data-k="ArrowDown" data-ped="brk" aria-label="ブレーキ（押したまま上へずらすと強く、下げると弱く）" data-ko-label="브레이크 (누른 채 위로 밀면 세게, 내리면 약하게)">BRK</button>
+    <button class="ped thr" data-k="ArrowUp" data-ped="thr" aria-label="アクセル（押したまま上へずらすと深く）" data-ko-label="액셀 (누른 채 위로 밀면 깊게)">GAS</button>
   </div>
 </div>
 <div id="start">
   <div class="card">
     <div class="garage">
-      <canvas id="preview" aria-label="고른 차 미리보기" data-ja-label="選んだ車のプレビュー"></canvas>
+      <canvas id="preview" aria-label="選んだ車のプレビュー" data-ko-label="고른 차 미리보기"></canvas>
       <div class="carhead"><h2 id="carname">N-BOX</h2><span id="cartype"></span></div>
       <p id="carblurb"></p>
       <p id="carspec"></p>
-      <div id="swatch" aria-label="차 색상" data-ja-label="車の色"></div>
-      <div id="cars" aria-label="차 고르기" data-ja-label="車を選ぶ"></div>
+      <div id="swatch" aria-label="車の色" data-ko-label="차 색상"></div>
+      <div id="cars" aria-label="車を選ぶ" data-ko-label="차 고르기"></div>
     </div>
     <div>
-      <div class="hero-art" aria-hidden="true"><span class="hero-badge"><i class="wakaba-ico"></i><span data-ja="東京都府中市 · 実在の街並みで安心ドライブ練習">도쿄 후추시 · 실제 거리에서 배우는 안심 운전 연습</span></span></div>
-      <h1 data-ja="ペーパードライバー練習">페이퍼 드라이버 연습</h1>
+      <div class="hero-art" aria-hidden="true"><span class="hero-badge"><i class="wakaba-ico"></i><span data-ko="도쿄 후추시 · 실제 거리에서 배우는 안심 운전 연습">東京都府中市 · 実在の街並みで安心ドライブ練習</span></span></div>
+      <h1 data-ko="페이퍼 드라이버 연습">ペーパードライバー練習</h1>
       <div class="sub">東京都府中市 · 実在の道路</div>
-      <p data-ja="久しぶりにハンドルを握るペーパードライバーのための練習です。東京・府中の実際の道で、スーパーでの駐車、目的地までの運転、夕暮れ・夜・雨の日を練習できます。教習所コースや検定にも挑戦できます。練習では点数ではなく、次に見ることを一つだけお伝えします。">오랜만에 운전대를 잡는 페이퍼 드라이버를 위한 연습이에요. 도쿄 후추의 실제 거리에서 마트 주차, 목적지까지 운전, 해 질 녘·밤·비 오는 날을 연습하고, 원하면 교습소 코스와 검정에도 도전해요. 연습에서는 점수 대신 다음에 볼 것 하나를 알려 줘요.</p>
-      <div class="tabs" role="toolbar" aria-label="메뉴" data-ja-label="メニュー"><button class="tab" data-panel="stages" data-ja="ステージ">단계</button><button class="tab" data-panel="settings" data-ja="設定">설정</button><button class="tab" data-panel="help" data-ja="操作方法">조작법</button></div>
+      <p data-ko="오랜만에 운전대를 잡는 페이퍼 드라이버를 위한 연습이에요. 도쿄 후추의 실제 거리에서 마트 주차, 목적지까지 운전, 해 질 녘·밤·비 오는 날을 연습하고, 원하면 교습소 코스와 검정에도 도전해요. 연습에서는 점수 대신 다음에 볼 것 하나를 알려 줘요.">久しぶりにハンドルを握るペーパードライバーのための練習です。東京・府中の実際の道で、スーパーでの駐車、目的地までの運転、夕暮れ・夜・雨の日を練習できます。教習所コースや検定にも挑戦できます。練習では点数ではなく、次に見ることを一つだけお伝えします。</p>
+      <div class="tabs" role="toolbar" aria-label="メニュー" data-ko-label="메뉴"><button class="tab" data-panel="stages" data-ko="단계">ステージ</button><button class="tab" data-panel="settings" data-ko="설정">設定</button><button class="tab" data-panel="help" data-ko="조작법">操作方法</button></div>
       <div id="stages">
-        <div id="freeopts"><span data-ja="自由運転：">자유 주행:</span> <select id="ftime" aria-label="시간" data-ja-label="時間"><option value="day" data-ja="昼">낮</option><option value="dusk" data-ja="夕方">석양</option><option value="night" data-ja="夜">밤</option></select><select id="fweather" aria-label="날씨" data-ja-label="天気"><option value="clear" data-ja="晴れ">맑음</option><option value="rain" data-ja="雨">비</option></select></div>
-        <div id="stagelist"><div id="loading" data-ja="街をつくっています…">도시를 짓는 중…</div></div>
+        <div id="freeopts"><span data-ko="자유 주행:">自由運転：</span> <select id="ftime" aria-label="時間" data-ko-label="시간"><option value="day" data-ko="낮">昼</option><option value="dusk" data-ko="석양">夕方</option><option value="night" data-ko="밤">夜</option></select><select id="fweather" aria-label="天気" data-ko-label="날씨"><option value="clear" data-ko="맑음">晴れ</option><option value="rain" data-ko="비">雨</option></select></div>
+        <div id="stagelist"><div id="loading" data-ko="도시를 짓는 중…">街をつくっています…</div></div>
       </div>
-      <div id="settings" hidden><div id="setform"></div><p class="note" data-ja="ゲームパッド：左スティックでハンドル、RTアクセル、LTブレーキ、A=D、B=R、Y=P、X=パーキングブレーキ、LB・RBウインカー、右スティックで左右確認、Startで一時停止。">게임패드: 왼쪽 스틱 핸들, RT 액셀, LT 브레이크, A=D, B=R, Y=P, X=주차 브레이크, LB·RB 깜빡이, 오른쪽 스틱 좌우 확인, Start 일시정지.</p></div>
+      <div id="settings" hidden><div id="setform"></div><p class="note" data-ko="게임패드: 왼쪽 스틱 핸들, RT 액셀, LT 브레이크, A=D, B=R, Y=P, X=주차 브레이크, LB·RB 깜빡이, 오른쪽 스틱 좌우 확인, Start 일시정지.">ゲームパッド：左スティックでハンドル、RTアクセル、LTブレーキ、A=D、B=R、Y=P、X=パーキングブレーキ、LB・RBウインカー、右スティックで左右確認、Startで一時停止。</p></div>
       <div id="help" hidden>
         <div class="keys">
-          <div data-ja="<b><kbd>W</kbd><kbd>↑</kbd></b>アクセル（押すと軽く、押し続けると深く）"><b><kbd>W</kbd><kbd>↑</kbd></b>액셀 (누르면 살짝, 계속 누르면 깊게)</div>
-          <div data-ja="<b><kbd>S</kbd><kbd>↓</kbd></b>ブレーキ（短く押すと弱く、押し続けると穏やかに止まる。アクセルより優先）"><b><kbd>S</kbd><kbd>↓</kbd></b>브레이크 (짧게 누르면 약하게, 꾹 누르면 부드럽게 서요. 액셀보다 우선)</div>
-          <div data-ja="<b><kbd>S</kbd><kbd>S</kbd></b>素早く2回 = 緊急ブレーキ（Shift+Sでも）"><b><kbd>S</kbd><kbd>S</kbd></b>빠르게 두 번 = 비상 제동 (Shift+S도 돼요)</div>
-          <div data-ja="<b><kbd>A</kbd><kbd>D</kbd></b>ハンドル（走行中に離すと戻る）"><b><kbd>A</kbd><kbd>D</kbd></b>핸들 (주행 중 놓으면 복귀)</div>
-          <div data-ja="<b><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></b>シフト P・R・N・D"><b><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></b>기어 P · R · N · D</div>
-          <div data-ja="<b><kbd>Space</kbd></b>パーキングブレーキ"><b><kbd>Space</kbd></b>주차 브레이크</div>
-          <div data-ja="<b><kbd>Q</kbd><kbd>E</kbd></b>ウインカー 左 / 右"><b><kbd>Q</kbd><kbd>E</kbd></b>깜빡이 왼쪽 / 오른쪽</div>
-          <div data-ja="<b><kbd>Z</kbd><kbd>C</kbd></b>左 / 右の確認（軽く押すだけでOK、認められると ✓）"><b><kbd>Z</kbd><kbd>C</kbd></b>왼쪽 / 오른쪽 확인 (톡 눌러도 돼요, 인정되면 ✓ 표시)</div>
-          <div data-ja="<b><kbd>マウス</kbd></b>画面を左右にドラッグして見回す"><b><kbd>마우스</kbd></b>화면을 좌우로 끌어 둘러보기</div>
-          <div data-ja="<b><kbd>Enter</kbd></b>駐車練習：同じ場所でやり直す"><b><kbd>Enter</kbd></b>주차 연습: 같은 자리에서 다시</div>
-          <div data-ja="<b><kbd>H</kbd><kbd>F</kbd></b>ハザード・クラクション"><b><kbd>H</kbd><kbd>F</kbd></b>비상등 · 경적</div>
-          <div data-ja="<b><kbd>V</kbd></b>運転席・後ろ・上から"><b><kbd>V</kbd></b>운전석 · 뒤 · 위에서 보기</div>
-          <div data-ja="<b><kbd>M</kbd><kbd>Esc</kbd></b>音・一時停止"><b><kbd>M</kbd><kbd>Esc</kbd></b>소리 · 일시정지</div>
+          <div data-ko="<b><kbd>W</kbd><kbd>↑</kbd></b>액셀 (누르면 살짝, 계속 누르면 깊게)"><b><kbd>W</kbd><kbd>↑</kbd></b>アクセル（押すと軽く、押し続けると深く）</div>
+          <div data-ko="<b><kbd>S</kbd><kbd>↓</kbd></b>브레이크 (짧게 누르면 약하게, 꾹 누르면 부드럽게 서요. 액셀보다 우선)"><b><kbd>S</kbd><kbd>↓</kbd></b>ブレーキ（短く押すと弱く、押し続けると穏やかに止まる。アクセルより優先）</div>
+          <div data-ko="<b><kbd>S</kbd><kbd>S</kbd></b>빠르게 두 번 = 비상 제동 (Shift+S도 돼요)"><b><kbd>S</kbd><kbd>S</kbd></b>素早く2回 = 緊急ブレーキ（Shift+Sでも）</div>
+          <div data-ko="<b><kbd>A</kbd><kbd>D</kbd></b>핸들 (주행 중 놓으면 복귀)"><b><kbd>A</kbd><kbd>D</kbd></b>ハンドル（走行中に離すと戻る）</div>
+          <div data-ko="<b><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></b>기어 P · R · N · D"><b><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></b>シフト P・R・N・D</div>
+          <div data-ko="<b><kbd>Space</kbd></b>주차 브레이크"><b><kbd>Space</kbd></b>パーキングブレーキ</div>
+          <div data-ko="<b><kbd>Q</kbd><kbd>E</kbd></b>깜빡이 왼쪽 / 오른쪽"><b><kbd>Q</kbd><kbd>E</kbd></b>ウインカー 左 / 右</div>
+          <div data-ko="<b><kbd>Z</kbd><kbd>C</kbd></b>왼쪽 / 오른쪽 확인 (톡 눌러도 돼요, 인정되면 ✓ 표시)"><b><kbd>Z</kbd><kbd>C</kbd></b>左 / 右の確認（軽く押すだけでOK、認められると ✓）</div>
+          <div data-ko="<b><kbd>마우스</kbd></b>화면을 좌우로 끌어 둘러보기"><b><kbd>マウス</kbd></b>画面を左右にドラッグして見回す</div>
+          <div data-ko="<b><kbd>Enter</kbd></b>주차 연습: 같은 자리에서 다시"><b><kbd>Enter</kbd></b>駐車練習：同じ場所でやり直す</div>
+          <div data-ko="<b><kbd>H</kbd><kbd>F</kbd></b>비상등 · 경적"><b><kbd>H</kbd><kbd>F</kbd></b>ハザード・クラクション</div>
+          <div data-ko="<b><kbd>V</kbd></b>운전석 · 뒤 · 위에서 보기"><b><kbd>V</kbd></b>運転席・後ろ・上から</div>
+          <div data-ko="<b><kbd>M</kbd><kbd>Esc</kbd></b>소리 · 일시정지"><b><kbd>M</kbd><kbd>Esc</kbd></b>音・一時停止</div>
         </div>
-        <div class="steps" data-ja="<b>発進の手順</b> ブレーキを踏んだまま <kbd>4</kbd> でD → <kbd>Space</kbd> でパーキングブレーキを戻す → <kbd>E</kbd> 右の合図 → <kbd>C</kbd> で右後方を確認 → ブレーキを離すとゆっくり動きます（クリープ）"><b>출발 순서</b> 브레이크(S)를 누른 채 <kbd>4</kbd>로 D → <kbd>Space</kbd>로 주차 브레이크 해제 → <kbd>E</kbd> 오른쪽 깜빡이 → <kbd>C</kbd>로 오른쪽 뒤 확인 → 브레이크를 떼면 천천히 움직여요(크리프)</div>
-        <div class="steps" data-ja="<b>スマートフォン</b> 左下の円がハンドル（指で回します）、その上の ◁ ▷ がウインカー、右下がアクセル・ブレーキとシフトです。アクセル・ブレーキは押したまま指を上へずらすと強く、下げると弱くなります（ブレーキを少し弱めるとごくゆっくり進めます）。次に押すボタンが光ります。ブレーキを素早く2回で緊急ブレーキ、「◀ 確認」「確認 ▶」か画面のドラッグで目視確認をします。"><b>휴대폰</b> 왼쪽 아래 원이 핸들(손가락으로 돌려요)이고 그 위 ◁ ▷가 깜빡이, 오른쪽 아래 GAS·BRK와 기어예요. GAS·BRK는 누른 채 손가락을 위로 밀면 세게, 내리면 약하게 돼요 (BRK를 살짝 약하게 하면 아주 천천히 움직여요). 다음에 누를 버튼이 빛나요. BRK를 빠르게 두 번 누르면 비상 제동이고, ◀ 확인 · 확인 ▶ 버튼이나 화면을 좌우로 끌어서 목시 확인을 해요.</div>
-        <div class="steps" data-ja="<b>見られるポイント</b> 右左折の合図は交差点の30m手前、進路変更は3秒前。「止まれ」と踏切は停止線の直前でタイヤを完全に止める。曲がる前の目視確認（左折は左後方、右折は右）、コースの脱輪。練習は点数なし、検定だけが減点方式で、信号無視・一時不停止・接触などは検定中止です。"><b>보는 것</b> 좌·우회전 깜빡이는 교차로 30m 앞, 차선 변경은 3초 전. 止まれ와 건널목은 정지선 바로 앞에서 바퀴를 완전히 멈춰요. 회전 전 목시 확인(좌회전은 왼쪽 뒤, 우회전은 오른쪽), 코스 탈륜. 연습은 점수가 없고 검정만 점수제이며, 신호 위반·일시정지 위반·접촉 같은 큰 실수는 검정 중지예요.</div>
+        <div class="steps" data-ko="<b>출발 순서</b> 브레이크(S)를 누른 채 <kbd>4</kbd>로 D → <kbd>Space</kbd>로 주차 브레이크 해제 → <kbd>E</kbd> 오른쪽 깜빡이 → <kbd>C</kbd>로 오른쪽 뒤 확인 → 브레이크를 떼면 천천히 움직여요(크리프)"><b>発進の手順</b> ブレーキを踏んだまま <kbd>4</kbd> でD → <kbd>Space</kbd> でパーキングブレーキを戻す → <kbd>E</kbd> 右の合図 → <kbd>C</kbd> で右後方を確認 → ブレーキを離すとゆっくり動きます（クリープ）</div>
+        <div class="steps" data-ko="<b>휴대폰</b> 왼쪽 아래 원이 핸들(손가락으로 돌려요)이고 그 위 ◁ ▷가 깜빡이예요. 핸들 오른쪽 레버가 기어(위부터 P·R·N·D, 손가락으로 밀거나 탭), 그 옆 P가 주차 브레이크예요. 오른손은 GAS·BRK만: 누른 채 손가락을 위로 밀면 세게, 내리면 약하게 돼요(BRK를 살짝 약하게 하면 아주 천천히 움직여요). 브레이크를 누른 채 왼손으로 기어를 바꿀 수 있어요. 다음에 조작할 곳이 빛나요. BRK를 빠르게 두 번 누르면 비상 제동. 화면 왼쪽·오른쪽 끝을 탭하면 그쪽을 목시 확인해요(끌어서 둘러봐도 돼요). 위의 길 안내를 탭하면 설명이 다시 나와요."><b>スマートフォン</b> 左下の円がハンドル（指で回します）で、その上の ◁ ▷ がウインカー。ハンドルの右のレバーがシフト（上から P・R・N・D、指でずらすかタップ）、その横の P がパーキングブレーキです。右手はアクセルとブレーキだけ：押したまま指を上へずらすと強く、下げると弱くなります（ブレーキを少し弱めるとごくゆっくり進めます）。ブレーキを押したまま左手でシフトできます。次に操作する所が光ります。ブレーキを素早く2回で緊急ブレーキ。画面の左右の端をタップするとその側を目視確認します（ドラッグでも見回せます）。上の道案内をタップすると説明がもう一度出ます。</div>
+        <div class="steps" data-ko="<b>보는 것</b> 좌·우회전 깜빡이는 교차로 30m 앞, 차선 변경은 3초 전. 止まれ와 건널목은 정지선 바로 앞(2m 안쪽)에서 바퀴를 완전히 멈춰요. 노란불은 안전하게 멈출 수 있으면 멈춰요(멈출 수 있는데 지나가면 신호 위반). 우회전은 마주 오는 직진·좌회전 차가 먼저. 회전 전 목시 확인(좌회전은 왼쪽 뒤, 우회전은 오른쪽), 코스 탈륜. 연습은 점수가 없고 검정만 일본 운전면허 기능시험 채점 기준의 감점제(70점 합격)이며, 신호 위반·일시정지 위반·진행 방해·접촉 같은 큰 실수는 검정 중지예요."><b>見られるポイント</b> 右左折の合図は交差点の30m手前、進路変更は3秒前。「止まれ」と踏切は停止線の直前（2m以内）でタイヤを完全に止める。黄色は安全に止まれるなら止まる（止まれるのに進むと信号無視）。右折は対向の直進車・左折車が先。曲がる前の目視確認（左折は左後方、右折は右）、コースの脱輪。練習は点数なし、検定だけが技能試験の採点基準にそった減点方式（70点で合格）で、信号無視・一時不停止・進行妨害・接触などは検定中止です。</div>
       </div>
-      <div class="row" style="margin-top:12px"><button class="go" id="go" hidden>이어서 운전하기</button><button class="go alt" id="quit" hidden data-ja="やめて結果を見る">그만두고 결과 보기</button><button class="go alt" id="fsBtn" hidden data-ja="全画面で遊ぶ">전체 화면으로</button><button class="go alt" id="installBtn" hidden data-ja="ホーム画面に追加">홈 화면에 추가</button></div>
-      <p class="note" id="installNote" hidden data-ja="iPhone：共有ボタン →「ホーム画面に追加」で、オフラインでも遊べるアプリになります。">iPhone: 공유 버튼 → '홈 화면에 추가'를 누르면 오프라인에서도 되는 앱이 돼요.</p>
-      <p class="note" id="updNote" hidden data-ja="新しい版を受け取りました。開き直すと反映されます。">새 버전을 받았어요. 다시 열면 적용돼요.</p>
-      <div class="note" data-ja="地図 © OpenStreetMap contributors (ODbL)。車名は車種がわかりやすいように付けたもので、メーカーとは関係のない練習用の模型です。<span id=&quot;fileNote&quot;></span>">지도 © OpenStreetMap contributors (ODbL). 차 이름은 모델을 알아보기 쉽게 붙인 것이고, 제조사와는 관계없는 연습용 모형이에요. <span id="fileNote"></span></div>
+      <div class="row" style="margin-top:12px"><button class="go" id="go" hidden>続きから運転</button><button class="go alt" id="quit" hidden data-ko="그만두고 결과 보기">やめて結果を見る</button><button class="go alt" id="fsBtn" hidden data-ko="전체 화면으로">全画面で遊ぶ</button><button class="go alt" id="installBtn" hidden data-ko="홈 화면에 추가">ホーム画面に追加</button></div>
+      <div class="note" id="pauseStat" hidden></div>
+      <p class="note" id="installNote" hidden data-ko="iPhone: 공유 버튼 → '홈 화면에 추가'를 누르면 오프라인에서도 되는 앱이 돼요.">iPhone：共有ボタン →「ホーム画面に追加」で、オフラインでも遊べるアプリになります。</p>
+      <p class="note" id="updNote" hidden data-ko="새 버전을 받았어요. 다시 열면 적용돼요.">新しい版を受け取りました。開き直すと反映されます。</p>
+      <div class="note" data-ko="지도 © OpenStreetMap contributors (ODbL). 차 이름은 모델을 알아보기 쉽게 붙인 것이고, 제조사와는 관계없는 연습용 모형이에요. <span id=&quot;fileNote&quot;></span>">地図 © OpenStreetMap contributors (ODbL)。車名は車種がわかりやすいように付けたもので、メーカーとは関係のない練習用の模型です。<span id="fileNote"></span></div>
     </div>
   </div>
 </div>
 <div id="report" hidden>
   <div class="rcard" role="dialog" aria-labelledby="rtitle">
-    <div class="rhead"><h2 id="rtitle">결과</h2><b id="rscore">100</b><small id="runit">점</small></div>
+    <div class="rhead"><h2 id="rtitle">結果</h2><b id="rscore">100</b><small id="runit">点</small></div>
     <p id="rsub"></p>
     <ul id="rlist"></ul>
-    <canvas id="rmap" width="520" height="380" aria-label="달린 길과 실수한 곳" data-ja-label="走った道とミスの位置"></canvas>
-    <div class="rbtns"><button class="go" id="rnext" hidden>다음 단계</button><button class="go alt" id="rretry">다시 하기</button><button class="go alt" id="rmenu">메뉴로</button></div>
+    <canvas id="rmap" width="520" height="380" aria-label="走った道とミスの位置" data-ko-label="달린 길과 실수한 곳"></canvas>
+    <div class="rbtns"><button class="go" id="rnext" hidden>次へ</button><button class="go alt" id="rretry">もう一度</button><button class="go alt" id="rmenu">メニューへ</button></div>
   </div>
 </div>
 <script>addEventListener('error', e => { const d = document.documentElement; d.dataset.err = ((d.dataset.err || '') + ' | ' + e.message + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno).slice(-900); });</script>

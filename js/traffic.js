@@ -4,7 +4,8 @@
 {
 const T = THREE, R = G.rand, net = G.net, PI = Math.PI, hyp = Math.hypot;
 const npcs = G.npcs = [];
-const MIX = [['nbox', 15], ['yaris', 10], ['prius', 12], ['sienta', 8], ['alphard', 6], ['jimny', 4], ['roadster', 1], ['jpntaxi', 7], ['hiace', 7], ['carry', 6], ['elf', 4]];
+G.forced = [];   // this frame's cars braking because the player is in their way: { n, a } (main.js judges them)
+const MIX =[['nbox', 15], ['yaris', 10], ['prius', 12], ['sienta', 8], ['alphard', 6], ['jimny', 4], ['roadster', 1], ['jpntaxi', 7], ['hiace', 7], ['carry', 6], ['elf', 4]];
 const TOTAL = MIX.reduce((s, m) => s + m[1], 0);
 const GENERIC = [0xf2f1ec, 0xf2f1ec, 0xf2f1ec, 0xf2f1ec, 0xb8bcc0, 0xb8bcc0, 0x1c1d20, 0x1c1d20, 0x6d7276, 0x29466b, 0xb1121c, 0xd9cfba];
 const pickType = () => { let r = R() * TOTAL; for (const [id, w] of MIX) { if ((r -= w) < 0) return id; } return 'nbox'; };
@@ -233,6 +234,7 @@ G.updateTraffic = dt => {
     if (!el.conn && nxt && nxt.conn && nxt.turn !== 'S') { const toEnd = el.len - n.s, vt = (nxt.turn === 'L' ? 15 : 20) / 3.6; v0 = Math.min(v0, Math.sqrt(vt * vt + 2 * 1.6 * Math.max(0, toEnd))); }
     const narrow = !el.conn && el.e.center === 'none' && el.e.W < 5.8 && el.e.nB > 0 && el.e.nF > 0;
     if (n.cap !== undefined) v0 = Math.min(v0, n.cap);
+    let forP = false;   // stopping this frame to let the player through on a narrow street
     if (narrow) {
       n.latT = -(el.u - 0.5);
       // an oncoming car on this street: back to our own side, as near the edge as there is room, and slowly, until
@@ -245,7 +247,7 @@ G.updateTraffic = dt => {
         if (hx * n.hx + hz * n.hz >= -0.6 || d >= 40 || ox * n.hx + oz * n.hz <= -((n.len || 4) + (o.len || 4)) / 2) continue;
         n.latT = Math.max(0, el.e.lw / 2 - (n.W || 1.7) / 2 - 0.15); v0 = Math.min(v0, el.e.W < 4.6 ? 3 : 4.5); n.passT = 1.5;
         const room = Math.abs(ox * n.hz - oz * n.hx) + (n.latT - n.lat) - ((n.W || 1.7) + (o.W || 1.7)) / 2;
-        if (room < 0.25 && d < 22 && (o === P || n.pri < (o.pri || 0))) { v0 = 0; n.gaveWay = o; }
+        if (room < 0.25 && d < 22 && (o === P || n.pri < (o.pri || 0))) { v0 = 0; n.gaveWay = o; forP = o === P; }
         break;
       }
     } else n.latT = 0;
@@ -254,7 +256,9 @@ G.updateTraffic = dt => {
     const a0 = 1.6, b0 = 3;
     let acc = a0 * (1 - Math.pow(n.v / Math.max(0.5, v0), 4));
     if (sc.gap < 1e8) { const ss = 1.8 + Math.max(0, n.v * 1.2 + n.v * (n.v - sc.vl) / (2 * Math.sqrt(a0 * b0))); acc -= a0 * (ss / Math.max(0.1, sc.gap)) ** 2; }
-    acc = Math.max(-8, acc);
+    acc = Math.max(-8, acc); n.acc = acc;
+    // the player in the way made this car brake: main.js decides whether the player should have given way
+    if ((sc.who === P || forP) && acc < -2 && n.v > 1.5) G.forced.push({ n, a: -acc });
     n.v = sc.gap <= 0.05 ? 0 : Math.max(0, n.v + acc * dt);
     n.brake = acc < -0.7 || n.v < 0.2;
     // deadlock breaker: if stuck behind another stopped car for long, briefly ignore cars

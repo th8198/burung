@@ -22,30 +22,51 @@ const paintSky = (o) => G.tex(2048, 1024, (g, w, h) => {
       g.fillStyle = pg; g.fillRect(-rx, -rx, 2 * rx, 2 * rx); g.restore();
     }
   }
-  if (o.overcastPhoto && location.protocol !== 'file:') {
-    const im = new Image();
-    im.onload = () => {
-      g.save();
-      g.globalAlpha = 0.52; g.filter = 'grayscale(88%) brightness(88%) contrast(85%)';
-      g.drawImage(im, 0, 0, w, Math.round(h * 0.515));
-      g.filter = 'none'; g.globalAlpha = 1;
-      const hg = g.createLinearGradient(0, h * 0.43, 0, h * 0.55);
-      hg.addColorStop(0, 'rgba(164,172,178,0)'); hg.addColorStop(0.65, 'rgba(166,174,179,0.92)'); hg.addColorStop(1, '#8c9092');
-      g.fillStyle = hg; g.fillRect(0, h * 0.43, w, h * 0.13);
-      g.restore();
-      if (SKY.rain) SKY.rain.needsUpdate = true;
-      if (env.weather === 'rain' && !env.night) { G.sky.material.needsUpdate = true; env.makeEnv && env.makeEnv(SKY.rain); }
-    };
-    im.src = (G.texBase || '') + 'textures/sky.jpg';
-  }
   if (o.glow) { const gg = g.createLinearGradient(0, h * 0.38, 0, h * 0.52); gg.addColorStop(0, toAlpha0(o.glow)); gg.addColorStop(1, o.glow); g.fillStyle = gg; g.fillRect(0, h * 0.38, w, h * 0.14); }
 }, false);
 const duskDir = new T.Vector3(-0.86, 0.16, 0.48).normalize(), moonDir = new T.Vector3(0.35, 0.62, -0.7).normalize();
+// photo skies for dusk, rain and night (textures/sky_*.jpg), drawn over the painted ones once they arrive: into the
+// upper half of the dome like the day sky, with the picture's two ends cross-faded so the 360° join does not show.
+// The dusk photo has its glow in the middle (tools/textures.py) and is turned so the glow sits where the sun sets;
+// the moon is drawn again over the night photo
+const skyAt = d => ((Math.atan2(d.z, -d.x) / (2 * Math.PI)) % 1 + 1) % 1;
+const photoSky = (tex, file, o = {}) => {
+  if (location.protocol === 'file:') return tex;
+  const im = new Image();
+  im.onload = () => {
+    const c = tex.image, w = c.width, h = c.height, g = c.getContext('2d'), hh = Math.round(h * 0.512);
+    const sw = im.naturalWidth, sh = im.naturalHeight, bw = Math.max(32, Math.round(sw * 0.1));
+    const sc = document.createElement('canvas'); sc.width = sw; sc.height = sh; const sg = sc.getContext('2d'); sg.drawImage(im, 0, 0);
+    const Lt = sg.getImageData(0, 0, bw, sh), Rt = sg.getImageData(sw - bw, 0, bw, sh);
+    for (let x = 0; x < bw; x++) {
+      const wl = 0.5 + 0.5 * x / bw, wr = 1 - wl;
+      for (let y = 0; y < sh; y++) { const i = (y * bw + x) * 4, j = (y * bw + (bw - 1 - x)) * 4; for (let k = 0; k < 3; k++) { const l0 = Lt.data[i + k], r0 = Rt.data[j + k]; Lt.data[i + k] = l0 * wl + r0 * wr; Rt.data[j + k] = r0 * wl + l0 * wr; } }
+    }
+    sg.putImageData(Lt, 0, 0); sg.putImageData(Rt, sw - bw, 0);
+    // the photo's colours at its top and bottom carry on over the zenith and below the horizon
+    const avg = y0 => { const d = sg.getImageData(0, y0, sw, 2).data; let r = 0, gg = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; } const n = d.length / 4; return [r / n | 0, gg / n | 0, b / n | 0]; };
+    const top = avg(0), bot = avg(sh - 2), lo = bot.map(v => v * 0.55 | 0), css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, css(top)); bg.addColorStop(0.512, css(bot)); bg.addColorStop(0.56, css(lo)); bg.addColorStop(1, css(lo.map(v => v * 0.8 | 0)));
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    const dx = o.sun ? (skyAt(o.sun) - 0.5) * w : 0;
+    for (const ox of [-w, 0, w]) g.drawImage(sc, dx + ox, 0, w, hh);
+    const zg = g.createLinearGradient(0, 0, 0, h * 0.08); zg.addColorStop(0, css(top, 0.95)); zg.addColorStop(1, css(top, 0)); g.fillStyle = zg; g.fillRect(0, 0, w, h * 0.08);
+    if (o.moon) {
+      const mx = skyAt(o.moon) * w, my = Math.acos(o.moon.y) / Math.PI * h;
+      for (const ox of [-w, 0, w]) { const mg = g.createRadialGradient(mx + ox, my, 0, mx + ox, my, 60); mg.addColorStop(0, 'rgba(244,246,255,1)'); mg.addColorStop(0.1, 'rgba(232,236,255,.9)'); mg.addColorStop(0.35, 'rgba(150,165,215,.18)'); mg.addColorStop(1, 'rgba(120,140,200,0)'); g.fillStyle = mg; g.fillRect(mx + ox - 60, my - 60, 120, 120); }
+    }
+    tex.needsUpdate = true;
+    if (G.sky.material.map === tex) { G.sky.material.needsUpdate = true; env.makeEnv && env.makeEnv(tex); }
+  };
+  im.src = (G.texBase || '') + 'textures/' + file;
+  return tex;
+};
 const SKY = {};
 const sky = (key) => SKY[key] || (SKY[key] = key === 'day' ? X.sky
-  : key === 'dusk' ? paintSky({ grad: [[0, '#28345e'], [0.25, '#5b5a8a'], [0.4, '#d9837a'], [0.48, '#ffb46a'], [0.51, '#ffd59a'], [0.54, '#8a7a70'], [1, '#4a4540']], sun: { dir: duskDir, r: 300, c0: 'rgba(255,236,190,1)', c1: 'rgba(255,190,120,.95)', c2: 'rgba(255,140,90,.35)' }, clouds: 26, cloudY0: 0.3, cloudY1: 0.16, cloudA: 'rgba(255,190,160,.75)', cloudB: 'rgba(175,125,145,.38)' })
-  : key === 'night' ? paintSky({ grad: [[0, '#02040b'], [0.35, '#071026'], [0.47, '#16213f'], [0.5, '#3a3346'], [0.53, '#14141a'], [1, '#08080a']], stars: true, sun: { dir: moonDir, r: 70, c0: 'rgba(240,244,255,1)', c1: 'rgba(220,228,255,.9)', c2: 'rgba(120,140,200,.15)' }, glow: 'rgba(255,170,90,.22)' })
-  : key === 'rain' ? paintSky({ grad: [[0, '#6e7780'], [0.38, '#8d969e'], [0.5, '#adb5ba'], [0.53, '#8c9092'], [1, '#6a6d6e']], clouds: 45, cloudY0: 0.06, cloudY1: 0.4, cloudA: 'rgba(124,131,138,.55)', cloudB: 'rgba(148,155,161,.28)', overcastPhoto: true })
+  : key === 'dusk' ? photoSky(paintSky({ grad: [[0, '#28345e'], [0.25, '#5b5a8a'], [0.4, '#d9837a'], [0.48, '#ffb46a'], [0.51, '#ffd59a'], [0.54, '#8a7a70'], [1, '#4a4540']], sun: { dir: duskDir, r: 300, c0: 'rgba(255,236,190,1)', c1: 'rgba(255,190,120,.95)', c2: 'rgba(255,140,90,.35)' }, clouds: 26, cloudY0: 0.3, cloudY1: 0.16, cloudA: 'rgba(255,190,160,.75)', cloudB: 'rgba(175,125,145,.38)' }), 'sky_dusk.jpg', { sun: duskDir })
+  : key === 'night' ? photoSky(paintSky({ grad: [[0, '#02040b'], [0.35, '#071026'], [0.47, '#16213f'], [0.5, '#3a3346'], [0.53, '#14141a'], [1, '#08080a']], stars: true, sun: { dir: moonDir, r: 70, c0: 'rgba(240,244,255,1)', c1: 'rgba(220,228,255,.9)', c2: 'rgba(120,140,200,.15)' }, glow: 'rgba(255,170,90,.22)' }), 'sky_night.jpg', { moon: moonDir })
+  : key === 'rain' ? photoSky(paintSky({ grad: [[0, '#6e7780'], [0.38, '#8d969e'], [0.5, '#adb5ba'], [0.53, '#8c9092'], [1, '#6a6d6e']], clouds: 45, cloudY0: 0.06, cloudY1: 0.4, cloudA: 'rgba(124,131,138,.55)', cloudB: 'rgba(148,155,161,.28)' }), 'sky_overcast.jpg')
   : paintSky({ grad: [[0, '#020308'], [0.4, '#0a0f1a'], [0.5, '#2a2a30'], [0.53, '#121214'], [1, '#060607']], clouds: 40, cloudY0: 0.06, cloudY1: 0.4, cloudA: 'rgba(38,41,48,.65)', cloudB: 'rgba(28,31,36,.35)', glow: 'rgba(255,150,80,.25)' }));
 
 // ---- night: headlights, glows on other cars, street lamps with pools of light, lit windows
@@ -98,7 +119,11 @@ const WIN = {
   house: mask([[0.30, 0.28, 0.49, 0.71, 0.92], [0.51, 0.28, 0.70, 0.71, 0.88]]),
   apt: mask([[0.28, 0.18, 0.72, 0.55, 0.95], [0.06, 0.58, 0.94, 0.84, 0.24]]),
   office: mask([[0.05, 0.16, 0.23, 0.84, 0.9, '235,242,255'], [0.29, 0.16, 0.47, 0.84, 0.65, '255,232,195'], [0.53, 0.16, 0.71, 0.84, 0.92, '235,242,255'], [0.77, 0.16, 0.95, 0.84, 0.35, '255,224,180']]),
-  shop: mask([[0.03, 0.10, 0.24, 0.90, 1, '255,244,214'], [0.27, 0.10, 0.49, 0.90, 1, '255,244,214'], [0.51, 0.10, 0.73, 0.90, 1, '255,244,214'], [0.76, 0.10, 0.97, 0.90, 1, '255,244,214']])
+  shop: mask([[0.03, 0.10, 0.24, 0.90, 1, '255,244,214'], [0.27, 0.10, 0.49, 0.90, 1, '255,244,214'], [0.51, 0.10, 0.73, 0.90, 1, '255,244,214'], [0.76, 0.10, 0.97, 0.90, 1, '255,244,214']]),
+  // the second faces: the dark house's one window, the office's band of windows, the shuttered shop's glass door
+  house2: mask([[0.36, 0.34, 0.49, 0.61, 0.9], [0.51, 0.34, 0.64, 0.61, 0.82]]),
+  office2: mask([[0.0, 0.33, 1.0, 0.57, 0.75, '235,242,255']]),
+  shop2: mask([[0.78, 0.32, 0.94, 0.96, 0.8, '255,244,214']])
 };
 // player's headlights: one pair per car. They are rebuilt only for a new car (a stage start used to add a pair
 // each time, so lamps piled up, burnt people out to white at night and stayed lit, unseen but drawn, by day).
@@ -167,7 +192,7 @@ env.set = (time, weather) => {
   pools.material.opacity = dark ? (wet ? 0.5 : 0.36) : 0; pools.visible = dark;
   lampHead.material.color.copy(G.C(dark ? 0xfff0c8 : 0x8d8f90)); lampHead.material.toneMapped = !dark;
   const M = G.carMat; M.head.emissive.copy(G.C(dark ? 0xfff6e0 : 0x6a6658)); M.head.emissiveIntensity = dark ? 1.6 : 1; M.tailOff.emissive.copy(G.C(dark ? 0x5a0a06 : 0x000000));
-  for (const k of ['house', 'apt', 'office', 'shop']) { const m = G.mats[k]; if (!m) continue; m.emissiveMap = dark ? WIN[k] : null; m.emissive.copy(G.C(dark ? 0xffffff : 0x000000)); m.emissiveIntensity = dark ? (k === 'shop' ? 0.9 : 0.55) : 0; m.needsUpdate = true; }
+  for (const k of ['house', 'apt', 'office', 'shop', 'house2', 'office2', 'shop2']) { const m = G.mats[k]; if (!m) continue; m.emissiveMap = dark ? WIN[k] : null; m.emissive.copy(G.C(dark ? 0xffffff : 0x000000)); m.emissiveIntensity = dark ? (k.startsWith('shop') ? 0.9 : 0.55) : 0; m.needsUpdate = true; }
   headlights(dark || wet);
   // wet asphalt & sidewalks shine; grip drops
   const road = G.mats.road; road.roughness = wet ? 0.24 : 0.9; road.envMapIntensity = wet ? 1.45 : 0.65; road.color.copy(G.C(wet ? 0xb4b9be : 0xffffff));

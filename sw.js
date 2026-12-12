@@ -3,7 +3,7 @@
 // the fonts are kept the first time they load. On localhost (development) the network comes first, so edits
 // show at once and the cache is only the offline copy. Not used inside the Claude viewer (it allows no service
 // workers) nor from a file:// page.
-const VERSION = '95d4a0319a1d';
+const VERSION = 'a9ada71f90b8';
 const FILES = [
   'index.html',
   'manifest.json',
@@ -32,16 +32,33 @@ const FILES = [
   'textures/apartment.jpg',
   'textures/asphalt.jpg',
   'textures/block_wall.jpg',
+  'textures/far_city_1.webp',
+  'textures/far_city_2.webp',
   'textures/grass.jpg',
+  'textures/ground_concrete.jpg',
+  'textures/ground_gravel.jpg',
+  'textures/ground_vacant.jpg',
+  'textures/gutter.jpg',
   'textures/house_wall.jpg',
+  'textures/house_wall_2.jpg',
+  'textures/int_dash.jpg',
+  'textures/int_headliner.jpg',
+  'textures/int_trim.jpg',
   'textures/leaves.jpg',
   'textures/office.jpg',
+  'textures/office_2.jpg',
   'textures/paddy.jpg',
+  'textures/pole_concrete.jpg',
   'textures/roof.jpg',
   'textures/sidewalk.jpg',
   'textures/sky.jpg',
+  'textures/sky_dusk.jpg',
+  'textures/sky_night.jpg',
+  'textures/sky_overcast.jpg',
   'textures/storefront.jpg',
+  'textures/storefront_2.jpg',
   'textures/title.jpg',
+  'textures/trees.webp',
   'textures/vending.jpg',
   'textures/yard.jpg',
   'icons/apple-touch-icon.png',

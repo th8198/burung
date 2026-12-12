@@ -107,6 +107,10 @@ const WALL = [0xf3f0e8, 0xe9dfcc, 0xdcd7cf, 0xcdbb9f, 0xeae5da, 0xbcc6ca, 0xa89a
 const APT = [0xf2efe9, 0xe6ddd0, 0xd8d9d6, 0xcbb9a6, 0xe8e2d4];
 const ROOF = [0x5d6670, 0x6b5242, 0x3c3f45, 0x4f5b63, 0x7b7f86, 0x8a5040, 0x4b5a4a];
 const houseG = [], aptG = [], officeG = [], shopG = [], sidingG = [], roofG = [], flatG = [], signG = [], plinthG = [];
+const house2G = [], office2G = [], shop2G = [];   // second faces: dark metal siding, a window band in tan tiles, a closed shutter
+// a steady 0..1 for a place (the second faces and the tree kinds come from here, so the town's random numbers, and
+// with them its layout, stay as they were)
+const vary = (x, z, k) => { const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
 // wall quads around a footprint, UV running along the perimeter (tile tu x tv metres)
 function walls(list, pts, y0, y1, tu, tv, col, vOff = 0) {
   const pos = [], uv = []; let run = R() * tu;
@@ -220,7 +224,9 @@ for (const b of blds) {
   if (k !== 'c') walls(plinthG, pOut, -0.02, 0.32, 2, 2, 0x9b9890);
   if (k === 'h' || k === 'r') {
     const col = WALL[R() * WALL.length | 0], o = obb(pts), rect = o && A / o.A > 0.8 && pts.length <= 10 && o.hv > 1.6;
-    walls(houseG, pts, 0.3, H, 4, 2.9, col, -0.3 / 2.9);
+    // about a quarter are newer houses in dark metal siding (shown in its own colour)
+    if (vary(b.c[0], b.c[1], 1) < 0.26) walls(house2G, pts, 0.3, H, 4, 2.9, 0xffffff, -0.3 / 2.9);
+    else walls(houseG, pts, 0.3, H, 4, 2.9, col, -0.3 / 2.9);
     if (rect) pitched(o, H, ROOF[R() * ROOF.length | 0], col, R() < 0.55);
     else flatRoof(pts, H, 0xb3b1aa, 0.3);
   } else if (k === 'a') {
@@ -228,15 +234,17 @@ for (const b of blds) {
     flatRoof(pts, H, 0xb9b8b2, 0.65);
   } else if (k === 'c') {
     walls(plinthG, pOut, -0.02, 0.14, 2, 2, 0x8f8e88);
-    walls(shopG, pts, 0.12, Math.min(H, 3.6), 7.5, 3.48, 0xffffff, -0.12 / 3.48);
-    if (H > 3.7) walls(officeG, pts, 3.6, H, 8, 3.6, 0xe9e6df, 0);
+    // a shop that is not a convenience store has its shutter down now and then; upper floors are one of two offices
+    walls(b.shop !== 'conv' && vary(b.c[0], b.c[1], 2) < 0.35 ? shop2G : shopG, pts, 0.12, Math.min(H, 3.6), 7.5, 3.48, 0xffffff, -0.12 / 3.48);
+    if (H > 3.7) walls(vary(b.c[0], b.c[1], 3) < 0.5 ? office2G : officeG, pts, 3.6, H, 8, 3.6, 0xe9e6df, 0);
     flatRoof(pts, H, 0xb9b8b2, 0.45);
     if (b.shop === 'conv') walls(signG, pts.map(p => [p[0] + (p[0] - b.c[0]) * 0.015, p[1] + (p[1] - b.c[1]) * 0.015]), H - 0.95, H + 0.18, 6, 1.13, 0xffffff);
   } else if (k === 'i' || k === 'g') {
     walls(sidingG, pts, 0.25, H, 4, 4, k === 'g' ? 0xb8bcbe : [0xd2d6d6, 0xc0c8cc, 0xd9d2c4][R() * 3 | 0]);
     flatRoof(pts, H, 0x9a9c9c, 0.18);
   } else {
-    walls(officeG, pts, 0.3, H, 8, 3.8, [0xf1efe9, 0xe4e0d6, 0xd9dcdc][R() * 3 | 0], -0.3 / 3.8);
+    const oc = [0xf1efe9, 0xe4e0d6, 0xd9dcdc][R() * 3 | 0];
+    walls(vary(b.c[0], b.c[1], 3) < 0.5 ? office2G : officeG, pts, 0.3, H, 8, 3.8, oc, -0.3 / 3.8);
     flatRoof(pts, H, 0xb9b8b2, 0.8);
   }
 }
@@ -247,6 +255,9 @@ G.chunked(houseG, G.mats.house = G.std(0xffffff, { ...vc, map: X.house, bumpMap:
 G.chunked(aptG, G.mats.apt = G.std(0xffffff, { ...vc, map: X.apt, bumpMap: X.apt.bump, bumpScale: 0.016, roughnessMap: X.apt.rough, roughness: 1.0, envMapIntensity: 1.2 }), { cast: true });
 G.chunked(officeG, G.mats.office = G.std(0xffffff, { ...vc, map: X.office, bumpMap: X.office.bump, bumpScale: 0.014, roughnessMap: X.office.rough, roughness: 1.0, envMapIntensity: 1.3 }), { cast: true });
 G.chunked(shopG, G.mats.shop = G.std(0xffffff, { ...vc, map: X.shop, roughnessMap: X.shop.rough, roughness: 1.0, envMapIntensity: 1.35 }), { cast: true });
+G.chunked(house2G, G.mats.house2 = G.std(0xffffff, { ...vc, map: X.house2, bumpMap: X.house2.bump, bumpScale: 0.012, roughnessMap: X.house2.rough, roughness: 1.0, metalness: 0.25, envMapIntensity: 1.2 }), { cast: true });
+G.chunked(office2G, G.mats.office2 = G.std(0xffffff, { ...vc, map: X.office2, bumpMap: X.office2.bump, bumpScale: 0.014, roughnessMap: X.office2.rough, roughness: 1.0, envMapIntensity: 1.3 }), { cast: true });
+G.chunked(shop2G, G.mats.shop2 = G.std(0xffffff, { ...vc, map: X.shop2, roughnessMap: X.shop2.rough, roughness: 1.0, metalness: 0.2, envMapIntensity: 1.2 }), { cast: true });
 G.chunked(sidingG, G.std(0xffffff, { ...vc, map: X.siding, roughness: 0.58, metalness: 0.22 }), { cast: true });
 G.chunked(roofG, G.std(0xffffff, { ...vc, map: X.roof, bumpMap: X.roof.bump, bumpScale: 0.032, roughnessMap: X.roof.rough, roughness: 0.96, envMapIntensity: 0.9, side: T.DoubleSide }), { cast: true });
 G.chunked(flatG, G.std(0xffffff, { ...vc, map: X.concrete, roughness: 0.85 }), { cast: true });
@@ -307,16 +318,48 @@ G.chunked(fenceG, G.std(0xffffff, { ...vc, map: fenceTex, transparent: true, alp
 // ---- instanced props, in 200 m tiles (G.inst) so tiles off screen or far away are skipped
 const m4 = new T.Matrix4(), q = new T.Quaternion(), v3 = new T.Vector3(), sc = new T.Vector3(), up = new T.Vector3(0, 1, 0);
 const inst = (geo, mat, list, fn, cast = true, kind = 'prop', lods = null) => G.inst(geo, mat, list, fn, { cast, kind, lods });
-// trees: tapered trunk and a lumpy crown
-const trunks = [], crowns = [];
-function tree(x, z, s, y = 0) { if (G.inCourse(x, z, 1)) return; trunks.push([x, z, y, s, 2.4 * s]); crowns.push(Object.assign([x, z, y + 2.4 * s + 1.2 * s, s * 1.4], { c: [0x4e8a3c, 0x3f7a35, 0x5f9944, 0x6e9a40, 0x55803a][R() * 5 | 0] })); G.solidCircle(x, z, 0.25 * s); }
-for (const p of M.pois) if (p[0] === 'tree') tree(p[1] / 10, p[2] / 10, 0.8 + R() * 0.5);
+// trees and shrubs: photo cut-outs standing at the foot of the trunk (G.spriteTrees, textures/trees.webp). A street
+// keeps one kind along its length (ginkgo, zelkova or cherry, as in Fuchu); parks, cemeteries and the rest are mixed.
+// A file:// page has no photos and keeps the drawn trunk-and-crown trees
+const trunks = [], crowns = [], sprites = [];
+const KIND = {
+  poi: [['keyaki_1', 0.35], ['ichou', 0.25], ['sakura', 0.2], ['kusunoki', 0.2]],
+  pa: [['sakura', 0.35], ['keyaki_1', 0.25], ['kusunoki', 0.25], ['ichou', 0.1], ['matsu', 0.05]],
+  ce: [['matsu', 0.3], ['kusunoki', 0.3], ['keyaki_1', 0.2], ['sakura', 0.2]],
+  fo: [['kusunoki', 0.4], ['keyaki_1', 0.4], ['matsu', 0.2]],
+  sc: [['sakura', 0.5], ['ichou', 0.25], ['keyaki_1', 0.25]],
+  any: [['keyaki_1', 0.3], ['sakura', 0.25], ['kusunoki', 0.25], ['ichou', 0.15], ['matsu', 0.05]]
+};
+const HEIGHT = { ichou: [9, 12.5], keyaki_1: [10, 14], sakura: [6, 8.5], kusunoki: [9, 13], matsu: [4, 6.5], tsutsuji: [0.85, 1.05] };
+const pickKind = (mix, r) => { for (const [k, w] of mix) if ((r -= w) < 0) return k; return mix[mix.length - 1][0]; };
+const hex = (r, g, b) => (Math.min(255, r * 255 | 0) << 16) | (Math.min(255, g * 255 | 0) << 8) | Math.min(255, b * 255 | 0);
+// each picture a little lighter or darker, warmer or cooler, and half of them mirrored
+const sprite = (x, z, y, sp, h) => { const t = 0.9 + vary(x, z, 6) * 0.18; sprites.push({ x, z, y, sp, h, flip: vary(x, z, 7) < 0.5, c: hex(t * (0.97 + vary(x, z, 8) * 0.06), t, t * (0.95 + vary(x, z, 9) * 0.06)) }); };
+// (one random draw per tree, as the drawn trees had, so everything placed after them stays where it was)
+function tree(x, z, s, y = 0, kind = 'keyaki_1', scale = 1) {
+  if (G.inCourse(x, z, 1)) return;
+  trunks.push([x, z, y, s, 2.4 * s]); crowns.push(Object.assign([x, z, y + 2.4 * s + 1.2 * s, s * 1.4], { c: [0x4e8a3c, 0x3f7a35, 0x5f9944, 0x6e9a40, 0x55803a][R() * 5 | 0] }));
+  const sp = kind === 'ichou' ? (vary(x, z, 4) < 0.5 ? 'ichou_1' : 'ichou_2') : kind, [h0, h1] = HEIGHT[kind];
+  sprite(x, z, y, sp, (h0 + (h1 - h0) * vary(x, z, 5)) * scale);
+  G.solidCircle(x, z, G.noPhotos ? 0.25 * s : kind === 'matsu' ? 0.22 : 0.3);
+}
+// a clipped azalea (only with photos)
+function shrub(x, z, y = 0) { if (G.noPhotos || G.inCourse(x, z, 1)) return; sprite(x, z, y, 'tsutsuji', 0.85 + vary(x, z, 5) * 0.2); G.solidCircle(x, z, 0.45); }
+for (const p of M.pois) if (p[0] === 'tree') { const x = p[1] / 10, z = p[2] / 10, s = 0.8 + R() * 0.5; tree(x, z, s, 0, pickKind(KIND.poi, vary(x, z, 2)), 0.75 + (s - 0.8) * 0.5); }
+const at = (e, s, u) => { const p = G.polyAt(e.mid, e.midCum, s), [lx, lz] = G.leftOf(p.dx, p.dz); return [p.x + lx * u, p.z + lz * u]; };
 for (const e of net.edges) {
   if (e.rank < 4) continue;
-  if (e.median) for (let s = 10 + R() * 6; s < e.mlen - 10; s += 13 + R() * 4) { const p = G.polyAt(e.mid, e.midCum, s), [lx, lz] = G.leftOf(p.dx, p.dz), u = -(e.W / 2 + 0.75); tree(p.x + lx * u, p.z + lz * u, 0.6 + R() * 0.15, 0.15); }
+  const kind = ['ichou', 'keyaki_1', 'ichou', 'sakura', 'keyaki_1'][vary(e.id, e.rank, 1) * 5 | 0];
+  if (e.median) {
+    for (let s = 10 + R() * 6; s < e.mlen - 10; s += 13 + R() * 4) { const [x, z] = at(e, s, -(e.W / 2 + 0.75)); tree(x, z, 0.6 + R() * 0.15, 0.15, kind, 0.7); }
+    for (let s = 3; s < e.mlen - 3; s += 2.2) { const [x, z] = at(e, s, -(e.W / 2 + 0.75)); shrub(x, z, 0.15); }
+  }
   for (const side of [1, -1]) {
     const sw = side > 0 ? e.sw[0] : e.sw[1]; if (sw < 2) continue;
-    for (let s = 8 + R() * 6; s < e.mlen - 8; s += 10 + R() * 3) { const p = G.polyAt(e.mid, e.midCum, s), [lx, lz] = G.leftOf(p.dx, p.dz), u = side * (e.W / 2 + sw - 0.7); tree(p.x + lx * u, p.z + lz * u, 0.75 + R() * 0.2, 0.15); }
+    const u = side * (e.W / 2 + sw - 0.7), row = [];
+    for (let s = 8 + R() * 6; s < e.mlen - 8; s += 10 + R() * 3) { const [x, z] = at(e, s, u); tree(x, z, 0.75 + R() * 0.2, 0.15, kind); row.push(s); }
+    // azaleas in the planting strip between the street trees
+    for (let i = 1; i < row.length; i++) for (let s = row[i - 1] + 2.6; s < row[i] - 2.4; s += 2.4) { const [x, z] = at(e, s, u); shrub(x, z, 0.15); }
   }
 }
 // park, forest and cemetery planting; graves in tidy rows
@@ -332,7 +375,7 @@ for (const a of G.areaPolys) {
     if (!G.inPoly(a.pts, x, z)) continue;
     const loc = net.locate(x, z); if (loc.kind !== 'off' || (loc.e && Math.abs(loc.u) < loc.e.W / 2 + 2.5)) continue;
     if (nearBuilding(x, z, 1)) continue;
-    tree(x, z, 0.9 + R() * 0.9); k++; treeBudget--;
+    const s = 0.9 + R() * 0.9; tree(x, z, s, 0, pickKind(KIND[a.k] || KIND.any, vary(x, z, 2)), 0.8 + (s - 0.9) * 0.3); k++; treeBudget--;
   }
   if (a.k === 'ce' && graves.length < 7000) {
     const A2 = Math.min(A, 9000), cnt = Math.round(A2 / 9);
@@ -345,45 +388,51 @@ for (const a of G.areaPolys) {
     }
   }
 }
-const trunkGeo = T.BufferGeometryUtils.mergeBufferGeometries([
-  new T.CylinderGeometry(0.095, 0.175, 1, 10).translate(0, 0.5, 0),
-  new T.CylinderGeometry(0.055, 0.09, 0.55, 8).rotateZ(0.52).translate(-0.14, 1.12, 0.04),
-  new T.CylinderGeometry(0.05, 0.085, 0.52, 8).rotateZ(-0.48).rotateY(1.1).translate(0.11, 1.1, -0.09)
-]);
-inst(trunkGeo, G.std(0x5e4a3b, { roughness: 0.92 }), trunks, ([x, z, y, s, h]) => m4.compose(v3.set(x, y, z), q.setFromAxisAngle(up, (x * 5 + z * 9) % 6.28), sc.set(s, h, s)), true, 'tree');
-// organic multi-lobe smooth-shaded foliage canopy with hemispherical dome normals & self-shadow AO gradient, in
-// three levels of detail (about 1900, 480 and 120 triangles): near, middle and far
-const makeCrown = detail => {
-  const lobes = [[0, 0.16, 0, 0.96], [0.64, -0.14, 0.24, 0.75], [-0.58, -0.06, -0.34, 0.78], [0.16, -0.2, -0.6, 0.7], [-0.34, 0.34, 0.46, 0.68], [0.42, 0.28, -0.32, 0.66]];
-  const g = T.BufferGeometryUtils.mergeBufferGeometries(lobes.map(([x, y, z, r]) => {
-    const lg = new T.IcosahedronGeometry(r, detail).toNonIndexed(), p = lg.attributes.position;
+if (G.noPhotos) {
+  const trunkGeo = T.BufferGeometryUtils.mergeBufferGeometries([
+    new T.CylinderGeometry(0.095, 0.175, 1, 10).translate(0, 0.5, 0),
+    new T.CylinderGeometry(0.055, 0.09, 0.55, 8).rotateZ(0.52).translate(-0.14, 1.12, 0.04),
+    new T.CylinderGeometry(0.05, 0.085, 0.52, 8).rotateZ(-0.48).rotateY(1.1).translate(0.11, 1.1, -0.09)
+  ]);
+  inst(trunkGeo, G.std(0x5e4a3b, { roughness: 0.92 }), trunks, ([x, z, y, s, h]) => m4.compose(v3.set(x, y, z), q.setFromAxisAngle(up, (x * 5 + z * 9) % 6.28), sc.set(s, h, s)), true, 'tree');
+  // organic multi-lobe smooth-shaded foliage canopy with hemispherical dome normals & self-shadow AO gradient, in
+  // three levels of detail (about 1900, 480 and 120 triangles): near, middle and far
+  const makeCrown = detail => {
+    const lobes = [[0, 0.16, 0, 0.96], [0.64, -0.14, 0.24, 0.75], [-0.58, -0.06, -0.34, 0.78], [0.16, -0.2, -0.6, 0.7], [-0.34, 0.34, 0.46, 0.68], [0.42, 0.28, -0.32, 0.66]];
+    const g = T.BufferGeometryUtils.mergeBufferGeometries(lobes.map(([x, y, z, r]) => {
+      const lg = new T.IcosahedronGeometry(r, detail).toNonIndexed(), p = lg.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i);
+        const h = Math.sin(vx * 7.3 + vy * 11.7 + vz * 9.1 + x * 3.7) * 43758.5;
+        const k = 0.88 + (h - Math.floor(h)) * 0.22;
+        p.setXYZ(i, vx * k + x, vy * k * 0.88 + y, vz * k + z);
+      }
+      lg.computeVertexNormals(); lg.deleteAttribute('uv'); return lg;
+    }));
+    const p = g.attributes.position, n = g.attributes.normal, uvs = new Float32Array(p.count * 2), cols = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) {
       const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i);
-      const h = Math.sin(vx * 7.3 + vy * 11.7 + vz * 9.1 + x * 3.7) * 43758.5;
-      const k = 0.88 + (h - Math.floor(h)) * 0.22;
-      p.setXYZ(i, vx * k + x, vy * k * 0.88 + y, vz * k + z);
+      // blend smooth outward dome normal with local normal so foliage catches lush volumetric sunlight without harsh dark triangles
+      let dx = vx, dy = vy + 0.68, dz = vz; const dl = hyp(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
+      let nx = dx * 0.76 + n.getX(i) * 0.24, ny = dy * 0.76 + n.getY(i) * 0.24, nz = dz * 0.76 + n.getZ(i) * 0.24;
+      const nl = hyp(nx, ny, nz) || 1; n.setXYZ(i, nx / nl, ny / nl, nz / nl);
+      uvs[i * 2] = (vx + vz * 0.4) * 0.95; uvs[i * 2 + 1] = (vy + vz * 0.6) * 0.95;
+      const ao = Math.max(0.58, Math.min(1.12, 0.84 + vy * 0.24 + (hyp(vx, vz) - 0.6) * 0.14));
+      cols[i * 3] = ao * 0.98; cols[i * 3 + 1] = ao * 1.02; cols[i * 3 + 2] = ao * 0.92;
     }
-    lg.computeVertexNormals(); lg.deleteAttribute('uv'); return lg;
-  }));
-  const p = g.attributes.position, n = g.attributes.normal, uvs = new Float32Array(p.count * 2), cols = new Float32Array(p.count * 3);
-  for (let i = 0; i < p.count; i++) {
-    const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i);
-    // blend smooth outward dome normal with local normal so foliage catches lush volumetric sunlight without harsh dark triangles
-    let dx = vx, dy = vy + 0.68, dz = vz; const dl = hyp(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
-    let nx = dx * 0.76 + n.getX(i) * 0.24, ny = dy * 0.76 + n.getY(i) * 0.24, nz = dz * 0.76 + n.getZ(i) * 0.24;
-    const nl = hyp(nx, ny, nz) || 1; n.setXYZ(i, nx / nl, ny / nl, nz / nl);
-    uvs[i * 2] = (vx + vz * 0.4) * 0.95; uvs[i * 2 + 1] = (vy + vz * 0.6) * 0.95;
-    const ao = Math.max(0.58, Math.min(1.12, 0.84 + vy * 0.24 + (hyp(vx, vz) - 0.6) * 0.14));
-    cols[i * 3] = ao * 0.98; cols[i * 3 + 1] = ao * 1.02; cols[i * 3 + 2] = ao * 0.92;
-  }
-  g.setAttribute('uv', new T.BufferAttribute(uvs, 2));
-  g.setAttribute('color', new T.BufferAttribute(cols, 3));
-  return g;
-};
-const crownLods = [2, 1, 0].map(makeCrown), crownGeo = crownLods[0];
-G.crownGeo = crownGeo; G.crownLods = crownLods; G.trunkGeo = trunkGeo;
-inst(crownGeo, G.std(0xffffff, { map: X.leaf, vertexColors: true, roughness: 0.86, envMapIntensity: 0.55 }), crowns, ([x, z, y, s]) => m4.compose(v3.set(x, y, z), q.setFromAxisAngle(up, (x * 7 + z * 3) % 6.28), sc.set(s, s * 0.88, s)), true, 'tree', crownLods);
-inst(new T.CircleGeometry(1.45, 14).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: X.shadow, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), trunks, ([x, z, y, s]) => m4.compose(v3.set(x, y + 0.018, z), q.identity(), sc.set(s * 1.35, 1, s * 1.35)), false, 'tree');
+    g.setAttribute('uv', new T.BufferAttribute(uvs, 2));
+    g.setAttribute('color', new T.BufferAttribute(cols, 3));
+    return g;
+  };
+  const crownLods = [2, 1, 0].map(makeCrown), crownGeo = crownLods[0];
+  G.crownGeo = crownGeo; G.crownLods = crownLods; G.trunkGeo = trunkGeo;
+  inst(crownGeo, G.std(0xffffff, { map: X.leaf, vertexColors: true, roughness: 0.86, envMapIntensity: 0.55 }), crowns, ([x, z, y, s]) => m4.compose(v3.set(x, y, z), q.setFromAxisAngle(up, (x * 7 + z * 3) % 6.28), sc.set(s, s * 0.88, s)), true, 'tree', crownLods);
+  inst(new T.CircleGeometry(1.45, 14).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: X.shadow, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), trunks, ([x, z, y, s]) => m4.compose(v3.set(x, y + 0.018, z), q.identity(), sc.set(s * 1.35, 1, s * 1.35)), false, 'tree');
+} else {
+  G.spriteTrees(sprites);
+  // a soft shade under each crown or shrub, for when shadows are off or far away
+  inst(new T.CircleGeometry(1.45, 14).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: X.shadow, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), sprites, t => { const r = t.h * G.TREE_ATLAS[t.sp][4] * (t.sp === 'tsutsuji' ? 0.36 : 0.26) / 1.45; return m4.compose(v3.set(t.x, (t.y || 0) + 0.018, t.z), q.identity(), sc.set(r, 1, r)); }, false, 'tree');
+}
 inst(new T.BoxGeometry(0.75, 1.25, 0.32).translate(0, 0.62, 0), G.std(0x8f918f, { roughness: 0.4, metalness: 0.1 }), graves, ([x, z, r]) => m4.compose(v3.set(x, 0, z), q.setFromAxisAngle(up, r < 0.5 ? 0 : 0.02), sc.set(1, 0.85 + r * 0.4, 1)), false);
 inst(new T.BoxGeometry(1.6, 0.25, 2.0).translate(0, 0.12, 0.3), G.std(0xb5b2aa, { map: X.concrete }), graves, ([x, z]) => m4.compose(v3.set(x, 0, z), q.identity(), sc.set(1, 1, 1)), false);
 
@@ -409,8 +458,10 @@ for (const e of net.edges) {
     prev = [x, z];
   }
 }
-const concM = G.std(0xa9a8a1, { map: X.concrete, roughness: 0.75 });
-inst(new T.CylinderGeometry(0.14, 0.2, 1, 10), concM, poles, ([x, z]) => m4.compose(v3.set(x, 5.15, z), q.identity(), sc.set(1, 10.3, 1)));
+// spun-concrete poles: the photo about 2 m to a repeat up the 10.3 m pole, once round it
+X.pole.repeat.set(1, 5);
+const poleM = G.std(0xe4e3dc, { map: X.pole, bumpMap: X.pole.bump, bumpScale: 0.008, roughness: 0.86 });
+inst(new T.CylinderGeometry(0.14, 0.2, 1, 10), poleM, poles, ([x, z]) => m4.compose(v3.set(x, 5.15, z), q.identity(), sc.set(1, 10.3, 1)));
 inst(new T.BoxGeometry(1.6, 0.1, 0.1), G.std(0x6e6d68, { metalness: 0.4, roughness: 0.6 }), arms, ([x, z, a]) => m4.compose(v3.set(x, 9.2, z), q.setFromAxisAngle(up, a + PI / 2), sc.set(1, 1, 1)));
 inst(new T.CylinderGeometry(0.32, 0.32, 0.9, 12), G.std(0x8d9296, { metalness: 0.5, roughness: 0.45 }), trans, ([x, z]) => m4.compose(v3.set(x, 7.9, z), q.identity(), sc.set(1, 1, 1)));
 { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(wire, 3)); scene.add(new T.LineSegments(g, new T.LineBasicMaterial({ color: G.C(0x26272a) }))); }

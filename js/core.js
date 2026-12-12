@@ -102,12 +102,61 @@ G.inst = (geo, mat, list, fn, opt = {}) => {
     const lods = opt.lods ? opt.lods.map(l => share(l, sphere)) : null;
     const im = new T.InstancedMesh(lods ? lods[0] : share(geo, sphere), mat, idx.length);
     idx.forEach((i, k) => { im.instanceMatrix.array.set(all.subarray(i * 16, i * 16 + 16), k * 16); if (list[i].c !== undefined) im.setColorAt(k, col.copy(G.C(list[i].c))); });
+    // values each copy's shader reads (which picture of an atlas, ...): opt.attrs [{ name, size, get(item) }]
+    for (const a of opt.attrs || []) { const arr = new Float32Array(idx.length * a.size); idx.forEach((i, k) => arr.set(a.get(list[i]), k * a.size)); im.geometry.setAttribute(a.name, new T.InstancedBufferAttribute(arr, a.size)); }
+    if (opt.depth) im.customDepthMaterial = opt.depth;
     // (three r128 leaves an InstancedMesh out of frustum culling; each tile here has its own true bounding sphere)
     im.frustumCulled = true; im.castShadow = opt.cast !== false; im.receiveShadow = true; (opt.parent || G.scene).add(im);
     G.lodAdd(im, opt.kind || 'prop', lods); out.push(im);
   }
   return out;
 };
+// ---- photo cut-outs standing up (trees, shrubs): one quad each (G.SPRITE_GEO), turned about its upright to face the
+// camera, and in the shadow pass the sun, so the shadow is the whole tree. aRect picks the picture in the atlas
+// (u0, v0, u1, v1; mirrored when u1 < u0); the instance matrix holds the foot of the trunk and the width / height.
+// The normal bends round the crown, so a tree has a lit side and a shade side. (The camera is found from
+// modelViewMatrix: the shadow pass sets no cameraPosition for depth materials.)
+const SPRITE_FN = `
+attribute vec4 aRect;
+void bbFrame(out vec3 C, out vec3 S, out vec3 to, out vec3 right) {
+  S = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+  C = instanceMatrix[3].xyz;
+  mat3 r = mat3(modelViewMatrix); vec3 t = modelViewMatrix[3].xyz;
+  vec3 cam = -vec3(dot(r[0], t), dot(r[1], t), dot(r[2], t));
+  to = cam - C; to.y = 0.0; to = dot(to, to) > 1e-6 ? normalize(to) : vec3(0.0, 0.0, 1.0);
+  right = vec3(to.z, 0.0, -to.x);
+}`;
+const spritePatch = (sh, lit) => {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + SPRITE_FN)
+    .replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_UV\n\tvUv = mix(aRect.xy, aRect.zw, uv);\n#endif')
+    .replace('#include <begin_vertex>', 'vec3 bC, bS, bTo, bR; bbFrame(bC, bS, bTo, bR);\nvec3 transformed = vec3(bR.x * position.x, position.y, bR.z * position.x);' +
+      // the shadow card stands half its width back from the sun, so the card the camera sees never falls in its own shade
+      (lit ? '' : '\ntransformed -= bTo * 0.5;'));
+  // (scaled by the copy's size here, so the instance matrix's scaling of normals leaves the direction as it is)
+  if (lit) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>',
+    'vec3 nC, nS, nTo, nR; bbFrame(nC, nS, nTo, nR);\nvec3 objectNormal = normalize(nTo * 0.6 + nR * position.x * 1.2 + vec3(0.0, (position.y - 0.45) * 0.9, 0.0)) * nS;');
+  // mipmaps thin the leaves with distance: lift the alpha a little before the cut
+  sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', 'diffuseColor.a = clamp(diffuseColor.a * 1.6, 0.0, 1.0);\n#include <alphatest_fragment>');
+};
+G.SPRITE_GEO = new T.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+G.spriteMats = map => {
+  const m = G.std(0xffffff, { map, alphaTest: 0.5, side: T.DoubleSide, roughness: 0.92, metalness: 0, envMapIntensity: 0.45 });
+  m.onBeforeCompile = sh => spritePatch(sh, true); m.customProgramCacheKey = () => 'sprite';
+  const d = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map, alphaTest: 0.5, side: T.DoubleSide });
+  d.onBeforeCompile = sh => spritePatch(sh, false); d.customProgramCacheKey = () => 'spriteDepth';
+  return [m, d];
+};
+// trees: { x, z, y, sp (species in G.TREE_ATLAS), h (height), flip, c (tint) } -> instanced sprites in 200 m tiles
+G.spriteTrees = (list, opt = {}) => {
+  if (!list.length) return [];
+  if (!G.treeMats) G.treeMats = G.spriteMats(G.T.trees);
+  const A = G.TREE_ATLAS, m4 = new T.Matrix4(), q = new T.Quaternion(), p = new T.Vector3(), s = new T.Vector3();
+  return G.inst(G.SPRITE_GEO, G.treeMats[0], list, t => m4.compose(p.set(t.x, t.y || 0, t.z), q, s.set(t.h * A[t.sp][4], t.h, t.h * A[t.sp][4])), {
+    kind: opt.kind || 'tree', cast: opt.cast !== false, parent: opt.parent, depth: G.treeMats[1], margin: 20,
+    attrs: [{ name: 'aRect', size: 4, get: t => { const r = A[t.sp]; return t.flip ? [r[2], r[1], r[0], r[3]] : [r[0], r[1], r[2], r[3]]; } }]
+  });
+};
+
 // raw triangle soup -> geometry: pos [x,y,z,...], uv [u,v,...], optional colour per vertex
 G.soup = (pos, uv, col) => {
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
@@ -166,6 +215,12 @@ function buildPbrMaps(srcImg, kind, bumpTex, roughTex) {
         rv = Math.max(175, Math.min(246, 236 - (lum - 85) * 0.45));
       } else if (kind === 'roof') {
         rv = Math.max(115, Math.min(205, 172 - (lum - 110) * 0.4));
+      } else if (kind === 'house2') {
+        // dark ribbed metal siding (half matte) round one black-framed frosted window
+        rv = lum > 150 ? 40 : lum < 40 ? 120 : 150;
+      } else if (kind === 'shutter') {
+        // a closed roll-up shutter of painted steel, a glass door at the right end, a plain wall band along the top
+        rv = u > 0.82 && v > 0.12 && v < 0.88 ? (lum < 120 ? 25 : 70) : v < 0.1 ? 215 : 135;
       }
       d[i] = d[i + 1] = d[i + 2] = rv | 0; d[i + 3] = 255;
     }
@@ -200,8 +255,26 @@ X.grass = G.photo('grass.jpg', '#5b7f3c', () => G.tex(256, 256, (g, w, h) => { g
 X.leaf = G.photo('leaves.jpg', '#3f6a2e', () => G.tex(128, 128, (g, w, h) => { g.fillStyle = '#4c7a34'; g.fillRect(0, 0, w, h); noise(g, w, h, 4000, 30, 130, 3, 0.6, [10, 55, -15]); }));
 X.paddy = G.photo('paddy.jpg', '#7e8a5c', () => G.tex(256, 256, (g, w, h) => { g.fillStyle = '#9b8f6e'; g.fillRect(0, 0, w, h); g.fillStyle = '#6f9a43'; g.fillRect(8, 8, w - 16, h - 16); }));
 X.earth = G.photo('yard.jpg', '#7d7b74', () => G.tex(256, 256, (g, w, h) => { g.fillStyle = '#8a857a'; g.fillRect(0, 0, w, h); noise(g, w, h, 15000, 80, 170, 1.6, 0.5); }), { bump: true });
+// the second photo set: gravel parking, vacant lots and concrete driveways, the gutter along small streets, utility
+// poles, the cabin (dashboard, trims, headliner) and a dark metal-siding house; trees and the far skylines are cut-outs
+const noisy = (c, lo, hi) => () => G.tex(256, 256, (g, w, h) => { g.fillStyle = c; g.fillRect(0, 0, w, h); noise(g, w, h, 12000, lo, hi, 1.4, 0.5); });
+X.gravel = G.photo('ground_gravel.jpg', '#7f7e79', noisy('#7f7e79', 70, 165), { bump: true });
+X.vacant = G.photo('ground_vacant.jpg', '#8d7f65', noisy('#8d7f65', 80, 150), { bump: true });
+X.slab = G.photo('ground_concrete.jpg', '#b5b2aa', noisy('#b5b2aa', 150, 210), { bump: true });
+X.gutter = G.photo('gutter.jpg', '#8a8984', noisy('#8a8984', 90, 170), { bump: true });
+X.pole = G.photo('pole_concrete.jpg', '#aaa9a2', noisy('#aaa9a2', 140, 200), { bump: true });
+X.dash = G.photo('int_dash.jpg', '#2c2e32', noisy('#2c2e32', 30, 60), { bump: true });
+X.trimTex = G.photo('int_trim.jpg', '#b8b4ac', noisy('#b8b4ac', 160, 200));
+X.lining = G.photo('int_headliner.jpg', '#c3bcaf', noisy('#c3bcaf', 170, 205));
+X.house2 = G.photo('house_wall_2.jpg', '#3d3f42', () => G.tex(256, 192, (g, w, h) => { g.fillStyle = '#3d3f42'; g.fillRect(0, 0, w, h); for (let x = 0; x < w; x += 8) { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x, 0, 2, h); } g.fillStyle = '#16181a'; g.fillRect(92, 62, 72, 60); g.fillStyle = '#c9ced1'; g.fillRect(96, 66, 64, 52); }), { bump: true, rough: true, pbr: 'house2' });
+// (transparent until loaded; on a file:// page there are none, and props.js keeps the drawn trees)
+X.trees = G.photo('trees.webp', 'rgba(0,0,0,0)', null, { wrap: false });
+X.far = ['far_city_1.webp', 'far_city_2.webp'].map(f => { const t = G.photo(f, 'rgba(0,0,0,0)', null); t.wrapT = T.ClampToEdgeWrapping; return t; });
+// where each picture sits in trees.webp (u0, v0, u1, v1 and width / height), as tools/textures.py prints it
+G.TREE_ATLAS = { ichou_1: [0.0, 0.67285, 0.1582, 1.0, 0.4836], ichou_2: [0.16211, 0.67285, 0.31689, 1.0, 0.4731], keyaki_1: [0.3208, 0.67285, 0.60352, 1.0, 0.8642], matsu: [0.60742, 0.67285, 0.92969, 1.0, 0.9851], sakura: [0.0, 0.3418, 0.44385, 0.66895, 1.3567], kusunoki: [0.44775, 0.3418, 0.7959, 0.66895, 1.0642], tsutsuji: [0.0, 0.01074, 0.63281, 0.33789, 1.9343] };
 
-// house plots between buildings: concrete/gravel with softly feathered patches of lawn and earth (no sharp ellipse edges)
+// the ground between roads and buildings: gravel (drawn at its own size, about 2.75 m to a picture, 22 m to a repeat)
+// with soft patches of weedy soil and lawn and a few concrete driveway slabs; painted the old way on a file:// page
 X.lot = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d');
   const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.anisotropy = 16;
@@ -213,26 +286,47 @@ X.lot = (() => {
     for (let k = 0; k < 6; k++) { const p = (k + 0.5) * (1024 / 6) | 0; g.fillRect(p, 0, 2, 1024); g.fillRect(0, p, 1024, 2); }
   };
   paintBase();
+  // its own random numbers: the pictures arrive later, and the town's layout must not depend on when
+  const LR = (() => { let s = 90217; return () => (s = s * 16807 % 2147483647) / 2147483647; })();
+  const around = (x, y, r, f) => { for (const ox of [-1024, 0, 1024]) for (const oy of [-1024, 0, 1024]) if (!(x + ox + r < -40 || x + ox - r > 1064 || y + oy + r < -40 || y + oy - r > 1064)) f(x + ox, y + oy); };
   const softPatch = (img, n, r0, r1) => {
     const sc = document.createElement('canvas'); sc.width = sc.height = 384; const sg = sc.getContext('2d');
     for (let k = 0; k < n; k++) {
-      const x = R() * 1024, y = R() * 1024, rx = r0 + R() * (r1 - r0), ry = r0 + R() * (r1 - r0), rot = R() * 3.14;
+      const x = LR() * 1024, y = LR() * 1024, rx = r0 + LR() * (r1 - r0), ry = r0 + LR() * (r1 - r0), rot = LR() * 3.14;
       sg.globalCompositeOperation = 'source-over'; sg.clearRect(0, 0, 384, 384);
       sg.drawImage(img, 0, 0, 384, 384);
       sg.globalCompositeOperation = 'destination-in';
       const mg = sg.createRadialGradient(192, 192, 36, 192, 192, 186);
       mg.addColorStop(0, 'rgba(0,0,0,0.92)'); mg.addColorStop(0.55, 'rgba(0,0,0,0.68)'); mg.addColorStop(1, 'rgba(0,0,0,0)');
       sg.fillStyle = mg; sg.fillRect(0, 0, 384, 384);
-      for (const ox of [-1024, 0, 1024]) for (const oy of [-1024, 0, 1024]) {
-        if (x + ox + rx < -40 || x + ox - rx > 1064 || y + oy + ry < -40 || y + oy - ry > 1064) continue;
-        g.save(); g.translate(x + ox, y + oy); g.rotate(rot); g.drawImage(sc, -rx, -ry, rx * 2, ry * 2); g.restore();
-      }
+      around(x, y, Math.max(rx, ry), (px, py) => { g.save(); g.translate(px, py); g.rotate(rot); g.drawImage(sc, -rx, -ry, rx * 2, ry * 2); g.restore(); });
+    }
+  };
+  // concrete driveway slabs: the slab photo at 256 px (5.5 m) to a picture, with a thin dark joint round each slab
+  const slabs = (img, n) => {
+    const pat = g.createPattern(img, 'repeat'); if (pat.setTransform) pat.setTransform(new DOMMatrix().scale(256 / img.naturalWidth));
+    for (let k = 0; k < n; k++) {
+      const x = LR() * 1024, y = LR() * 1024, w = 110 + LR() * 150, h = 150 + LR() * 140, rot = LR() < 0.5 ? 0 : Math.PI / 2;
+      around(x, y, Math.max(w, h) / 2 + 4, (px, py) => {
+        g.save(); g.translate(px, py); g.rotate(rot);
+        g.fillStyle = 'rgba(40,38,34,.35)'; g.fillRect(-w / 2 - 2, -h / 2 - 2, w + 4, h + 4);
+        g.fillStyle = pat; g.fillRect(-w / 2, -h / 2, w, h); g.restore();
+      });
     }
   };
   if (location.protocol !== 'file:') {
-    const a = new Image(), b = new Image(); let n = 0;
-    const done = () => { if (++n < 2) return; softPatch(b, 22, 95, 230); softPatch(a, 20, 75, 185); t.needsUpdate = true; };
-    a.onload = b.onload = done; a.src = (G.texBase || '') + 'textures/grass.jpg'; b.src = (G.texBase || '') + 'textures/yard.jpg';
+    const names = ['ground_gravel.jpg', 'ground_vacant.jpg', 'grass.jpg', 'ground_concrete.jpg'], ims = names.map(() => new Image()); let n = 0;
+    const ok = im => im.naturalWidth > 0;
+    const done = () => {
+      if (++n < ims.length) return;
+      const [gravel, vacant, grass, slab] = ims;
+      if (ok(gravel)) for (let x = 0; x < 1024; x += 128) for (let y = 0; y < 1024; y += 128) g.drawImage(gravel, x, y, 128, 128);
+      if (ok(vacant)) softPatch(vacant, 16, 90, 220);
+      if (ok(grass)) softPatch(grass, 14, 70, 170);
+      if (ok(slab)) slabs(slab, 7);
+      t.needsUpdate = true;
+    };
+    ims.forEach((im, i) => { im.onload = im.onerror = done; im.src = (G.texBase || '') + 'textures/' + names[i]; });
   } else {
     blot(g, 1024, 1024, 24, 'rgba(92,126,62,.52)', 'rgba(118,112,98,.45)', 70, 180);
   }
@@ -263,6 +357,9 @@ const paintShop = () => G.tex(512, 256, (g, w, h) => {
   g.fillStyle = '#c8ccd0'; g.fillRect(0, 232, w, 24);
 });
 X.shop = G.photo('storefront.jpg', '#cfd6dc', paintShop, { rough: true, pbr: 'shop' });
+// second faces for offices (a band of windows in tan tiles) and shops (a closed shutter)
+X.office2 = G.photo('office_2.jpg', '#c8b79a', paintOffice, { bump: true, rough: true, pbr: 'office' });
+X.shop2 = G.photo('storefront_2.jpg', '#b8b7b1', paintShop, { rough: true, pbr: 'shutter' });
 const paintVendFront = () => G.tex(256, 512, (g, w, h) => {
   g.fillStyle = '#f3f4f5'; g.fillRect(0, 0, w, h);
   g.fillStyle = '#1b2228'; g.fillRect(18, 26, w - 36, 248);
