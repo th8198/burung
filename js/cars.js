@@ -5,53 +5,61 @@
 const T = THREE, X = G.T, U = T.BufferGeometryUtils, PI = Math.PI;
 // f: metres from the front bumper; y: metres above the road. prof runs front-bottom, over the roof, to rear-bottom.
 G.CARS = {
-  nbox: { generic: G.L('하이트 왜건 K', 'トールワゴン軽'), name: 'N-BOX', maker: G.L('혼다', 'ホンダ'), type: G.L('경차 · 키 큰 왜건', '軽自動車・スーパーハイト'), blurb: G.L('일본에서 제일 많이 팔리는 경차. 시트가 높고 차가 작아서 초보에게 제일 편해요.', '日本でいちばん売れている軽。座る位置が高く車が小さいので、いちばん運転しやすい一台です。'), kei: true,
+  nbox: { generic: G.L('하이트 왜건 K', 'トールワゴン（軽）'), name: 'N-BOX', maker: G.L('혼다', 'ホンダ'), type: G.L('경차 · 키 큰 왜건', '軽自動車・スーパーハイト'), blurb: G.L('일본에서 제일 많이 팔리는 경차. 시트가 높고 차가 작아서 초보에게 제일 편해요.', '背の高い軽自動車。座る位置が高く車が小さいので、いちばん運転しやすい一台です。'), kei: true,
     L: 3.395, W: 1.475, H: 1.79, wb: 2.52, fo: 0.56, tr: 0.285, tw: 0.155, sill: 0.30,
     prof: [[0.04, 0.26], [0, 0.42], [0.01, 0.62], [0.05, 0.78], [0.18, 0.88], [0.5, 0.98], [0.66, 1.03], [1.05, 1.62], [1.22, 1.765], [1.35, 1.79], [3.2, 1.79], [3.34, 1.76], [3.385, 1.62], [3.395, 1.05], [3.39, 0.62], [3.37, 0.4], [3.33, 0.26]],
     belt: [[0.66, 1.03], [3.385, 1.1]], roof: [1.3, 3.22], pillars: [1.72, 2.86], tumble: 0.05, taperF: 0.07, taperR: 0.05, noseC: 0.12, tailC: 0.04,
     head: [{ x: 0.5, y: 0.8, w: 0.3, h: 0.17, r: 0.07 }], grille: [{ y: 0.79, w: 0.46, h: 0.1 }, { y: 0.44, w: 0.8, h: 0.14 }], tail: [{ x: 0.66, y: 1.08, w: 0.12, h: 0.46 }], plateF: 0.6, plateR: 0.62,
+    gen: { head: [{ x: 0.47, y: 0.84, w: 0.36, h: 0.1, r: 0.03, slant: 0.12 }], grille: [{ y: 0.82, w: 0.5, h: 0.05 }, { y: 0.46, w: 0.66, h: 0.2 }], tail: [{ x: 0.6, y: 0.92, w: 0.18, h: 0.2, r: 0.04 }] },
     colors: [0xf2f1ec, 0x1c1d20, 0xa9cbbd, 0x7b5d47, 0xd9cfba, 0x8c1f28], kw: 43, kg: 910, turn: 4.5, gears: 0, eye: [0.33, 1.46, 1.8], rank: '★☆☆' },
   yaris: { generic: G.L('콤팩트 해치', 'コンパクトハッチ'), name: G.L('야리스 Yaris', 'ヤリス'), maker: G.L('토요타', 'トヨタ'), type: G.L('소형 해치백', 'コンパクトカー'), blurb: G.L('작고 가벼운 기본형 승용차. 차폭 감각을 익히기 좋아요.', '小さく軽い基本の乗用車。車幅の感覚をつかむのに向いています。'),
     L: 3.94, W: 1.695, H: 1.5, wb: 2.55, fo: 0.75, tr: 0.3, tw: 0.185, sill: 0.3,
     prof: [[0.05, 0.25], [0, 0.4], [0.02, 0.56], [0.1, 0.66], [0.4, 0.76], [0.85, 0.88], [1.02, 0.92], [1.7, 1.4], [1.95, 1.48], [2.25, 1.5], [3.05, 1.45], [3.45, 1.32], [3.72, 1.12], [3.86, 1.05], [3.93, 0.86], [3.94, 0.62], [3.91, 0.42], [3.86, 0.26]],
     belt: [[1.02, 0.92], [3.72, 1.06]], roof: [1.95, 3.1], pillars: [2.28], tumble: 0.11, taperF: 0.1, taperR: 0.09, noseC: 0.2, tailC: 0.12,
     head: [{ x: 0.58, y: 0.64, w: 0.34, h: 0.12, r: 0.04, slant: 0.25 }], grille: [{ y: 0.4, w: 0.85, h: 0.2 }, { y: 0.6, w: 0.42, h: 0.06 }], tail: [{ x: 0.62, y: 0.93, w: 0.3, h: 0.11 }], plateF: 0.44, plateR: 0.6,
+    gen: { head: [{ x: 0.56, y: 0.66, w: 0.28, h: 0.15, r: 0.07 }], grille: [{ y: 0.42, w: 0.62, h: 0.14 }, { y: 0.62, w: 0.5, h: 0.05 }], tail: [{ x: 0.6, y: 0.95, w: 0.2, h: 0.16, r: 0.05 }] },
     colors: [0xf2f1ec, 0xb8bcc0, 0xb1121c, 0x29466b, 0x1c1d20, 0xd8b45a], kw: 88, kg: 1000, turn: 4.8, gears: 0, eye: [0.37, 1.3, 2.14], rank: '★★☆' },
-  prius: { generic: G.L('하이브리드 패스트백', 'ハイブリッド・ファストバック'), name: G.L('프리우스 Prius', 'プリウス'), maker: G.L('토요타', 'トヨタ'), type: G.L('하이브리드 세단형', 'ハイブリッドカー'), blurb: G.L('낮고 긴 차체. 앞이 잘 안 보여서 차 앞끝 감각 연습에 좋아요.', '低く長い車体。前が見えにくいので、車の先端の感覚を練習できます。'),
+  prius: { generic: G.L('하이브리드 패스트백', 'ハイブリッドファストバック'), name: G.L('프리우스 Prius', 'プリウス'), maker: G.L('토요타', 'トヨタ'), type: G.L('하이브리드 세단형', 'ハイブリッドカー'), blurb: G.L('낮고 긴 차체. 앞이 잘 안 보여서 차 앞끝 감각 연습에 좋아요.', '低く長い車体。前が見えにくいので、車の先端の感覚を練習できます。'),
     L: 4.6, W: 1.78, H: 1.43, wb: 2.75, fo: 0.93, tr: 0.335, tw: 0.195, sill: 0.28,
     prof: [[0.08, 0.22], [0, 0.38], [0.03, 0.52], [0.18, 0.62], [0.55, 0.72], [1.05, 0.83], [1.28, 0.87], [2.05, 1.34], [2.35, 1.42], [2.7, 1.43], [3.2, 1.37], [3.7, 1.2], [4.15, 1.0], [4.38, 0.98], [4.55, 0.92], [4.6, 0.7], [4.57, 0.42], [4.5, 0.26]],
     belt: [[1.28, 0.87], [4.15, 1.0]], roof: [2.3, 3.25], pillars: [2.56], tumble: 0.14, taperF: 0.12, taperR: 0.1, noseC: 0.26, tailC: 0.16,
     head: [{ x: 0.55, y: 0.6, w: 0.44, h: 0.055, r: 0.02, slant: 0.18 }], grille: [{ y: 0.34, w: 1.0, h: 0.12 }], tail: [{ x: 0, y: 0.94, w: 1.62, h: 0.05 }, { x: 0.68, y: 0.9, w: 0.22, h: 0.07 }], plateF: 0.42, plateR: 0.6,
+    gen: { head: [{ x: 0.57, y: 0.62, w: 0.34, h: 0.1, r: 0.035, slant: 0.12 }], grille: [{ y: 0.36, w: 0.72, h: 0.15 }], tail: [{ x: 0.66, y: 0.93, w: 0.3, h: 0.09, r: 0.03 }] },
     colors: [0xf3f2ee, 0xa9adb2, 0x1c1d20, 0xc7a23a, 0x5a6470, 0x2f4f7a], kw: 144, kg: 1400, turn: 5.4, gears: 0, eye: [0.4, 1.23, 2.56], rank: '★★☆' },
-  sienta: { generic: G.L('콤팩트 미니밴', 'コンパクトミニバン'), name: G.L('시엔타 Sienta', 'シエンタ'), maker: G.L('토요타', 'トヨタ'), type: G.L('소형 미니밴', 'コンパクトミニバン'), blurb: G.L('키가 크고 네모난 패밀리카. 슬라이드 도어, 시야가 넓어요.', '背が高く四角いファミリーカー。スライドドアで見晴らしも良好です。'),
+  sienta: { generic: G.L('콤팩트 미니밴', 'スクエアミニバン'), name: G.L('시엔타 Sienta', 'シエンタ'), maker: G.L('토요타', 'トヨタ'), type: G.L('소형 미니밴', 'コンパクトミニバン'), blurb: G.L('키가 크고 네모난 패밀리카. 슬라이드 도어, 시야가 넓어요.', '背が高く四角いファミリーカー。スライドドアで見晴らしも良好です。'),
     L: 4.26, W: 1.695, H: 1.695, wb: 2.75, fo: 0.78, tr: 0.3, tw: 0.185, sill: 0.3,
     prof: [[0.05, 0.25], [0, 0.45], [0.02, 0.66], [0.12, 0.79], [0.55, 0.95], [0.92, 1.03], [1.55, 1.6], [1.8, 1.69], [2.0, 1.695], [3.95, 1.69], [4.15, 1.64], [4.24, 1.45], [4.26, 0.95], [4.25, 0.55], [4.21, 0.27]],
     belt: [[0.92, 1.03], [4.22, 1.08]], roof: [1.85, 4.0], pillars: [2.16, 3.32], tumble: 0.07, taperF: 0.09, taperR: 0.05, noseC: 0.18, tailC: 0.06,
     head: [{ x: 0.55, y: 0.8, w: 0.3, h: 0.16, r: 0.07 }], grille: [{ y: 0.78, w: 0.5, h: 0.09 }, { y: 0.42, w: 0.9, h: 0.18 }], tail: [{ x: 0.68, y: 0.98, w: 0.13, h: 0.38 }], plateF: 0.6, plateR: 0.62,
+    gen: { head: [{ x: 0.56, y: 0.83, w: 0.34, h: 0.11, r: 0.03, slant: 0.1 }], grille: [{ y: 0.82, w: 0.56, h: 0.06 }, { y: 0.45, w: 0.76, h: 0.16 }], tail: [{ x: 0.64, y: 1.0, w: 0.22, h: 0.18, r: 0.03 }] },
     colors: [0xb9b09a, 0xf2f1ec, 0x6d7276, 0x1c1d20, 0x9fb7c6], kw: 85, kg: 1300, turn: 5.0, gears: 0, eye: [0.37, 1.45, 2.02], rank: '★★☆' },
-  alphard: { generic: G.L('대형 미니밴', 'Lサイズミニバン'), name: G.L('알파드 Alphard', 'アルファード'), maker: G.L('토요타', 'トヨタ'), type: G.L('대형 고급 미니밴', '高級Lサイズミニバン'), blurb: G.L('길이 5m, 폭 1.85m의 큰 차. 좁은 골목과 회전은 고난도예요.', '全長5m・全幅1.85mの大きな車。狭い路地と右左折は上級者向けです。'),
+  alphard: { generic: G.L('대형 미니밴', '大型ミニバン'), name: G.L('알파드 Alphard', 'アルファード'), maker: G.L('토요타', 'トヨタ'), type: G.L('대형 고급 미니밴', '高級Lサイズミニバン'), blurb: G.L('길이 5m, 폭 1.85m의 큰 차. 좁은 골목과 회전은 고난도예요.', '全長5m・全幅1.85mの大きな車。狭い路地と右左折は上級者向けです。'),
     L: 4.995, W: 1.85, H: 1.935, wb: 3.0, fo: 0.98, tr: 0.36, tw: 0.225, sill: 0.34,
     prof: [[0.08, 0.28], [0, 0.52], [0.01, 0.92], [0.1, 1.08], [0.55, 1.18], [0.98, 1.25], [1.7, 1.86], [1.95, 1.93], [2.2, 1.935], [4.75, 1.93], [4.92, 1.86], [4.985, 1.6], [4.995, 1.0], [4.98, 0.6], [4.92, 0.3]],
     belt: [[0.98, 1.25], [4.96, 1.3]], roof: [2.0, 4.8], pillars: [2.26, 3.56], tumble: 0.08, taperF: 0.08, taperR: 0.05, noseC: 0.16, tailC: 0.06,
     head: [{ x: 0.68, y: 1.02, w: 0.36, h: 0.1, r: 0.03 }], grille: [{ y: 0.7, w: 1.25, h: 0.62, chrome: true }], tail: [{ x: 0.62, y: 1.2, w: 0.42, h: 0.12 }, { x: 0.82, y: 0.95, w: 0.1, h: 0.4 }], plateF: 0.35, plateR: 0.7,
+    gen: { head: [{ x: 0.64, y: 1.0, w: 0.42, h: 0.14, r: 0.04, slant: 0.08 }], grille: [{ y: 0.86, w: 0.82, h: 0.22 }, { y: 0.46, w: 1.05, h: 0.18 }], tail: [{ x: 0.7, y: 1.12, w: 0.24, h: 0.3, r: 0.04 }] },
     colors: [0x111214, 0xf2f1ec, 0x4b4f55, 0x5c1f24], kw: 184, kg: 2100, turn: 5.9, gears: 0, eye: [0.42, 1.71, 2.14], rank: '★★★' },
-  jimny: { generic: G.L('박스 4WD K', '軽の四角い4WD'), name: G.L('짐니 Jimny', 'ジムニー'), maker: G.L('스즈키', 'スズキ'), type: G.L('경 SUV · 오프로더', '軽SUV・クロカン'), blurb: G.L('네모나고 높은 차체. 차 앞끝이 잘 보여서 감각 잡기 쉬워요.', '四角く背の高い車体。前の端が見やすく、感覚をつかみやすい一台です。'), kei: true,
+  jimny: { generic: G.L('박스 4WD K', 'ボックス4WD（軽）'), name: G.L('짐니 Jimny', 'ジムニー'), maker: G.L('스즈키', 'スズキ'), type: G.L('경 SUV · 오프로더', '軽SUV・クロカン'), blurb: G.L('네모나고 높은 차체. 차 앞끝이 잘 보여서 감각 잡기 쉬워요.', '四角く背の高い車体。前の端が見やすく、感覚をつかみやすい一台です。'), kei: true,
     L: 3.395, W: 1.475, H: 1.725, wb: 2.25, fo: 0.6, tr: 0.345, tw: 0.175, sill: 0.42, clad: 0.5,
     prof: [[0.12, 0.36], [0, 0.48], [0, 0.92], [0.06, 0.98], [0.95, 1.06], [1.05, 1.08], [1.45, 1.66], [1.55, 1.725], [3.3, 1.725], [3.37, 1.7], [3.395, 1.2], [3.395, 0.6], [3.36, 0.42], [3.25, 0.36]],
     belt: [[1.05, 1.08], [3.37, 1.12]], roof: [1.52, 3.32], pillars: [2.26], tumble: 0.04, taperF: 0.03, taperR: 0.02, noseC: 0.03, tailC: 0.02,
     head: [{ x: 0.52, y: 0.84, round: 0.095 }], grille: [{ y: 0.84, w: 0.55, h: 0.17, slots: 5 }], tail: [{ x: 0.62, y: 0.55, w: 0.1, h: 0.22 }], plateF: 0.6, plateR: 0.82, spare: true,
+    gen: { head: [{ x: 0.5, y: 0.86, w: 0.22, h: 0.13, r: 0.025 }], grille: [{ y: 0.86, w: 0.66, h: 0.14 }], tail: [{ x: 0.6, y: 0.62, w: 0.16, h: 0.12, r: 0.02 }] },
     colors: [0xe8c51a, 0x3f5a3a, 0xf2f1ec, 0x1c1d20, 0xe9e2cc], kw: 47, kg: 1040, turn: 4.8, gears: 4, eye: [0.33, 1.4, 1.96], rank: '★☆☆' },
   roadster: { generic: G.L('경량 로드스터', 'ライトウェイトオープン'), name: G.L('로드스터 Roadster', 'ロードスター'), maker: G.L('마쓰다', 'マツダ'), type: G.L('2인승 오픈카', '2人乗りオープンカー'), blurb: G.L('아주 낮은 시트, 긴 보닛. 차체가 낮아서 앞이 안 보이는 감각을 연습해요.', 'とても低いシートと長いボンネット。前が見えにくい感覚を練習できます。'),
     L: 3.915, W: 1.735, H: 1.235, wb: 2.31, fo: 0.78, tr: 0.3, tw: 0.195, sill: 0.24, roofCol: 0x1a1a1c,
     prof: [[0.1, 0.18], [0, 0.32], [0.04, 0.46], [0.22, 0.58], [0.8, 0.7], [1.55, 0.83], [1.75, 0.87], [2.1, 1.17], [2.3, 1.235], [2.65, 1.23], [2.95, 1.1], [3.1, 0.93], [3.8, 0.89], [3.91, 0.76], [3.915, 0.52], [3.88, 0.32], [3.8, 0.2]],
     belt: [[1.75, 0.87], [3.1, 0.93]], roof: [2.2, 2.95], pillars: [], tumble: 0.16, taperF: 0.14, taperR: 0.1, noseC: 0.3, tailC: 0.14,
     head: [{ x: 0.58, y: 0.56, w: 0.36, h: 0.075, r: 0.03, slant: 0.3 }], grille: [{ y: 0.35, w: 0.75, h: 0.2 }], tail: [{ x: 0.6, y: 0.78, w: 0.22, h: 0.1, r: 0.04 }], plateF: 0.3, plateR: 0.6,
+    gen: { head: [{ x: 0.6, y: 0.55, w: 0.28, h: 0.1, r: 0.05, slant: 0.08 }], grille: [{ y: 0.36, w: 0.56, h: 0.13 }], tail: [{ x: 0.62, y: 0.8, w: 0.3, h: 0.07, r: 0.02 }] },
     colors: [0xa3101a, 0xf2f1ec, 0x8a8e92, 0x23395d, 0x1c1d20], kw: 97, kg: 1010, turn: 4.7, gears: 6, eye: [0.38, 0.98, 2.48], rank: '★★☆' },
   jpntaxi: { generic: G.L('택시', 'タクシー'), name: 'JPN TAXI', maker: G.L('토요타', 'トヨタ'), type: G.L('택시', 'タクシー'), blurb: G.L('도쿄의 남색 택시.', '東京の濃紺のタクシー。'),
     L: 4.4, W: 1.695, H: 1.75, wb: 2.75, fo: 0.85, tr: 0.31, tw: 0.185, sill: 0.3, taxi: true,
     prof: [[0.06, 0.25], [0, 0.46], [0.02, 0.7], [0.12, 0.84], [0.55, 0.98], [0.98, 1.05], [1.62, 1.66], [1.85, 1.74], [2.05, 1.75], [4.05, 1.73], [4.25, 1.62], [4.36, 1.35], [4.4, 0.95], [4.39, 0.55], [4.33, 0.27]],
     belt: [[0.98, 1.05], [4.3, 1.12]], roof: [1.9, 4.1], pillars: [2.36], tumble: 0.07, taperF: 0.08, taperR: 0.05, noseC: 0.16, tailC: 0.06,
     head: [{ x: 0.56, y: 0.82, w: 0.26, h: 0.16, r: 0.07 }], grille: [{ y: 0.62, w: 0.6, h: 0.25, chrome: true }], tail: [{ x: 0.66, y: 1.0, w: 0.14, h: 0.35 }], plateF: 0.42, plateR: 0.62,
+    gen: { head: [{ x: 0.56, y: 0.84, w: 0.3, h: 0.11, r: 0.03 }], grille: [{ y: 0.62, w: 0.66, h: 0.18 }] },
     colors: [0x1d2340], kw: 74, kg: 1400, turn: 5.3, gears: 0, eye: [0.38, 1.3, 2.15], npc: true },
   hiace: { generic: G.L('밴', 'バン'), name: 'HIACE', maker: G.L('토요타', 'トヨタ'), type: G.L('밴', 'バン'), L: 4.695, W: 1.695, H: 1.98, wb: 2.57, fo: 0.68, tr: 0.32, tw: 0.195, sill: 0.34,
     prof: [[0.04, 0.3], [0, 0.52], [0.01, 0.92], [0.08, 1.04], [0.4, 1.12], [0.58, 1.17], [1.12, 1.9], [1.3, 1.98], [4.62, 1.98], [4.69, 1.92], [4.695, 1.0], [4.69, 0.6], [4.64, 0.32]],
@@ -70,9 +78,13 @@ G.CARS = {
     colors: [0xf2f1ec], kw: 110, kg: 3000, turn: 5.2, npc: true }
 };
 G.PLAYABLE = ['nbox', 'jimny', 'yaris', 'sienta', 'prius', 'roadster', 'alphard'];
-// shown names: real model names, or generic class names for a build without trademark licences
-G.carName = id => { const s = G.CARS[id]; return (G.settings && G.settings.brands === false) ? s.generic : s.name; };
-G.carMaker = id => (G.settings && G.settings.brands === false) ? '' : G.CARS[id].maker;
+// names and looks: by default made-up ones (a class name, and a face of the game's own: lamps, grilles and tail
+// lamps from gen); the setting 'brands' shows the real model names and faces instead (recognition only: no makers'
+// marks, and no tie to any maker). Sizes, seat height and turning circles stay those of the real car either way
+const realLook = () => !!(G.settings && G.settings.brands);
+G.carName = id => { const s = G.CARS[id]; return realLook() ? s.name : s.generic; };
+G.carMaker = id => realLook() ? G.CARS[id].maker : '';
+const lookOf = G.carLook = id => { const s = G.CARS[id]; return realLook() || !s.gen ? s : (s.genSpec || (s.genSpec = Object.assign({}, s, s.gen))); };
 
 // ---- 2D helpers in profile space (f, y)
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -160,8 +172,9 @@ function extrude(poly, width, bevel, steps) {
   return g.toNonIndexed();
 }
 function geoms(id) {
-  if (cache[id]) return cache[id];
-  const s = G.CARS[id], L = s.L, W = s.W, HL = L / 2;
+  const ck = id + (realLook() ? '' : '~');
+  if (cache[ck]) return cache[ck];
+  const s = lookOf(id), L = s.L, W = s.W, HL = L / 2;
   const sil = silhouette(s), [b0, b1] = s.belt;
   const lower = clipHalf(sil, b0, b1, false), upper = clipHalf(sil, b0, b1, true);
   const beltY = f => lerp(b0[1], b1[1], (f - b0[0]) / (b1[0] - b0[0]));
@@ -469,7 +482,7 @@ function geoms(id) {
   // paintOpen omits the flat side-frame overlay & blocky exterior mirror so the cockpit has clean single A-pillars & clear mirrors
   o.paintOpen = [o.paintOpenLow]; delete o.paintOpenLow;
   for (const k of ['paint', 'paintOpen', 'trim', 'glass', 'roof', 'head', 'tail', 'blL', 'blR', 'grille', 'chrome', 'plate', 'bed', 'cargo']) if (o[k]) o[k] = o[k].length ? U.mergeBufferGeometries(o[k].map(g => { const n = g.index ? g.toNonIndexed() : g; for (const a of Object.keys(n.attributes)) if (a !== 'position' && a !== 'normal') n.deleteAttribute(a); if (!n.attributes.normal) n.computeVertexNormals(); return n; })) : null;
-  return (cache[id] = o);
+  return (cache[ck] = o);
 }
 G.carGeoms = geoms;
 G.smoothNormals = smoothNormals;
@@ -500,7 +513,7 @@ const taxiSign = G.tex(128, 64, (g) => { g.fillStyle = '#f7f3e3'; g.fillRect(0, 
 
 // build a car; opt.detail adds spinning wheels (player)
 G.buildCar = (id, color, opt = {}) => {
-  const s = G.CARS[id], o = geoms(id), g = new T.Group();
+  const s = lookOf(id), o = geoms(id), g = new T.Group();
   const mesh = (geo, mat, cast) => { if (!geo) return null; const m = new T.Mesh(geo, mat); m.castShadow = !!cast; m.receiveShadow = !!cast; g.add(m); return m; };
   const paint = paintOf(color ?? s.colors[0]);
   mesh(opt.interior ? o.paintOpen : o.paint, paint, true); mesh(o.roof, s.roofCol ? G.std(s.roofCol, { roughness: 0.8 }) : paint, true);

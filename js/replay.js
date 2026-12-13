@@ -5,7 +5,8 @@
 const T = THREE, P = G.player, $ = id => document.getElementById(id);
 const R = G.replay = { on: false, speed: 2 };
 const group = new T.Group(); group.name = 'replay'; G.scene.add(group);
-let s = null, rec = null, t = 0, i = 0, wait = 0, pens = [], pi = 0, saved = null, done = null, label = '';
+let s = null, rec = null, t = 0, i = 0, wait = 0, pens = [], pi = 0, saved = null, done = null, label = '', until = Infinity;
+const num = n => n < 20 ? String.fromCharCode(0x2460 + n) : `(${n + 1})`;
 
 // a flat line on the ground through a list of points
 function ribbon(pts, color, width, y) {
@@ -36,7 +37,9 @@ function place() {
   G.car.position.set(P.x, 0, P.z); G.car.rotation.set(0, P.yaw, 0, 'YXZ');
 }
 
-R.play = (stage, onEnd) => {
+// opt.at: only the moment around one mistake (from a few seconds before it), then back to the results; opt.n its
+// number on an exam's score sheet
+R.play = (stage, onEnd, opt = {}) => {
   s = stage; rec = s.rec; done = onEnd;
   if (!rec || rec.length < 2) { if (done) done(); return; }
   saved = { x: P.x, z: P.z, yaw: P.yaw, v: P.v, blink: P.blink, steer: P.steer, view: P.view, say: s.say };
@@ -44,10 +47,20 @@ R.play = (stage, onEnd) => {
   const demo = G.demo.trails[s.st.id];
   if (demo && !s.demo) ribbon(demo, 0x3aa0ff, 0.6, 0.05);
   ribbon(rec.map(r => [r[1], r[2]]), 0xff8a2a, 0.4, 0.06);
-  for (const l of s.log) pin(l.x, l.z, l.big ? 0xff3322 : 0xffb020);
-  pens = s.log.slice().sort((a, b) => a.time - b.time); pi = 0;
-  t = rec[0][0]; i = 0; wait = 0;
-  s.say = label = demo && !s.demo ? 'リプレイ：オレンジがあなた、青がお手本の走り' : 'リプレイ：オレンジがあなたの走り';
+  // (a stop for points lost in all is not a place on the road)
+  pens = s.log.slice().sort((a, b) => a.time - b.time).map((l, n) => Object.assign({ n }, l)).filter(l => l.key !== 'over70'); pi = 0;
+  for (const l of pens) pin(l.x, l.z, l.big ? 0xff3322 : 0xffb020);
+  t = rec[0][0]; i = 0; wait = 0; until = Infinity;
+  // (the time standing still before the start, getting in for an exam, is skipped unless a mistake came then)
+  const go = rec.find(r => Math.abs(r[4]) > 0.3);
+  if (go && opt.at == null) t = Math.max(rec[0][0], Math.min(go[0] - 1, pens.length ? pens[0].time - 1 : Infinity));
+  while (i < rec.length - 2 && rec[i + 1][0] <= t) i++;
+  if (opt.at != null) {
+    t = Math.max(rec[0][0], opt.at - 4); until = opt.at + 1.2;
+    while (i < rec.length - 2 && rec[i + 1][0] <= t) i++;
+    while (pi < pens.length && pens[pi].time < t) pi++;
+  }
+  s.say = label = opt.at != null ? `リプレイ：${opt.n >= 0 ? num(opt.n) + ' ' : ''}この場面の少し前から` : demo && !s.demo ? 'リプレイ：オレンジがあなた、青がお手本の走り' : 'リプレイ：オレンジがあなたの走り';
   document.body.classList.add('replaying');   // the driving HUD steps aside (index.html)
   // seen from above and a little behind, north up
   G.camOverride = cam => { cam.position.set(P.x, 30, P.z + 15); cam.lookAt(P.x, 0, P.z - 1); };
@@ -61,11 +74,11 @@ R.tick = real => {
   // each mistake: stop there a moment with what it was
   if (pi < pens.length && pens[pi].time <= t) {
     const l = pens[pi++], d = G.PEN[l.key], pts = d ? (s.st.where === 'course' && d.pc != null ? d.pc : d.p) : 0;
-    s.say = `${l.t}${d && d.fatal ? '（検定中止）' : pts ? `（検定 −${pts}点）` : ''} — ${l.tip}`;
+    s.say = `${s.exam ? num(l.n) + ' ' : ''}${l.t}${d && d.fatal ? '（検定中止）' : pts ? `（検定 −${pts}点）` : ''} — ${l.tip}`;
     wait = 2.4;
   }
   place();
-  if (t >= rec[rec.length - 1][0] && wait <= 0) R.stop();
+  if ((t >= rec[rec.length - 1][0] || t >= until) && wait <= 0) R.stop();
 };
 R.stop = () => {
   if (!R.on) return;

@@ -151,13 +151,17 @@ const mode = () => G.mode.s;
 // a mistake: deducted in exams, remembered for the feedback in practice (amber unless it is a serious one)
 function viol(key, cd = 6, msg) {
   if (cool[key] > G.time) return; cool[key] = G.time + cd;
-  const m = mode(), d = G.PEN[key], pts = G.pen(key);
+  const m = mode(), d = G.PEN[key];
+  if (m && m.exam && m.over) return;   // (a test already stopped judges nothing more)
+  const pts = G.pen(key);
   G.toast(msg || (d ? d.t : key), (m && m.exam) || (d && d.fatal) ? 'bad' : 'warn', pts); sfx('bad');
 }
 // smaller things: only a reminder in free driving, remembered everywhere else
 const soft = (key, msg, cd = 6) => { const m = mode(); if (m && m.st.id !== 'free') viol(key, cd, msg); else warn(key, msg, cd); };
 const good = G.good = (key, msg) => { if (cool[key] > G.time) return; cool[key] = G.time + 4; G.toast(msg, 'ok'); };
 const warn = (key, msg, cd = 5) => { if (cool[key] > G.time) return; cool[key] = G.time + cd; G.toast(msg, 'warn'); };
+// a shift made standing still with neither brake on (car.js): 安全措置不適 [Ａ変速] (not minded in the car park)
+G.shiftNoBrake = () => { const m = mode(); if (m && !G.inLotStage() && running) soft('shiftnb', '止まっているときは、ブレーキを踏んだままシフトを動かします'); };
 G.footprint = () => { const w = P.W / 2, l = P.len / 2, c = Math.cos(P.yaw), s = Math.sin(P.yaw); return [[-w, -l], [w, -l], [w, l], [-w, l]].map(([lx, lz]) => [P.x + lx * c + lz * s, P.z - lx * s + lz * c]); };
 
 // ---- stop lines and level crossings, judged where they are painted: the front corners of the car against the line
@@ -466,7 +470,7 @@ const HINTS = {
 const touchBtns = [...document.querySelectorAll('#touch [data-k]')];
 function hint() {
   let k = null; const m = mode(), tr = m && G.inLotStage() && G.LOT.tr;
-  if (SET.hints && !G.demo.on) {   // (during the お手本 the game is driving: no hints for the player)
+  if (SET.hints && !G.demo.on && !G.proc.on) {   // (during the お手本 the game is driving; getting in or out has its own panel)
     if (tr) {
       if (tr.done) k = null;
       else if (tr.inBay && P.gear !== 'P' && !P.pbrake) k = 'park';
@@ -675,7 +679,7 @@ function audio(dt) {
   const t = ac.currentTime, on = (G.time % 0.8) < 0.4 && (P.blink || P.hazard);
   if (on !== lastOn && (P.blink || P.hazard)) sfx('tick'); lastOn = on;
   eng.frequency.setTargetAtTime(P.rpm / 22, t, 0.05); eng2.frequency.setTargetAtTime(P.rpm / 11, t, 0.05);
-  engG.gain.setTargetAtTime(!running ? 0 : 0.05 + P.thr * 0.06, t, 0.1);
+  engG.gain.setTargetAtTime(!running || P.engineOff ? 0 : 0.05 + P.thr * 0.06, t, 0.1);
   hornG.gain.setTargetAtTime(running && keys.KeyF ? 0.05 : 0, t, 0.02);
   rainG.gain.setTargetAtTime(running && G.env.weather === 'rain' ? 0.05 : 0, t, 0.3);
   roadG.gain.setTargetAtTime(running ? Math.min(0.09, Math.abs(P.v) * 0.006) : 0, t, 0.2);
@@ -787,7 +791,7 @@ $('mapBtn').addEventListener('click', () => { mapOpen = !mapOpen; $('mapBtn').cl
 
 // ---- menus: stages, the car picker, settings, pause and results
 const go = $('go'), startEl = $('start');
-const panels = { stages: $('stages'), settings: $('settings'), help: $('help') }, stageList = $('stagelist');
+const panels = { stages: $('stages'), settings: $('settings'), help: $('help'), about: $('about') }, stageList = $('stagelist');
 const showPanel = name => { for (const k in panels) panels[k].hidden = k !== name; for (const b of document.querySelectorAll('[data-panel]')) b.setAttribute('aria-pressed', b.dataset.panel === name); };
 for (const b of document.querySelectorAll('[data-panel]')) b.addEventListener('click', () => showPanel(b.dataset.panel));
 const goText = () => restartPending ? L('새 차로 이 단계 처음부터', '新しい車でこのステージを最初から') : L('계속 운전하기', '運転を続ける');
@@ -813,8 +817,9 @@ function begin(id, opts) {
   arrived = 0; goal.visible = flag.visible = s.free; if (s.free) newGoal();
   G.spawnTraffic(st2.where === 'lot' ? 0 : SET.traffic); G.spawnPeds(); G.spawnBikes(); G.env.resetHeadlights();
   $('report').hidden = true; $('lesson').hidden = true;
-  // a lesson starts behind its card (goal, why, what is watched); the お手本 drives it once before the player does
-  if (st2.kind === 'lesson' && !(opts && (opts.noIntro || opts.demo)) && !location.hash.includes('shot=')) { hold(); G.lessonIntro(s); return; }
+  // a lesson starts behind its card (goal, why, what is watched); the お手本 drives it once before the player does.
+  // An exam has the same card: what it covers, how it goes, what stops it, the record so far
+  if ((st2.kind === 'lesson' || st2.exam) && !(opts && (opts.noIntro || opts.demo)) && !location.hash.includes('shot=')) { hold(); G.lessonIntro(s); return; }
   if (opts && opts.demo) G.demo.start(s);
   resume();
 }
@@ -968,7 +973,7 @@ function step(dt) {
   G.time += dt;
   if (G.demo.on) G.demo.step(dt);   // お手本: the game holds the controls
   G.updateLamps(); G.updatePlayer(dt); G.trains.update(dt); G.updateTraffic(dt); G.updatePeds(dt); G.updateBikes(dt);
-  rules(dt); G.updateHazard(dt, r => r === 'wait' ? good('hz', L('위험 예측 OK — 멈춰서 아이가 다 건널 때까지 기다렸어요', '危険予測OK — 止まって、子どもが渡り終えるまで待てました'))
+  rules(dt); G.examiner(dt); G.updateHazard(dt, r => r === 'wait' ? good('hz', L('위험 예측 OK — 멈춰서 아이가 다 건널 때까지 기다렸어요', '危険予測OK — 止まって、子どもが渡り終えるまで待てました'))
     : r === 'stop' ? good('hz', L('잘 멈췄어요. 아이가 다 건널 때까지 기다리면 더 좋아요', 'よく止まれました。子どもが渡り終えるまで待つとさらに良いです'))
     : r === 'slow' ? warn('hzslow', L('속도는 줄였어요. 공 뒤에는 아이가 와요 — 멈춰서 기다려요', '速度は落とせました。ボールのあとには子どもが来ます — 止まって待ちましょう'))
     : soft('hazard', L('공이 굴러오면 아이가 따라 나와요. 미리 멈춰요', 'ボールが出てきたら子どもが続きます。手前で止まりましょう')));

@@ -309,10 +309,14 @@ const toast = (m, k) => G.toast && G.toast(m, k);
 const STILL = 0.15;   // m/s, about 0.5 km/h
 G.shift = g => {
   if (g === P.gear) return;
+  if (P.engineOff) return toast('エンジンがかかっていません', 'warn');   // (an exam, before the engine is started)
   if (P.gear === 'P' && P.brk < 0.15) return toast(G.L('브레이크를 밟은 채로 기어를 바꾸세요 — シフトロック', 'ブレーキを踏んだままシフトを動かしましょう（シフトロック）'), 'warn');
   if (g === 'P' && Math.abs(P.v) > STILL) return toast(G.L('완전히 멈춘 뒤에 P에 넣으세요', '完全に止まってからPに入れましょう'), 'warn');
   if (g === 'R' && P.v > STILL) return toast(G.L('앞으로 움직이는 중에는 R에 안 들어가요. 완전히 멈춘 뒤에 바꾸세요', '前に動いている間はRに入りません。完全に止まってから切り替えましょう'), 'warn');
   if (g === 'D' && P.v < -STILL) return toast(G.L('후진 중에는 D에 안 들어가요. 완전히 멈춘 뒤에 바꾸세요', 'バック中はDに入りません。完全に止まってから切り替えましょう'), 'warn');
+  // standing still with neither brake on, a shift is 安全措置不適 in the test (the car may creep off); out of P the
+  // shift lock has already asked for the brake
+  if (Math.abs(P.v) < STILL && P.brk < 0.1 && !P.pbrake && G.shiftNoBrake) G.shiftNoBrake();
   P.gear = g; G.sfx && G.sfx('shift');
 };
 // emergency stop: a second press of the brake within 0.3 s (or Shift+S) while moving
@@ -334,6 +338,7 @@ const assistNeed = () => {
   }
   return need;
 };
+G.assistNeed = assistNeed;   // (the examiner's assist brake, exam.js)
 let lastBrkTap = -9;
 G.press = code => {
   const map = { Digit1: 'P', Digit2: 'R', Digit3: 'N', Digit4: 'D', Numpad1: 'P', Numpad2: 'R', Numpad3: 'N', Numpad4: 'D' };
@@ -375,6 +380,8 @@ G.updatePlayer = dt => {
     }
     P.brk = P.brk < cap ? Math.min(cap, P.brk + dt * (cap > 0.55 ? 6 : touchBrk ? 4 : 1.6)) : Math.max(cap, P.brk - dt * (touchBrk ? 4 : 2));
   } else { P.brkHold = 0; P.emerg = false; P.assisted = false; P.brk = Math.max(0, P.brk - dt * 4); }
+  // the examiner's assist brake (exam.js): the car stops, whatever the driver does
+  if (P.exBrake) { P.brk = Math.min(1, P.brk + dt * 14); P.thr = 0; }
   // brake override (as in real cars): with the brake on, the accelerator does nothing
   const te = P.brk > 0.05 ? P.thr * Math.max(0, 1 - (P.brk - 0.05) / 0.05) : P.thr;
   if (P.thr > 0.2 && P.brk > 0.1) {
@@ -445,6 +452,7 @@ G.updatePlayer = dt => {
     if (!s.gears && P.kw < 120) target = 1000 + Math.min(1, kmh / 60) * 900 + te * 2600 * Math.min(1, 0.4 + kmh / 50);
     else { let g = 0; while (kmh > tops[g]) g++; const lo = g ? tops[g - 1] : 0, f = (kmh - lo) / (tops[g] - lo); target = 820 + f * (1400 + 2600 * te) + te * 500; }
   }
+  if (P.engineOff) target = 0;
   P.rpm += (target - P.rpm) * Math.min(1, dt * 6);
 
   const car = G.car;

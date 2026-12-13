@@ -4,13 +4,15 @@ const store = G.store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable: keep it for this visit */ } }
 };
-const DEF = { lang: G.lang, quality: 'auto', qv: 2, fov: 0, seatY: 0, seatZ: 0, pitch: 0, steerSens: 1, steerReturn: 1, shake: 0.7, traffic: 42, volume: 0.8, vVoice: 1, vCar: 0.8, vAlert: 1, voice: true, hints: true, minimap: true, sonar: true, backcam: true, guide: 'auto', brands: true, allOpen: false, padDead: 0.06 };
+const DEF = { lang: G.lang, quality: 'auto', qv: 2, fov: 0, seatY: 0, seatZ: 0, pitch: 0, steerSens: 1, steerReturn: 1, shake: 0.7, traffic: 42, volume: 0.8, vVoice: 1, vCar: 0.8, vAlert: 1, voice: true, hints: true, minimap: true, sonar: true, backcam: true, guide: 'auto', brands: false, allOpen: false, padDead: 0.06 };
 const kept = store.get('pd.settings', {}) || {};
 const S = G.settings = Object.assign({}, DEF, kept);
 // 'high' was the default before there was 'auto': a phone that kept it gets 'auto' once
 if (!(S.qv >= 2)) { if (S.quality === 'high') S.quality = 'auto'; S.qv = 2; }
 // a language saved before lv 2 came from the browser, not from a choice: the page is Japanese until one is made here
 if (!(kept.lv >= 2)) { S.lang = G.lang; S.lv = 2; }
+// real car names used to be on by default (and kept with any saved setting): made-up names and looks are, from bv 1
+if (!(kept.bv >= 1)) { S.brands = false; S.bv = 1; }
 G.saveSettings = () => store.set('pd.settings', S);
 const L = G.L;
 
@@ -84,7 +86,7 @@ const ROWS = [
   [L('시점', '視点'), [['fov', L('시야각', '視野角'), 'range', -10, 15, 1, v => (v > 0 ? '+' : '') + v + '°'], ['seatY', L('시트 높이', 'シートの高さ'), 'range', -0.1, 0.12, 0.01, v => Math.round(v * 100) + 'cm'], ['seatZ', L('시트 앞뒤', 'シートの前後'), 'range', -0.15, 0.15, 0.01, v => Math.round(v * 100) + 'cm'], ['pitch', L('시선 위아래', '目線の上下'), 'range', -0.15, 0.1, 0.01, v => Math.round(v * 57) + '°'], ['shake', L('흔들림 (연석·노면)', '揺れ（縁石・路面）'), 'range', 0, 1, 0.05, v => Math.round(v * 100) + '%']]],
   [L('조작', '操作'), [['steerSens', L('핸들 감도 (키보드)', 'ハンドル感度（キーボード）'), 'range', 0.5, 1.8, 0.05, v => '×' + v.toFixed(2)], ['steerReturn', L('핸들 자동 복귀', 'ハンドルの戻り'), 'range', 0.3, 1.6, 0.05, v => '×' + v.toFixed(2)], ['padDead', L('패드 데드존', 'パッドの遊び'), 'range', 0, 0.2, 0.01, v => Math.round(v * 100) + '%']]],
   [L('소리', '音'), [['volume', L('전체 음량', '全体の音量'), 'range', 0, 1, 0.05, pct], ['voice', L('음성 안내', '音声案内'), 'check'], ['vVoice', L('음성 안내 음량', '音声案内の音量'), 'range', 0, 1, 0.05, pct], ['vCar', L('차·주변 소리 (엔진, 노면, 비, 건널목)', '車・まわりの音（エンジン、路面、雨、踏切）'), 'range', 0, 1, 0.05, pct], ['vAlert', L('알림음 (주차 센서, 차임)', '合図音（コーナーセンサー、チャイム）'), 'range', 0, 1, 0.05, pct], ['sonar', L('주차 센서 소리', 'コーナーセンサー音'), 'check']]],
-  [L('표시', '表示'), [['hints', L('초보 도움말', '初心者ヘルプ'), 'check'], ['minimap', L('미니맵', 'ミニマップ'), 'check'], ['backcam', L('후방 카메라 (검정 때는 꺼짐)', 'バックモニター（検定ではオフ）'), 'check'], ['guide', L('예상 진로선', '予想進路線'), 'select', [['auto', L('자동 (주차·코스·장면 연습)', '自動（駐車・コース・場面練習）')], ['on', L('항상 (검정 제외)', '常に（検定以外）')], ['off', L('끄기', 'オフ')]]], ['brands', L('실제 차 이름 표시', '実在の車名を表示'), 'check'], ['allOpen', L('모든 단계 열기', 'すべてのステージを開く'), 'check']]]
+  [L('표시', '表示'), [['hints', L('초보 도움말', '初心者ヘルプ'), 'check'], ['minimap', L('미니맵', 'ミニマップ'), 'check'], ['backcam', L('후방 카메라 (검정 때는 꺼짐)', 'バックモニター（検定ではオフ）'), 'check'], ['guide', L('예상 진로선', '予想進路線'), 'select', [['auto', L('자동 (주차·코스·장면 연습)', '自動（駐車・コース・場面練習）')], ['on', L('항상 (검정 제외)', '常に（検定以外）')], ['off', L('끄기', 'オフ')]]], ['brands', L('실제 차 이름과 디자인', '実在の車名とデザインにする'), 'check'], ['allOpen', L('모든 단계 열기', 'すべてのステージを開く'), 'check']]]
 ];
 G.buildSettings = (root, onChange) => {
   root.innerHTML = '';

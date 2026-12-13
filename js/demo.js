@@ -7,7 +7,9 @@
 const P = G.player, net = G.net, k = G.keys, hyp = Math.hypot, F = G.COURSE.feats;
 // cars with no clean line through the course crank (see CRANK below) get no お手本 for that lesson
 const NO_CRANK = new Set(['prius', 'alphard']);
-const D = G.demo = { on: false, trails: {}, quiet: false, can: st => !!(st && st.no) && !(st.plan === 'crank' && NO_CRANK.has(P.id)), tooBig: st => !!(st && st.plan === 'crank' && NO_CRANK.has(P.id)) };
+// (the 第一段階 lessons and their exam, 修了検定, which takes in the crank too)
+const crankIn = st => st.plan === 'crank' || st.plan === 'exam';
+const D = G.demo = { on: false, trails: {}, quiet: false, can: st => !!(st && (st.no || st.id === 'x1')) && !(crankIn(st) && NO_CRANK.has(P.id)), tooBig: st => !!(st && crankIn(st) && NO_CRANK.has(P.id)) };
 let S = null, st = null, view = 0, did = 0;
 const idOf = o => o.__did || (o.__did = ++did);
 const cap = text => { if (S) S.say = 'お手本：' + text; G.say(text); };
@@ -74,7 +76,7 @@ const ahead = (path, s0, d) => { let i = 0, s = s0 + d; while (path[i + 1] && s 
 D.start = s => {
   S = s; D.on = true; view = P.view; P.view = 1; s.demo = true;
   st = { phase: 'start', t: 0, el: null, s: null, said: new Set(), looked: new Set(), lookT: {}, amber: new Map(), held: null, holdT: 0, lookStage: 0, stuck: 0, blinkT: 0, cornerAt: -99, x0: P.x, z0: P.z };
-  cap('ブレーキを踏んだまま、Dに入れます');
+  if (!(s.steps[0] && s.steps[0].t === 'board')) capOnce('startD', 'ブレーキを踏んだまま、Dに入れます');   // (an exam: once in the seat)
 };
 D.stop = () => { D.on = false; for (const c in k) k[c] = false; G.demoSteer = null; P.view = view; P.blink = 0; P.glanceT = 0; };
 D.done = (s, result) => {
@@ -91,7 +93,11 @@ D.step = dt => {
   if (!D.on || !S || S !== G.mode.s || S.over) return;
   for (const c in k) k[c] = false;   // the demo has the controls
   st.t += dt;
-  if (S.t > 400) return abort('time');
+  if (S.t > 900) return abort('time');
+  // an exam's getting in and out: exam.js goes through it; the foot stays on the brake (and the start's own pace
+  // begins once in the seat)
+  const sp = S.steps[S.i];
+  if (sp && (sp.t === 'board' || sp.t === 'alight')) { k.KeyS = true; G.demoSteer = 0; st.t = 0; return; }
   if (st.phase === 'start') return startSeq();
   if (S.i >= S.steps.length) { k.KeyS = true; return; }   // all done: the stage ends a moment later
   drive(dt);
@@ -100,6 +106,7 @@ D.step = dt => {
 // the start procedure, at a learner's pace: brake, D, parking brake off, right signal, a look over the right shoulder
 function startSeq() {
   const t = st.t; k.KeyS = true; G.demoSteer = 0;
+  capOnce('startD', 'ブレーキを踏んだまま、Dに入れます');
   if (t > 0.8 && P.gear !== 'D') G.shift('D');
   if (t > 1.6 && P.pbrake) { P.pbrake = false; cap('パーキングブレーキを戻します'); }
   if (t > 2.5 && P.blink !== -1) { P.blink = -1; cap('右の合図を出します'); }
@@ -153,7 +160,8 @@ function drive(dt) {
   const lane = cur.conn ? cur.to : cur, lim = (lane.e.limit || 30) / 3.6;
   let vT = Math.min(lim * 0.82, 9.6);
   if (nar === 's') vT = Math.min(vT, 2.6); else if (nar === 'crank') vT = Math.min(vT, st.crankBend ? 0.8 : 1.2);
-  if (step.t === 'accel') { vT = 11.6; capOnce('accel', '外周の直線では40km/hまで加速します'); }
+  // (just over 40 km/h: a quick car lifting off at the last moment still stays under the 42 km/h that counts as too fast)
+  if (step.t === 'accel') { vT = 11.3; capOnce('accel', '外周の直線では40km/hまで加速します'); }
   let bend = 99, bendAt = 0;
   for (let d = 2; d <= 44; d += 2) {
     const a = ahead(path, st.s, d), b = ahead(path, st.s, d + 2), turn = Math.abs(Math.atan2(a.dx * b.dz - a.dz * b.dx, a.dx * b.dx + a.dz * b.dz));
