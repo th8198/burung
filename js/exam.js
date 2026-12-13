@@ -62,8 +62,8 @@ const lookRight = () => { P.glanceDir = -1; P.glanceT = 0.9; };
 function begin(s, ph) {
   S = s; phase = ph; did = {}; busy = 0; seq = null; autoT = 0.9; PR.on = true; want = 'rest'; cur = null;
   document.body.classList.add('proc'); document.body.classList.toggle('procOut', ph === 'out');
-  if (ph === 'out') { P.engineOff = true; G.camOverride = outside; examiner(`${s.st.id === 'x1' ? '修了検定' : '卒業検定'}を始めます。それでは、乗車してください`); }
-  else if (ph === 'end') examiner(s.st.where === 'course' ? '発着点です。エンジンを止めて、降車してください' : 'はい、ここで結構です。エンジンを止めて、降車してください');
+  if (ph === 'out') { P.engineOff = true; G.camOverride = outside; examiner(`${s.st.examName || '検定'}を始めます。それでは、乗車してください`); }
+  else if (ph === 'end') examiner(s.st.where === 'course' || s.inCourse ? '発着点です。エンジンを止めて、降車してください' : 'はい、ここで結構です。エンジンを止めて、降車してください');
   box.hidden = false; render();
 }
 function end() {

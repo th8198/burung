@@ -356,7 +356,8 @@ G.buildNet = function (M) {
           const k = x.turn === 'S' ? ch * 0.34 : x.turn === 'U' ? Math.max(3, ch * 0.9) : ch * 0.42;
           const pts = bez3(p0, [p0[0] + t0.dx * k, p0[1] + t0.dz * k], [p3[0] - t3.dx * k, p3[1] - t3.dz * k], p3, x.turn === 'S' ? 4 : 10);
           const cum = polyLen(pts);
-          const c = { id: net.conns.length, J, from: ln, to, turn: x.turn, pts, cum, len: cum[cum.length - 1], conn: true, limit: x.turn === 'S' ? ln.limit : x.turn === 'L' ? 15 : 20, endIn: o, endOut: x.w };
+          // (dot: how far the way turns, from 1 straight on to -1 back the way it came)
+          const c = { id: net.conns.length, J, from: ln, to, turn: x.turn, pts, cum, len: cum[cum.length - 1], conn: true, limit: x.turn === 'S' ? ln.limit : x.turn === 'L' ? 15 : 20, endIn: o, endOut: x.w, dot: t0.dx * t3.dx + t0.dz * t3.dz };
           net.conns.push(c); ln.next.push(c);
         }
       }
@@ -488,9 +489,28 @@ G.buildNet = function (M) {
       let bi = 0; for (let i = 1; i < heap.length; i++) if (heap[i][0] < heap[bi][0]) bi = i;
       const [d, ln] = heap.splice(bi, 1)[0];
       if (d > dist.get(ln)) continue;
-      if (ln.e === toLane.e && ln.dir === toLane.dir) { const path = [ln]; let c = ln; while (prev.has(c)) { c = prev.get(c); path.unshift(c); } return path; }
+      if (ln.e === toLane.e && ln.dir === toLane.dir) { const path = [ln]; let c = ln; while (prev.has(c)) { c = prev.get(c); path.unshift(c); } path.cost = d; return path; }
       for (const c of ln.next) {
-        const nd = d + (c.len + c.to.len) / Math.max(4, c.to.limit / 3.6) + (c.turn === 'S' ? 0 : 4) + (c.turn === 'U' ? 60 : 0);
+        // (the narrowest back streets, where two cars can hardly pass, only when there is no other good way; a turn
+        // sharper than a right angle at a tangled junction hardly ever, one doubling back not at all)
+        const e2 = c.to.e, tight = !e2.course && e2.W < 4.8 ? 25 : 0, sharp = c.turn === 'S' || e2.course ? 0 : c.dot < -0.6 ? 90 : c.dot < -0.15 ? 15 : 0;
+        // (and a turn whose line passes so close to a wall or a pole that a car following it would touch it with its
+        // inside rear corner: found the first time it is asked for, once the town's solid things exist)
+        // (the room either side of the line, to a kerb, a sidewalk or a wall, at its tightest: c.room [left, right]. A car
+        // sweeps about 3 m through a turn, more on the inside where the rear wheels cut in, 内輪差)
+        if (c.walled === undefined) {
+          c.walled = false;
+          if (!e2.course && G.hitSolid) {
+            const clear = (x, z, lx, lz, sd) => { for (let d = 0.6; d <= 2.8; d += 0.2) { const px = x + lx * sd * d, pz = z + lz * sd * d, k = net.locate(px, pz).kind; if (k === 'walk' || k === 'off' || G.hitSolid(px, pz, 0.05)) return d; } return 2.8; };
+            let Lc = 9, Rc = 9;
+            for (let s = 0.5; s < c.len - 0.3; s += 0.5) { const p = at(c.pts, c.cum, s), [lx, lz] = leftOf(p.dx, p.dz); Lc = Math.min(Lc, clear(p.x, p.z, lx, lz, 1)); Rc = Math.min(Rc, clear(p.x, p.z, lx, lz, -1)); }
+            c.room = [Lc, Rc];
+            c.walled = c.turn !== 'S' && (Lc + Rc < 3.0 || (c.turn === 'L' ? Lc : Rc) < 1.2);
+          }
+        }
+        // (and a street where something solid stands in the carriageway itself, a building the map draws into it)
+        const tl = c.to; if (tl.blocked === undefined) { tl.blocked = false; if (!e2.course && G.hitSolid) for (let s = 1; s < tl.len - 1 && !tl.blocked; s += 1) { const p = at(tl.pts, tl.cum, s); tl.blocked = G.hitSolid(p.x, p.z, 0.95); } }
+        const nd = d + (c.len + c.to.len) / Math.max(4, c.to.limit / 3.6) + (c.turn === 'S' ? 0 : 4) + (c.turn === 'U' ? (e2.W < 7 ? 300 : 60) : 0) + tight + sharp + (c.walled ? 120 : 0) + (tl.blocked ? 200 : 0);
         const tgt = c.to; if (!dist.has(tgt) || nd < dist.get(tgt)) { dist.set(tgt, nd); prev.set(tgt, ln); heap.push([nd, tgt]); }
       }
     }

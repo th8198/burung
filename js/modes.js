@@ -99,10 +99,10 @@ const STAGES = G.STAGES = [
     goal: '曲がる30m手前で合図を出し、左折は左に寄せて左後方を、右折は中央に寄せて右側を目で確認してから、ゆっくり曲がる',
     why: '合図の遅れと確認不足は、検定でいちばん多い減点です。左折の巻き込み事故を防ぐ確認でもあります',
     looks: ['sig', 'siglate', 'turncheck', 'curb', 'yield'] },
-  { id: 'c2', name: '信号・止まれ・踏切', desc: '信号交差点、「止まれ」、踏切。停止線の直前で止まり、左右を確認します', where: 'course', kind: 'lesson', plan: 'cross', no: 4,
-    goal: '「止まれ」と踏切では停止線の直前でタイヤを完全に止め、左右を目で確認してから進む。黄色・赤では停止線の手前で止まる',
-    why: '止まらない・止まりきらないは、一回で検定中止になるいちばん重いミスです',
-    looks: ['red', 'yellow', 'stop', 'stoproll', 'stopfar', 'lx', 'lxcheck'] },
+  { id: 'c2', name: '信号・止まれ・踏切・横断歩道', desc: '横断歩道、信号交差点、「止まれ」、踏切。止まるべき所で、停止線の直前に止まります', where: 'course', kind: 'lesson', plan: 'cross', no: 4, xped: true,
+    goal: '横断歩道を渡ろうとする人がいたら手前で止まって先に渡ってもらう。「止まれ」と踏切では停止線の直前でタイヤを完全に止め、左右を目で確認してから進む。黄色・赤では停止線の手前で止まる',
+    why: '止まらない・止まりきらないは、一回で検定中止になるいちばん重いミスです。横断歩道の歩行者を妨げるのも同じです',
+    looks: ['ped', 'red', 'yellow', 'stop', 'stoproll', 'stopfar', 'lx', 'lxcheck'] },
   { id: 'c3', name: 'S字', desc: '狭いS字を縁石に触れずに通り抜けます', where: 'course', kind: 'lesson', plan: 's', no: 5,
     goal: '歩くくらいの速さで、外側の縁石との間隔を見ながら、ハンドルを少しずつ切って通り抜ける',
     why: '狭い道で車の幅と内輪差をつかむ練習です。脱輪したまま進むと検定中止です',
@@ -114,22 +114,67 @@ const STAGES = G.STAGES = [
   // the exams: from getting in to getting out (proc), with the examiner beside you. 修了検定 is the 仮免許 course test
   // (外周 at the given speed, turns, a signal, 止まれ, the level crossing, S字 and クランク; no bays: those come in the
   // second stage), about 1.2 km from the 発着点 back to it
-  { id: 'x1', grp: '修了検定', name: '修了検定（仮免許 技能検定）', desc: '乗車から降車まで。試験官の指示でコースを走り、発着点に止めます。70点以上で合格', where: 'course', kind: 'exam', plan: 'exam', exam: true, proc: true,
-    goal: '外周（指示速度40km/h）、交差点の右左折、信号、一時停止、踏切、S字、クランク。試験官の指示どおりに走り、発着点に止めて降ります',
+  { id: 'x1', grp: '修了検定', name: '修了検定（仮免許 技能検定）', desc: '乗車から降車まで。試験官の指示でコースを走り、発着点に止めます。70点以上で合格', where: 'course', kind: 'exam', plan: 'exam', exam: true, proc: true, xped: true, examName: '修了検定', lstep: '第一段階のしめくくり',
+    goal: '外周（指示速度40km/h）、横断歩道、交差点の右左折、信号、一時停止、踏切、S字、クランク。試験官の指示どおりに走り、発着点に止めて降ります',
     why: '乗車 → 発進 → コース → 発着点で停止 → 降車。ドアを開ける前は、乗るときも降りるときも後方を目で確認します',
     looks: ['red', 'stop', 'lx', 'offc', 'polebig', 'assist', 'over70'] },
-  { id: 'c5', grp: '第二段階と卒業検定', name: '方向変換（車庫入れ）', desc: '車庫のすぐ手前からスタート。通り過ぎてバックで入れ、前に出ます', where: 'course', kind: 'lesson', plan: 'garage',
+  // ---- 第二段階: Fuchu's real streets round the test centre (路上), and the two bay tasks on the course, in
+  // driving-school order (no2). They open once 修了検定 is passed (as the 仮免許 lets a learner onto the road), each
+  // after the one before at ★2
+  { id: 'd1', grp: '教習所（第二段階・路上）', name: '路上の走り方', desc: '車線の真ん中を、制限速度と車間距離を守って走ります', where: 'road', kind: 'lesson', plan: 'street', no2: 1, time: 'day', weather: 'clear', tag: '仮免のあとに',
+    goal: '左側の車線の真ん中を走り、制限速度を守り、前の車とは「速度−15」メートル以上あける。カーブや曲がる前に速度を落とす',
+    why: '路上では流れに乗りながら、安全な速度と車間距離を保つのが基本です。速度超過も車間距離不保持も減点です',
+    looks: ['fast', 'close', 'wrong', 'curb', 'hard', 'stopsig'] },
+  { id: 'd2', name: '進路変更', desc: '片側2車線の東八道路で、合図から3秒たってから隣の車線へ移ります', where: 'road', kind: 'lesson', plan: 'lanes', no2: 2, time: 'day', weather: 'clear',
+    goal: 'ミラーで後ろを見て合図を出し、3秒たったら右後方（左後方）を目で確かめて、ゆっくり隣の車線へ移る。移り終えたら合図を消す',
+    why: '合図が遅い、確かめずに移る、は減点です。後ろの車にブレーキを踏ませると後車妨害で検定中止です',
+    looks: ['lcsig', 'lclate', 'cutin', 'fast', 'close'] },
+  { id: 'd3', name: '交差点の通行（信号と右折）', desc: '信号のある交差点。右折は対向車を先に行かせてから、左折は巻き込み確認', where: 'road', kind: 'lesson', plan: 'junctions', no2: 3, time: 'day', weather: 'clear',
+    goal: '右折は中央（右の車線）に寄せ、対向の直進車・左折車が来ないのを確かめてから曲がる。左折は左に寄せ、左後方を目で確認。黄色・赤では止まる',
+    why: '右折で対向車にブレーキを踏ませると進行妨害（検定中止）です。交差点は事故がいちばん多い場所です',
+    looks: ['yield', 'block', 'turncheck', 'sig', 'siglate', 'red', 'yellow'] },
+  { id: 'd4', name: '歩行者の保護', desc: '信号のない横断歩道が2か所。渡ろうとする人がいたら手前で止まります', where: 'road', kind: 'lesson', plan: 'walkers', no2: 4, time: 'day', weather: 'clear',
+    goal: '横断歩道に近づいたら速度を落とし、渡ろうとする人がいれば停止線（横断歩道）の手前で止まって先に渡ってもらう。自転車の横は1m以上あける',
+    why: '横断歩道の歩行者を妨げるのは検定中止です。歩行者と自転車を守るのは運転する人の義務です',
+    looks: ['ped', 'pedhit', 'bike', 'bikehit'] },
+  { id: 'd5', name: '路端への停車と発進', desc: '「左に寄せて止めてください」で道路の左端に止め、合図と後方確認をしてから発進します（2回）', where: 'road', kind: 'lesson', plan: 'stops', no2: 5, time: 'day', weather: 'clear',
+    goal: '左の合図を出してから、左端に沿って寄せて止まる。発進は右の合図を出し、右後方を目で確かめてから',
+    why: '卒業検定と本免許の試験には、言われた所で左に寄せて止まり、また発進する課題があります',
+    looks: ['stopsig', 'startsig', 'startcheck', 'curb'] },
+  { id: 'c5', name: '方向変換（車庫入れ）', desc: '車庫のすぐ手前からスタート。通り過ぎてバックで入れ、前に出ます', where: 'course', kind: 'lesson', plan: 'garage', no2: 6,
     goal: '車庫を通り過ぎて止まり、ミラーと目で後ろを確かめながら、ごくゆっくりバックで入れる',
-    why: '卒業検定では方向変換か縦列駐車のどちらかが出ます。ポールに強く当たると検定中止です',
+    why: '卒業検定と本免許の試験では方向変換か縦列駐車のどちらかが出ます。ポールに強く当たると検定中止です',
     looks: ['kiri', 'pole', 'polebig', 'curbc'] },
-  { id: 'c6', name: '縦列駐車', desc: '枠のすぐ手前からスタート。左の枠にバックで縦列駐車して出ます', where: 'course', kind: 'lesson', plan: 'park',
+  { id: 'c6', name: '縦列駐車', desc: '枠のすぐ手前からスタート。左の枠にバックで縦列駐車して出ます', where: 'course', kind: 'lesson', plan: 'park', no2: 7,
     goal: '枠を通り過ぎて止まり、左後ろを見ながらバックし、車を枠と平行にして止める',
-    why: '卒業検定では方向変換か縦列駐車のどちらかが出ます。出るときは右の合図と後方確認です',
+    why: '卒業検定と本免許の試験では方向変換か縦列駐車のどちらかが出ます。出るときは右の合図と後方確認です',
     looks: ['kiri', 'pole', 'polebig', 'startsig', 'startcheck'] },
-  { id: 'x2', name: '卒業検定（路上）', desc: '乗車から降車まで。指示どおりに実際の道を走り、最後に左に寄せて停車します', where: 'road', kind: 'exam', plan: 'road', exam: true, proc: true, time: 'day', weather: 'clear',
-    goal: '試験官の指示どおりに府中の実際の道を走り、最後に左に寄せて止めて降ります',
-    why: '乗車 → 発進 → 路上 → 左に寄せて停車 → 降車。歩行者、自転車、ほかの車への気配りも見られます',
-    looks: ['red', 'stop', 'ped', 'block', 'crash', 'assist', 'over70'] },
+  { id: 'd6', name: '危険予測', desc: '3つの場面。危ない瞬間の手前で止めて「何に気をつける？」を選び、そのあと自分で走ります', where: 'road', kind: 'lesson', plan: 'hazards', no2: 8, time: 'day', weather: 'clear',
+    goal: '止まった画面で、この先に起きそうな危険を選ぶ。走り出したら、それに備えて速度を落とし、止まれるようにする',
+    why: '事故の多くは「来ないだろう」で起きます。教習所の第二段階でも、危険を先に予測する練習をします',
+    looks: ['hazard', 'ped', 'makikomi', 'pedhit'] },
+  { id: 'd7', name: '自主経路設定', desc: '目的地だけが示されます。道順は地図を見て自分で決めて走ります', where: 'road', kind: 'lesson', plan: 'self', no2: 9, time: 'day', weather: 'clear',
+    goal: '地図で目的地への道を決め、曲がる場所の手前で合図と確認をして、着いたら左に寄せて止める',
+    why: '卒業検定には、目的地だけを言われて自分で道を選ぶ自主経路設定があります。道を間違えても減点はありません',
+    looks: ['sig', 'siglate', 'turncheck', 'stopsig'] },
+  // the road exams: from getting in to getting out, 4.5 km or more on the road (the test standard's 路上試験課題設定基準
+  // for 普通免許: signals, turns both ways, crosswalks, one stop at the kerb and away again), then back on the course for
+  // 方向変換 or 縦列駐車 and the 発着点. 卒業検定 has a stretch of 自主経路設定; 本免 runs one fixed course
+  { id: 'x2', grp: '卒業検定', name: '卒業検定（路上・場内）', desc: '乗車から降車まで。指示どおりに府中の道を約4.5km走り、自主経路も。最後はコースで方向変換か縦列駐車', where: 'road', kind: 'exam', plan: 'grad', exam: true, proc: true, time: 'day', weather: 'clear', examName: '卒業検定', lstep: '第二段階のしめくくり',
+    goal: '路上：信号、右左折、横断歩道、左に寄せて停車と発進、自主経路設定（目的地まで自分で道を選ぶ）。場内：方向変換か縦列駐車、発着点で停止',
+    why: '乗車 → 路上 → 自主経路 → 試験場のコースへ → 方向変換か縦列駐車 → 発着点 → 降車。歩行者、自転車、ほかの車への気配りも見られます',
+    looks: ['red', 'stop', 'ped', 'block', 'cutin', 'crash', 'polebig', 'assist', 'over70'] },
+  { id: 'x4', grp: '運転免許試験場（一発試験）', name: '本免許 技能試験', desc: '試験場で直接受ける本免の技能試験。決まった路上コース約4.5km、最後はコースで方向変換か縦列駐車', where: 'road', kind: 'exam', plan: 'honmen', exam: true, proc: true, time: 'day', weather: 'clear', examName: '技能試験', stopWord: '試験中止', lstep: '運転免許試験場で受ける人に',
+    goal: '路上：決まったコースを試験官の指示で走る（信号、右左折、横断歩道、左に寄せて停車と発進）。場内：方向変換か縦列駐車、発着点で停止',
+    why: '試験場の路上コースはいつも同じなので、道順を覚えて練習できます。教習所の卒業検定と同じ採点基準です',
+    looks: ['red', 'stop', 'ped', 'block', 'cutin', 'crash', 'polebig', 'assist', 'over70'] },
+  // 外免切替 (a licence from abroad changed for a Japanese one): the 技能確認 on the test-centre course. Since
+  // 2025-10-01 it has the 横断歩道 task too, and signals and turns are marked as strictly as for a first licence;
+  // the pass line stays 70 of 100
+  { id: 'g1', grp: '外免切替', name: '外免切替 技能確認', desc: '外国の免許を日本の免許に切り替えるときの技能確認。乗車から降車まで場内コースを走ります。70点以上で合格', where: 'course', kind: 'exam', plan: 'gaimen', exam: true, proc: true, xped: true, examName: '技能確認', stopWord: '技能確認 中止', lstep: '外国免許からの切り替え',
+    goal: '横断歩道（歩行者あり）、交差点の右左折、信号、指示速度（40km/h）、一時停止、踏切、S字、クランク。日本で初めて免許を取る人と同じ基準で採点します',
+    why: '2025年10月から、横断歩道の通過などの課題が加わり、合図や右左折の方法の採点も厳しくなりました。合図は30m手前、左折は左に寄せて巻き込み確認、右折は中央に寄せて',
+    looks: ['ped', 'sig', 'turncheck', 'red', 'stop', 'lx', 'offc', 'assist', 'over70'] },
   { id: 'free', grp: L('자유 주행', '自由運転'), name: L('자유 주행', '自由運転'), desc: L('시간과 날씨를 골라 마음대로 달려요', '時間と天気を選んで自由に走ります'), where: 'road', kind: 'free', choose: true }
 ];
 const progress = G.store.get('pd.progress', {});
@@ -137,9 +182,13 @@ progress.stars = progress.stars || {}; progress.tries = progress.tries || {}; pr
 const saveProgress = () => G.store.set('pd.progress', progress);
 // the 第一段階 lessons go in order: the next one opens at ★2 (a lesson finished before stars existed counts as ★2);
 // the rest is open, but the road exam waits for a pass in the course exam
-const LESSONS = G.LESSONS = STAGES.filter(s => s.no);
+const LESSONS = G.LESSONS = STAGES.filter(s => s.no), LESSONS2 = G.LESSONS2 = STAGES.filter(s => s.no2);
 const starsOf = G.starsOf = id => progress.stars[id] || (progress[id] ? 2 : 0);
-const unlocked = st => G.settings.allOpen || (st.no > 1 ? starsOf(LESSONS[st.no - 2].id) >= 2 : st.id !== 'x2' || !!progress.x1);
+// (the second stage and the road exams wait for a pass in 修了検定, as the road waits for the 仮免許; the two bays,
+// 方向変換 and 縦列駐車, stay open to everyone as before, for parking practice)
+const unlocked = st => G.settings.allOpen || st.id === 'c5' || st.id === 'c6' || (st.no > 1 ? starsOf(LESSONS[st.no - 2].id) >= 2 : st.no2 > 1 ? starsOf(LESSONS2[st.no2 - 2].id) >= 2
+  : st.no2 === 1 || st.id === 'x2' || st.id === 'x4' ? !!progress.x1 : true);
+G.unlocked = unlocked;
 // a lesson's mistakes as the exam would count them: how many points, and ★ from that
 const examPts = s => s.log.reduce((a, l) => { const d = PEN[l.key]; return a + (d ? (s.st.where === 'course' && d.pc != null ? d.pc : d.p) : l.p || 0); }, 0);
 const starsFor = s => s.result !== 'done' ? 0 : s.log.some(l => l.big) ? 1 : examPts(s) === 0 ? 3 : examPts(s) <= 10 ? 2 : 1;
@@ -169,26 +218,166 @@ const PLANS = {
   // north straight), on past the 発着点 and left onto 東西通り, right into the クランク (止まれ at its end), left, left
   // onto 中央通り over the level crossing, right at the signal, right into the S字 (止まれ at its end), left, round the
   // west side and back to the 発着点. The turns themselves are announced on the way (modeUpdate)
-  exam: () => [{ t: 'start' }, drive(tgt(LU, 30, 'N'), '外周を左回りに1周します'), drive(tgt(30, -LV, 'W')), { t: 'accel', at: [-40, -LV], d: 'W' }, drive(tgt(-LU, 20, 'S')), drive(tgt(-30, LV, 'E'), 'このまま外周を進みます'), drive(tgt(LU, 20, 'N')), drive(tgt(70, 0, 'W')), drive(tgt(52, -40, 'N')), drive(tgt(20, -LV, 'W')), drive(tgt(0, -45, 'S')), drive(tgt(-30, 0, 'W')), drive(tgt(-75, -14, 'N')), drive(tgt(-70, -LV, 'W')), drive(tgt(-LU, 20, 'S')), drive(tgt(-80, LV, 'E')), { t: 'stopbox' }]
+  exam: () => [{ t: 'start' }, drive(tgt(LU, 30, 'N'), '外周を左回りに1周します'), drive(tgt(30, -LV, 'W')), { t: 'accel', at: [-40, -LV], d: 'W' }, drive(tgt(-LU, 20, 'S')), drive(tgt(-30, LV, 'E'), 'このまま外周を進みます'), drive(tgt(LU, 20, 'N')), drive(tgt(70, 0, 'W')), drive(tgt(52, -40, 'N')), drive(tgt(20, -LV, 'W')), drive(tgt(0, -45, 'S')), drive(tgt(-30, 0, 'W')), drive(tgt(-75, -14, 'N')), drive(tgt(-70, -LV, 'W')), drive(tgt(-LU, 20, 'S')), drive(tgt(-80, LV, 'E')), { t: 'stopbox' }],
+  // 外免切替 技能確認, about 0.8 km: the crosswalk (someone waiting) and left onto 中央通り, right at the signal, left into
+  // the クランク (止まれ at its end), left, 40 km/h along the north side, round onto 東西通り and into the S字 (止まれ),
+  // right, right again over the level crossing, straight on at the signal, right onto 車庫通り, left at its 止まれ and
+  // round to the 発着点
+  gaimen: () => [{ t: 'start' }, drive(tgt(0, 45, 'N'), 'この先、横断歩道を通って次の交差点を左折します'), drive(tgt(0, 20, 'N')), drive(tgt(20, 0, 'E')), drive(tgt(52, -40, 'N')), drive(tgt(20, -LV, 'W')), { t: 'accel', at: [-40, -LV], d: 'W' }, drive(tgt(-LU, -20, 'S')), drive(tgt(-90, 0, 'E')), drive(tgt(-75, -14, 'N')), drive(tgt(-20, -LV, 'E')), drive(tgt(0, -45, 'S')), drive(tgt(0, 20, 'S')), drive(tgt(-30, 35, 'W')), drive(tgt(-LU, 50, 'S')), drive(tgt(-80, LV, 'E')), { t: 'stopbox' }]
 };
-// road exam: three public-road waypoints round the test centre, then pull over
-function roadPlan() {
-  const st = P.spawnLane;
-  // waypoints stay well inside the map (a divided road near the edge has no way back) and each one must be
-  // reachable from the one before; candidates are tried from the best-placed down
-  const inside = p => Math.abs(p.x) < G.HX - 160 && Math.abs(p.z) < G.HZ - 160;
-  const pick = (cond, near, far, fromLn) => {
-    const from = G.polyAt(fromLn.pts, fromLn.cum, fromLn.len / 2), cands = [];
-    for (const ln of net.lanes) { const e = ln.e; if (e.course || ln.k !== ln.n - 1 || ln.len < 50 || !cond(e)) continue; const p = G.polyAt(ln.pts, ln.cum, ln.len / 2), d = hyp(p.x - from.x, p.z - from.z); if (d < near || d > far || !inside(p)) continue; cands.push([Math.abs(d - (near + far) / 2), ln]); }
-    cands.sort((x, y) => x[0] - y[0]);
-    for (const [, ln] of cands.slice(0, 12)) if (net.route(fromLn, ln)) return ln;
-    return null;
-  };
-  const a = pick(e => e.rank >= 5, 200, 520, st) || pick(e => e.rank >= 3, 200, 500, st) || pick(e => e.rank >= 2, 120, 700, st);
-  const b = pick(e => e.rank <= 3 && e.rank >= 2, 250, 520, a) || pick(e => e.rank >= 2, 150, 700, a);
-  const c = pick(e => e.rank >= 2 && e.rank <= 4, 150, 420, b) || pick(e => e.rank >= 2, 100, 700, b);
-  return [{ t: 'start' }, drive(a, L('출발하면 안내를 따라 큰길로 나가요', '出発したら案内に従って大通りへ出ます')), drive(b, L('다음 지점까지 안내를 따라가요', '次の地点まで案内に従って走ります')), drive(c, L('이제 돌아갑니다', 'では戻りましょう')), { t: 'curbstop' }];
+// ---- the way to go on the road: the best way to `to` from this lane or from one beside it (a lane change first). A
+// right turn off a road with two lanes each way is taken from its right-hand lane, so the way may begin there
+const sibs = ln => ln.dir > 0 ? ln.e.lanesF : ln.e.lanesB;
+const routeFrom = G.routeFrom = (ln, to) => { let best = null, bc = 1e9; for (const s of sibs(ln)) { const r = net.route(s, to); if (!r) continue; const c = r.cost + 6 * Math.abs(s.k - ln.k); if (c < bc) { bc = c; best = r; } } return best; };
+// where a lane is on a way: itself, or the lane of the way on the same street and side (one lane over)
+const routeIdx = G.routeIdx = (route, ln) => { const i = route.indexOf(ln); return i >= 0 ? i : route.findIndex(l => l.e === ln.e && l.dir === ln.dir); };
+const routeLen = r => r.reduce((a, ln, i) => a + ln.len + (i ? (net.connBetween(r[i - 1], ln) || { len: 0 }).len : 0), 0);
+
+// ---- 路上 plans: places picked from the map round the test centre, the same ones every time (unless a plan asks for
+// variety). A waypoint is the kerb lane of a street meeting cond, between near and far metres (as the crow flies)
+// from the last one, inside the map (a divided road near its edge has no way back), reachable: the one nearest the
+// middle of that range, kept away from places already on the drive
+const inMap = p => Math.abs(p.x) < G.HX - 160 && Math.abs(p.z) < G.HZ - 160;
+const midPt = ln => G.polyAt(ln.pts, ln.cum, ln.len / 2);
+function pickLane(cond, near, far, fromLn, opt = {}) {
+  const from = midPt(fromLn), cands = [];
+  for (const ln of net.lanes) {
+    const e = ln.e; if (e.course || ln.k !== ln.n - 1 || ln.len < (opt.minLen || 50) || e.W < 5 || !cond(e, ln)) continue;
+    const p = midPt(ln), d = hyp(p.x - from.x, p.z - from.z); if (d < near || d > far || !inMap(p)) continue;
+    let sc = Math.abs(d - (near + far) / 2) + (opt.jitter ? opt.jitter() : 0);
+    for (const q of opt.avoid || []) sc += Math.max(0, 300 - hyp(p.x - q.x, p.z - q.z)) * 1.5;
+    cands.push([sc, ln, d]);
+  }
+  cands.sort((x, y) => x[0] - y[0]);
+  // (reachable without a long way round: a street's far side can take a loop of the block to reach; and never by
+  // turning round at a dead end)
+  const noU = r => r.every((l, i) => !i || (net.connBetween(r[i - 1], l) || {}).turn !== 'U');
+  for (const [, ln, d] of cands.slice(0, 16)) { const r = net.route(fromLn, ln); if (r && noU(r) && routeLen(r) < d * 2 + 250) return ln; }
+  for (const [, ln] of cands.slice(0, 16)) { const r = net.route(fromLn, ln); if (r && noU(r)) return ln; }
+  for (const [, ln] of cands.slice(0, 16)) if (net.route(fromLn, ln)) return ln;
+  return null;
 }
+// a turn at a junction with signals, nearest `fromLn` and reachable: the lane coming in and the connector. A right
+// turn needs an arm straight across with traffic coming from it
+function sigTurn(fromLn, turn, near = 40, far = 900) {
+  const q = midPt(fromLn), cands = [];
+  for (const c of net.conns) {
+    if (c.turn !== turn || !c.J.sig || c.J.mid || c.from.e.course || c.to.len < 50 || c.from.len < 40 || !inMap(midPt(c.to))) continue;
+    if (c.from.e.name && c.from.e.name === c.to.e.name) continue;   // (between the two halves of a divided road: not a turn)
+    if (turn === 'R' && !c.J.ends.some(o => o !== c.endIn && o.in > 0 && o.dd[0] * c.endIn.dd[0] + o.dd[1] * c.endIn.dd[1] < -0.7)) continue;
+    const p = midPt(c.from), d = hyp(p.x - q.x, p.z - q.z); if (d < near || d > far) continue;
+    cands.push([d, c]);
+  }
+  cands.sort((a, b) => a[0] - b[0]);
+  for (const [, c] of cands.slice(0, 24)) if (c.from === fromLn || net.route(fromLn, c.from)) return c;
+  return null;
+}
+const straightish = (l, a, b) => { const p = G.polyAt(l.pts, l.cum, a), q = G.polyAt(l.pts, l.cum, b); return hyp(q.x - p.x, q.z - p.z) > (b - a) * 0.985; };
+const startOn = (ln, s) => { const p = G.polyAt(ln.pts, ln.cum, s), [lx, lz] = G.leftOf(p.dx, p.dz), off = Math.max(0, ln.e.lw / 2 - P.W / 2 - 0.3); G.spawnAt(p.x + lx * off, p.z + lz * off, G.face(p.dx, p.dz)); P.spawnLane = ln; };
+// the kerb lane nearest the test centre's gate, for the drive back
+const gateLane = fromLn => { const [gx, gz] = G.testCenter ? G.testCenter.gate : [0, 0]; const c = net.lanes.filter(l => !l.e.course && l.k === l.n - 1 && l.len >= 60 && l.e.rank >= 2).map(l => [hyp(midPt(l).x - gx, midPt(l).z - gz), l]).sort((a, b) => a[0] - b[0]); for (const [, l] of c.slice(0, 12)) if (net.route(fromLn, l)) return l; return null; };
+// a named place near a lane, for 自主経路設定 (station, convenience store, police box, supermarket ...)
+const POIS = (G.MAP.pois || []).filter(p => p[3] && /conv|super|station|police|food|shop|fuel|school|hospital|post/.test(p[0])).map(p => ({ x: p[1] / 10, z: p[2] / 10, name: p[3], kind: p[0] }));
+const placeName = p => { let best = null, bd = 90; for (const q of POIS) { const d = hyp(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; best = q; } } return best ? (best.kind === 'station' ? `${best.name}駅の前` : `${best.name}の前`) : null; };
+
+const ROAD = {
+  // 路上の走り方: out to a main road, along it, and back along a smaller one (about 1 km)
+  street() {
+    const s0 = P.spawnLane;
+    const a = pickLane(e => e.rank >= 4 && !e.oneway, 250, 560, s0) || pickLane(e => e.rank >= 3, 250, 560, s0);
+    const b = a && (pickLane(e => e.rank >= 3 && e.rank <= 5 && !e.oneway, 250, 560, a, { avoid: [midPt(s0)] }) || pickLane(e => e.rank >= 2, 200, 600, a));
+    if (!b) return null;
+    return [{ t: 'start' }, drive(a, '案内に従って、広い道へ出ます。左側の車線の真ん中を走りましょう'), drive(b, '制限速度と、前の車との間隔に気をつけて走ります'), { t: 'curbstop' }];
+  },
+  // 進路変更: onto the longest stretch of a road with two lanes each way near the test centre, by a left turn; over to
+  // the right-hand lane and back, then off it to the left
+  lanes() {
+    const [gx, gz] = G.testCenter ? G.testCenter.gate : [0, 0], dist = l => hyp(midPt(l).x - gx, midPt(l).z - gz);
+    const multi = net.lanes.filter(l => !l.e.course && l.n >= 2 && l.k === l.n - 1 && l.len >= 280 && inMap(midPt(l))).sort((a, b) => dist(a) - dist(b));
+    for (const M of multi) {
+      const f = net.conns.filter(c => c.turn === 'L' && c.to === M && !c.from.e.course && c.from.len >= 50 && c.from.e.rank >= 2 && c.from.n === 1 && c.from.e.name !== M.e.name).sort((a, b) => b.from.len - a.from.len)[0];
+      if (!f) continue;
+      // further along the road: the first street off it to the left (two junctions at most)
+      let el = M, off = null;
+      for (let k = 0; k < 3 && !off; k++) { off = el.next.find(c => c.turn === 'L' && c.to.n === 1 && c.to.len >= 60 && !c.to.e.course); if (!off) { const s = el.next.find(c => c.turn === 'S' && c.to.n >= 2); if (!s) break; el = s.to; } }
+      if (!off) continue;
+      startOn(f.from, Math.max(4, f.from.len - 45));
+      return [{ t: 'start' }, drive(M, '次の交差点を左折して、片側2車線の道路に入ります'),
+        { t: 'lane', want: 'R', say: '右の車線に移ります。ミラーで後ろを見て、右の合図。3秒たったら右後方を目で確かめて、ゆっくり移りましょう' },
+        { t: 'lane', want: 'L', say: '左の車線に戻ります。左の合図を出して3秒、左後方を目で確かめてから移ります' },
+        drive(off.to, 'この先の交差点を左折します'), { t: 'curbstop' }];
+    }
+    return null;
+  },
+  // 交差点の通行: a right turn at the nearest junction with signals that has traffic coming the other way, then a left
+  // turn at the next one with signals
+  junctions() {
+    const s0 = P.spawnLane, r = sigTurn(s0, 'R'); if (!r) return null;
+    const l = sigTurn(r.to, 'L', 60, 800) || sigTurn(r.to, 'L', 20, 1200);
+    const steps = [{ t: 'start' }, drive(r.from, '信号のある交差点へ向かいます'), drive(r.to, '次の信号の交差点を右折します。対向車が来ないのを確かめてから曲がりましょう')];
+    if (l) steps.push(drive(l.from), drive(l.to, '次の信号の交差点を左折します。左後方の巻き込み確認を'));
+    steps.push({ t: 'curbstop' });
+    return steps;
+  },
+  // 歩行者の保護: two crosswalks without signals at the end of a straight street, someone waiting at each (main
+  // road crossings near the test centre first)
+  walkers(S) {
+    const [gx, gz] = G.testCenter ? G.testCenter.gate : [0, 0];
+    const ok = l => !l.e.course && l.k === l.n - 1 && l.end && l.end.cross && !l.to.sig && l.e.rank >= 2 && l.e.rank <= 4 && l.len >= 60 && inMap(midPt(l)) && straightish(l, l.len - 55, l.len - 1) && l.next.some(c => c.turn === 'S' && c.to.len >= 25);
+    const all = net.lanes.filter(ok).sort((a, b) => hyp(midPt(a).x - gx, midPt(a).z - gz) - hyp(midPt(b).x - gx, midPt(b).z - gz));
+    const A = all[0]; if (!A) return null;
+    const goA = A.next.find(c => c.turn === 'S' && c.to.len >= 25).to;
+    const B = all.slice(1).find(l => l.e !== A.e && hyp(midPt(l).x - midPt(A).x, midPt(l).z - midPt(A).z) > 120 && net.route(goA, l));
+    startOn(A, Math.max(4, A.len - 58));
+    const steps = [{ t: 'start' }, drive(goA, 'この先に信号のない横断歩道があります。渡ろうとしている人がいたら、手前で止まって先に渡ってもらいます')];
+    S.xlanes = [A];
+    if (B) { const goB = B.next.find(c => c.turn === 'S' && c.to.len >= 25).to; steps.push(drive(B, '次の横断歩道へ向かいます'), drive(goB)); S.xlanes.push(B); }
+    steps.push({ t: 'curbstop' });
+    return steps;
+  },
+  // 路端への停車と発進: twice told to pull in at the left kerb and to pull away again, then a stop at the end
+  stops() {
+    const s0 = P.spawnLane, two = e => e.rank >= 2 && e.rank <= 4 && !e.oneway;
+    const a = pickLane(two, 140, 380, s0, { minLen: 120 }), b = a && pickLane(two, 200, 450, a, { minLen: 120, avoid: [midPt(s0)] });
+    if (!b) return null;
+    return [{ t: 'start' }, drive(a, '案内に従って走ります'), { t: 'pullover' }, { t: 'go' }, drive(b), { t: 'pullover' }, { t: 'go' }, { t: 'curbstop' }];
+  },
+  // 自主経路設定: a named place 500-900 m off; only it is shown, the way is the driver's own
+  self() {
+    const s0 = P.spawnLane, o = midPt(s0), cands = [];
+    for (const ln of net.lanes) {
+      const e = ln.e; if (e.course || ln.k !== ln.n - 1 || ln.len < 60 || e.oneway || e.rank < 2 || e.rank > 5) continue;
+      const p = midPt(ln), d = hyp(p.x - o.x, p.z - o.z); if (d < 500 || d > 900 || !inMap(p)) continue;
+      const name = placeName(p); if (name) cands.push([Math.abs(d - 700), ln, name]);
+    }
+    cands.sort((a, b) => a[0] - b[0]);
+    const c = cands.find(([, ln]) => net.route(s0, ln)); if (!c) return null;
+    return [{ t: 'start' }, { t: 'self', to: c[1], name: c[2] }, { t: 'curbstop' }];
+  }
+};
+// the road exams: about 4.2 km of waypoints round the test centre (one stop at the kerb and away again on the second
+// leg), back toward the test centre (卒業検定: by the driver's own way, 自主経路設定), then onto the course for the bay
+// the examiner names and the 発着点. 本免 keeps one fixed course; 卒業検定 varies its way
+function examRoad(self, fixed) {
+  const s0 = P.spawnLane, steps = [{ t: 'start' }], seen = [midPt(s0)];
+  let cur = s0, total = 0;
+  for (let n = 0; n < 14 && total < (self ? 3900 : 4600); n++) {
+    const nx = pickLane(e => e.rank >= 2, 320, 720, cur, { avoid: seen, minLen: 70, jitter: fixed ? null : () => Math.random() * 160 });
+    if (!nx) break;
+    total += routeLen(net.route(cur, nx)); seen.push(midPt(nx));
+    steps.push(drive(nx, n === 0 ? '出発したら、指示に従って走ります' : null));
+    if (n === 1) steps.push({ t: 'pullover' }, { t: 'go' });
+    cur = nx;
+  }
+  const back = gateLane(cur);
+  if (back && self) { const p = midPt(back); steps.push({ t: 'self', to: back, name: '運転免許試験場の前', x: p.x, z: p.z }); }
+  else if (back) steps.push(drive(back, 'では、試験場へ戻ります'));
+  const task = Math.random() < 0.5 ? 'garage' : 'park';
+  steps.push({ t: 'course', task }, { t: task }, drive(tgt(task === 'garage' ? 20 : 80, 35, 'E')), drive(tgt(LU, 20, 'N')), drive(tgt(20, -LV, 'W')), drive(tgt(-LU, 20, 'S')), drive(tgt(-80, LV, 'E')), { t: 'stopbox' });
+  return steps;
+}
+ROAD.grad = () => examRoad(true, false);
+ROAD.honmen = () => examRoad(false, true);
 
 // ---- session
 let S = null;
@@ -221,7 +410,8 @@ G.startStage = (id, opts = {}) => {
   G.env.set(time, weather);
   S.free = st.kind === 'free';
   G.hazard.enabled = st.where === 'road' && !st.scene;
-  G.hazard.active = null; G.hazard.next = 40 + Math.random() * 40;
+  G.hazard.active = null; G.hazard.next = 40 + Math.random() * 40; G.hazard.manual = false;
+  if (G.quiz) G.quiz.close();
   if (st.where === 'lot') {
     S.depart = false; G.LOT.enter(opts.side);
     G.onStageStart && G.onStageStart(S);
@@ -229,7 +419,11 @@ G.startStage = (id, opts = {}) => {
     return S;
   }
   if (st.where === 'course') G.spawnCourse(); else G.spawn();
-  S.steps = st.scene ? (G.SCENES[st.scene].setup(S) || [{ t: 'start' }, { t: 'curbstop' }]) : st.plan === 'road' ? roadPlan() : st.plan ? PLANS[st.plan]() : [];
+  S.steps = st.scene ? (G.SCENES[st.scene].setup(S) || [{ t: 'start' }, { t: 'curbstop' }])
+    : st.plan === 'hazards' ? (G.HZT.plan(S) || [{ t: 'start' }, { t: 'curbstop' }])
+    : ROAD[st.plan] ? (ROAD[st.plan](S) || [{ t: 'start' }, { t: 'curbstop' }]) : st.plan ? PLANS[st.plan]() : [];
+  // crosswalks where someone waits to cross: the course's one (xped), or those a road plan names
+  if (st.xped) S.xlanes = [cwLane()];
   // an exam goes from getting in to getting out (exam.js), with the car's engine off to begin with
   if (st.proc) S.steps = [{ t: 'board' }, ...S.steps, { t: 'alight' }];
   for (const m of S.steps) if (m.t === 'mark') m.line = markLine(m.u);
@@ -250,7 +444,7 @@ G.pen = (key, extra = {}) => {
   const pts = S.exam ? (extra.p ?? (S.st.where === 'course' && d.pc != null ? d.pc : d.p)) : 0;
   S.score = Math.max(0, S.score - pts);
   S.log.push({ key, t: d.t, tip: d.tip || '', p: pts, big: !!d.fatal, time: S.t, x: P.x, z: P.z, where: extra.where ?? placeOf(P.x, P.z) });
-  if (S.exam && d.fatal && !S.over) { const s0 = S; setTimeout(() => { if (S === s0) G.finishStage('fail', d.t); }, 900); S.over = true; say(L(`검정 중지. ${d.t}`, `検定中止。${d.t}`), true); }
+  if (S.exam && d.fatal && !S.over) { const s0 = S; setTimeout(() => { if (S === s0) G.finishStage('fail', d.t); }, 900); S.over = true; say(`${S.st.stopWord || '検定中止'}。${d.t}`, true); }
   // 減点超過: once the points lost rule out a pass (under 70), the test stops there
   else if (S.exam && pts && S.score < 70 && !S.over) G.pen('over70', { where: '' });
   return pts;
@@ -282,13 +476,17 @@ G.finishStage = (result, why) => {
 // ---- per-frame examiner logic
 const curLane = () => { const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), la = net.laneAt(P.x, P.z, fx, fz); return la && la.lane && P.loc && P.loc.kind === 'road' ? la : null; };
 const inBox = (box, tol) => { const [x0, z0, x1, z1] = box; return G.footprint().every(([x, z]) => x > x0 - tol && x < x1 + tol && z > z0 - tol && z < z1 + tol); };
-G.modeRoute = () => S && S.route;
+// (自主経路設定: the way is worked out all the same, for the お手本, but not shown)
+G.modeRoute = () => S && !S.self ? S.route : null;
+G.modeGoal = () => S && S.goal;
 G.inLotStage = () => !!S && (S.st.where === 'lot' || !!S.inLot);
+// the room between the car's left side and the street's left edge
+const leftRoom = la => { const e = la.lane.e, u = la.loc.u * (la.lane.dir > 0 ? 1 : -1); return e.W / 2 - u - P.W / 2; };
 G.modeUpdate = dt => {
   if (!S || S.over) return;
   S.t += dt;
   if (S.st.where === 'lot' || S.inLot) { G.LOT.update(dt); return; }
-  if (!S.trail.length || hyp(P.x - S.trail[S.trail.length - 1][0], P.z - S.trail[S.trail.length - 1][1]) > 3) S.trail.push([P.x, P.z]);
+  { const lt = S.trail[S.trail.length - 1]; if (!lt || hyp(P.x - lt[0], P.z - lt[1]) > 3) S.trail.push([P.x, P.z]); }
   // the replay's recording: ten poses a second
   S.recT += dt; if (S.recT >= 0.1) { S.recT = 0; S.rec.push([+S.t.toFixed(2), +P.x.toFixed(2), +P.z.toFixed(2), +P.yaw.toFixed(3), +P.v.toFixed(2), P.blink, +P.steer.toFixed(2)]); }
   // departure check: right look and right indicator before pulling away from the kerb
@@ -300,6 +498,7 @@ G.modeUpdate = dt => {
   }
   if (S.depart && P.blink === -1) S.startSigSeen = true;
   if (S.st.proc && G.proc) G.proc.drive(S);   // (anything left undone before driving off)
+  if (S.xlanes) crossPeds(S);
   if (S.st.scene && S.sc) G.SCENES[S.st.scene].update(S, dt);
   const step = S.steps[S.i];
   if (!step) return;
@@ -308,6 +507,61 @@ G.modeUpdate = dt => {
   const la = curLane();
   if (S.coach) coach(la);
   if (step.t === 'start') { S.i++; S.needStartSig = true; const nx = S.steps[S.i]; if (nx && nx.say && nx.t !== 'drive') say(nx.say); else if (nx && nx.say) setTimeout(() => S && S.steps[S.i] === nx && say(nx.say), 4000); return; }
+  const next = () => { S.task = null; S.i++; const nx = S.steps[S.i]; if (nx && nx.say && nx.t !== 'pullover' && nx.t !== 'go') say(nx.say); };
+  if (step.t === 'hzs') { G.HZT.update(S, step, dt); return; }
+  if (step.t === 'lane') {
+    // 進路変更 when told, on a road with two lanes or more each way (the rules judge the indicator: main.js)
+    if (!S.task) { S.task = { t: 0 }; if (step.say) say(step.say); }
+    S.task.t += dt;
+    if (la && la.lane.n >= 2 && (step.want === 'R' ? la.lane.k === 0 : la.lane.k === la.lane.n - 1) && S.task.t > 1.5) { G.good('lcdone' + S.i, '進路変更できました'); next(); }
+    else if (S.task.t > 50) next();   // (the wide road ran out first)
+    return;
+  }
+  if (step.t === 'pullover') {
+    // 路端への停車: pull in along the left edge and stop (the left indicator first)
+    if (!S.task) { S.task = { sig: false, t: 0 }; say(step.say || (S.exam ? 'この先、左に寄せて止めてください' : 'この先、左の合図を出して、左端に寄せて止めましょう')); }
+    if (P.blink === 1) S.task.sig = true;
+    if (Math.abs(P.v) < 0.03 && la) {
+      S.task.t += dt;
+      if (S.task.t > 0.8 && leftRoom(la) < 1.1) { if (!S.task.sig) G.pen('stopsig'); G.good('pullok' + S.i, '停車できました'); next(); }
+      else if (S.task.t > 1.5 && !S.task.told) { S.task.told = true; say(S.exam ? 'もう少し左に寄せて止めてください' : 'もう少し左端に寄せて止めましょう'); }
+    } else S.task.t = 0;
+    return;
+  }
+  if (step.t === 'go') {
+    // and away again: the right indicator and a look over the right shoulder (judged as at the start)
+    if (!S.task) { S.task = {}; Object.assign(S, { depart: true, waitAtKerb: true, startSigSeen: false, needStartSig: true }); say(S.exam ? 'はい、では発進してください' : '右の合図を出し、右後方を目で確かめてから発進しましょう'); }
+    if (!S.depart) next();
+    return;
+  }
+  if (step.t === 'self') {
+    // 自主経路設定: only the place is given (on the map, as a flag); the way is the driver's own, and a wrong turn costs
+    // nothing. Arrived when on its street near it
+    const goalS = step.to.len / 2;
+    if (!S.task) {
+      S.task = {}; S.self = true;
+      const p = G.polyAt(step.to.pts, step.to.cum, goalS); S.goal = { x: p.x, z: p.z, dx: p.dx, dz: p.dz, name: step.name };
+      say(`自主経路設定です。${step.name}まで、道は自分で選んで走ってください`, true);
+    }
+    if (la && (!S.route || routeIdx(S.route, la.lane) < 0 || S.routeTo !== step.to)) { const r = routeFrom(la.lane, step.to); if (r) { S.route = r; S.routeTo = step.to; } }
+    if (la && la.lane.e === step.to.e && la.lane.dir === step.to.dir && Math.abs(la.s - goalS) < 45) { S.self = false; S.goal = null; say(`${step.name}に着きました`); next(); }
+    return;
+  }
+  if (step.t === 'course') {
+    // the road exams' last part: back into the test centre (not marked, as the drive to the start of a test is not)
+    // and the bay the examiner names
+    if (!S.task) {
+      S.task = { t: 0 }; say(`試験場のコースに戻ります。${step.task === 'garage' ? '方向変換' : '縦列駐車'}をします`, true);
+      const s0 = S;
+      G.fade(() => {
+        if (S !== s0 || S.over) return;
+        const [x, z] = F.W(step.task === 'garage' ? -78 : 12, 33.4); G.spawnAt(x, z, G.face(1, 0));
+        Object.assign(P, { gear: 'D', pbrake: false }); S.inCourse = true; S.route = null; S.depart = false; S.trail.push(null); G.hazard.enabled = false;
+        next();
+      });
+    }
+    return;
+  }
   if (step.t === 'mark') {
     // stop with the front of the car just before a white line: within 1.5 m of it and not over it
     if (!S.task) S.task = { max: 0, t: 0, over: false };
@@ -327,13 +581,19 @@ G.modeUpdate = dt => {
   }
   if (step.t === 'drive') {
     if (la && (la.lane === step.to || (la.lane.e === step.to.e && la.lane.dir === step.to.dir)) && la.s > 4) { S.i++; S.announced.clear(); if (S.steps[S.i] && S.steps[S.i].say) say(S.steps[S.i].say); return; }
-    if (la && (!S.route || !S.route.includes(la.lane) || S.routeTo !== step.to)) {
-      const r = net.route(la.lane, step.to);
-      if (r) { if (S.route && S.routeTo === step.to && !S.route.includes(la.lane) && !S.free) { if (!S.exam) G.pen('offroute'); say(S.exam ? L('지시한 길에서 벗어났어요. 감점은 없어요. 새 길로 안내할게요.', '指示した道から外れました。減点はありません。新しい道を案内します。') : L('지시한 길에서 벗어났어요. 새 길로 안내할게요.', '指示した道から外れました。新しい道を案内します。')); } S.route = r; S.routeTo = step.to; }
+    // (a lane beside the way's own lane is still on it: changing lanes on a wide road is not leaving the way)
+    if (la && (!S.route || routeIdx(S.route, la.lane) < 0 || S.routeTo !== step.to)) {
+      const r = routeFrom(la.lane, step.to);
+      if (r) { if (S.route && S.routeTo === step.to && routeIdx(S.route, la.lane) < 0 && !S.free) { if (!S.exam) G.pen('offroute'); say(S.exam ? L('지시한 길에서 벗어났어요. 감점은 없어요. 새 길로 안내할게요.', '指示した道から外れました。減点はありません。新しい道を案内します。') : L('지시한 길에서 벗어났어요. 새 길로 안내할게요.', '指示した道から外れました。新しい道を案内します。')); } S.route = r; S.routeTo = step.to; }
+    }
+    // the way goes on from the lane beside this one (a right turn from a wide road): over to it first
+    if (la && S.route) {
+      const w = S.route[routeIdx(S.route, la.lane)];
+      if (w && w !== la.lane && !S.announced.has('lc' + w.id)) { S.announced.add('lc' + w.id); say(w.k < la.lane.k ? 'この先で右折します。早めに右の車線へ移りましょう' : '左の車線へ移りましょう'); }
     }
     // announce the next turn about 40 m ahead
     if (la && S.route) {
-      const i = S.route.indexOf(la.lane); let d = la.lane.len - la.s;
+      const i = routeIdx(S.route, la.lane); let d = la.lane.len - la.s;
       for (let k = i; k >= 0 && k < S.route.length - 1 && d < 60; k++) {
         const c = net.connBetween(S.route[k], S.route[k + 1]); if (!c) break;
         if (c.turn !== 'S' && !S.announced.has(c.id) && d < 45) {
@@ -402,12 +662,44 @@ G.modeUpdate = dt => {
       S.i++; S.task = null;
       // (an exam ends once out of the car: the alighting step comes next)
       if (!(S.steps[S.i] && S.steps[S.i].t === 'alight')) {
-        say(S.exam ? L('검정 종료입니다. 수고하셨습니다.', '検定を終わります。お疲れさまでした。') : L('연습 끝. 잘했어요.', '練習終了です。よくできました。'), true);
+        say(S.exam ? `${S.st.examName || '検定'}を終わります。お疲れさまでした。` : L('연습 끝. 잘했어요.', '練習終了です。よくできました。'), true);
         const s0 = S; setTimeout(() => { if (S === s0) G.finishStage('done'); }, 1200);
       }
     }
   }
 };
+
+// ---- 横断歩道の通過: someone waits at the kerb of a crosswalk without signals (the course's one before the 中央通り
+// corner of the south straight, or those a road lesson names) from well before the car comes, and crosses once the
+// car has stopped for them, or once it has gone by. Passing them waiting is 横断歩行者妨害 (the rules: main.js)
+const cwLane = () => net.lanes.find(l => l.e.course && l.end && l.end.cross && !l.to.sig);
+function crossPeds(S) {
+  S.xp = S.xp || [];
+  for (const ln of S.xlanes) if (ln && !S.xp.some(k => k.ln === ln)) S.xp.push({ ln, ped: null, done: false, on: false });   // (a scene may name one later)
+  const la = curLane();
+  for (const k of S.xp) {
+    if (k.done) continue;
+    const ln = k.ln, front = la && la.lane === ln ? la.s + P.len / 2 : null, cw = ln.e.mlen - 4.6;
+    if (front !== null) k.on = true;
+    if (!k.ped) {
+      const end = G.polyAt(ln.pts, ln.cum, ln.len); if (hyp(end.x - P.x, end.z - P.z) > 110) continue;
+      const p = G.peds.find(q => !q.kid && !q.dash && !q.cross && !S.xp.some(o => o.ped === q)); if (!p) continue;
+      const e = ln.e, o = ln.end, sd = ln.dir > 0 ? 1 : -1;
+      if (e.course) {
+        // on the course: standing off the kerb on the car's left, facing across; gone from the course afterwards
+        const atB = o.end === 'b', sm = atB ? e.mlen - 2.6 : 2.6, m = G.polyAt(e.mid, e.midCum, sm), [lx, lz] = G.leftOf(m.dx, m.dz), u = e.W / 2 + 0.8;
+        const a = [m.x + lx * u * sd, m.z + lz * u * sd], b = [m.x - lx * u * sd, m.z - lz * u * sd];
+        Object.assign(p, { e, sd, dir: atB ? 1 : -1, s: sm, x: a[0], z: a[1], v: 0, wps: [a, b], wi: 1, cross: { J: ln.to, o, sig: false, at: 0 }, crossing: false, dash: false, onRoad: false, hitT: 0, yaw: Math.atan2(-(b[0] - a[0]), -(b[1] - a[1])) });
+        p.after = () => { p.e = null; p.x = p.z = 1e5; p.hold = false; };
+      } else G.pedWaitAt(p, e, sd, ln.to, o);   // (on a street: on the sidewalk, and walking on afterwards)
+      p.hold = true; p.waitT = 1;
+      k.ped = p; continue;
+    }
+    const p = k.ped;
+    if (p.hold && (front === null ? k.on : front > cw || (Math.abs(P.v) < 0.3 && cw - front < 25 && !(G.proc && G.proc.on)))) p.hold = false;
+    if (!p.wps || p.cross === null || p.cross.o !== ln.end) k.done = true;
+  }
+}
 
 // ---- coaching on a lesson's first tries: the voice says what to do just before it is needed, once each
 let cid = 0;
@@ -418,7 +710,7 @@ function coach(la) {
   const ln = la.lane;
   if (S.route) {
     // the next turn on the route within 60 m
-    const i = S.route.indexOf(ln); let d = ln.len - la.s;
+    const i = routeIdx(S.route, ln); let d = ln.len - la.s;
     for (let k = i; k >= 0 && k < S.route.length - 1 && d < 60; k++) {
       const c = net.connBetween(S.route[k], S.route[k + 1]); if (!c) break;
       if (c.turn === 'L' || c.turn === 'R') {
@@ -429,6 +721,10 @@ function coach(la) {
       }
       d += c.len + S.route[k + 1].len;
     }
+  }
+  if (ln.end && ln.end.cross && !ln.to.sig && G.peds.some(p => p.cross && p.cross.o === ln.end && p.wi === 1 && !p.crossing)) {
+    const d = ln.e.mlen - 4.6 - (la.s + P.len / 2);
+    if (d < 35 && d > 3) coachOnce('xw' + idOf(ln), '横断歩道を渡ろうとしている人がいます。手前で止まって、先に渡ってもらいましょう');
   }
   if (ln.stopLine && ln.ctrl === 'stop') {
     const g = G.stopGap(ln.stopLine);
@@ -473,21 +769,21 @@ G.examStats = examStats;
 // get the same card: what the test covers, how it goes, what stops it at once, and the record so far
 G.lessonIntro = (s, after) => {
   const st = s.st, exam = !!st.exam, best = starsOf(st.id), tries = exam ? (progress.exams[st.id] || []).length : progress.tries[st.id] || 0;
-  $('lstep').textContent = exam ? (st.id === 'x1' ? '第一段階のしめくくり' : '第二段階のしめくくり') : st.no ? `第一段階 レッスン ${st.no} / ${LESSONS.length}` : '第二段階';
+  $('lstep').textContent = exam ? (st.lstep || '検定') : st.no ? `第一段階 レッスン ${st.no} / ${LESSONS.length}` : st.no2 ? `第二段階 レッスン ${st.no2} / ${LESSONS2.length}` : '練習';
   $('ltitle').textContent = st.name; $('lgoal').textContent = st.goal || st.desc; $('lwhy').textContent = st.why || '';
   $('ldt1').textContent = exam ? '内容' : '目標'; $('ldt2').textContent = exam ? '流れ' : 'なぜ';
-  $('lhead').textContent = exam ? 'その場で検定中止になること（ほかは減点、70点以上で合格）' : '検定で見られるところ（減点）';
+  $('lhead').textContent = exam ? `その場で${st.stopWord ? '中止' : '検定中止'}になること（ほかは減点、70点以上で合格）` : '検定で見られるところ（減点）';
   const pts = $('lpoints'); pts.innerHTML = '';
   for (const k of st.looks || []) { const d = PEN[k]; if (!d) continue; const c = document.createElement('span'), pp = d.pc != null ? d.pc : d.p; c.textContent = d.t + (exam ? '' : d.fatal ? '（検定中止）' : pp ? `（−${pp}）` : ''); pts.appendChild(c); }
   const rec = exam && examStats(st.id);
-  $('lstars').textContent = exam ? (rec ? `記録：${rec.line}` : '') : best ? `これまでの最高 ${starText(best)}` : st.no && st.no < LESSONS.length ? '★2以上で次のレッスンが開きます' : '';
+  $('lstars').textContent = exam ? (rec ? `記録：${rec.line}` : '') : best ? `これまでの最高 ${starText(best)}` : (st.no && st.no < LESSONS.length) || (st.no2 && st.no2 < LESSONS2.length) ? '★2以上で次のレッスンが開きます' : '';
   $('lnote').textContent = after === 'demo' ? 'お手本はここまで。次はあなたの番です' : after === 'demofail' ? 'お手本を途中で終えました'
-    : G.demo.tooBig(st) ? (exam ? 'この車は大きく、コースのクランクはほとんど通れません。N-BOXなど小さい車で受けるのがおすすめです（お手本もなし）' : 'この車は大きく、このクランクはほとんど通れません（お手本もなし）。N-BOXなど小さい車で練習しましょう')
+    : G.demo.tooBig(st) ? (st.no2 ? 'この車では路上のお手本はありません（大きい車は狭い道の角で大回りになるため）。N-BOXなど小さい車で見られます' : exam ? 'この車は大きく、コースのクランクはほとんど通れません。N-BOXなど小さい車で受けるのがおすすめです（お手本もなし）' : 'この車は大きく、このクランクはほとんど通れません（お手本もなし）。N-BOXなど小さい車で練習しましょう')
     : exam ? (rec && rec.top.length ? `よくあるミス：${rec.top.join('、')}` : G.settings.hints ? '初心者ヘルプがオンなので、乗車と降車では次の操作が光ります（設定でオフにできます）' : '')
     : tries ? '' : 'はじめてなら、まずお手本を見てみましょう';
   const box = $('lesson'), start = demo => { box.hidden = true; G.ui.begin(st.id, Object.assign({}, s.opts, { noIntro: true, demo })); };
   $('lgo').onclick = () => start(false); $('ldemo').onclick = () => start(true);
-  $('lgo').textContent = exam ? '検定をはじめる' : '練習をはじめる';
+  $('lgo').textContent = exam ? `${st.examName || '検定'}をはじめる` : '練習をはじめる';
   // the お手本 comes first until it has been watched or the lesson driven; then practice does (only 第一段階 and
   // its exam have お手本)
   const demoFirst = !after && !tries, can = G.demo.can(st);
@@ -506,13 +802,15 @@ G.renderStages = (root, onPick) => {
     const b = document.createElement('button'); b.className = 'stage' + (st.exam ? ' exam' : '') + (st.rec ? ' rec' : ''); b.dataset.id = st.id;
     const open = unlocked(st), best = progress[st.id], stars = st.kind === 'lesson' ? starsOf(st.id) : 0, weak = progress.weak[st.id];
     b.disabled = !open;
-    const n = document.createElement('b'); n.textContent = (st.no ? `${st.no}. ` : '') + st.name;
-    const d = document.createElement('span'); d.textContent = open ? st.desc : st.no ? '前のレッスンを★2以上で終えると開きます' : '修了検定に合格すると開きます';
+    const n = document.createElement('b'); n.textContent = (st.no || st.no2 ? `${st.no || st.no2}. ` : '') + st.name;
+    const d = document.createElement('span'); d.textContent = open ? st.desc : st.no || st.no2 > 1 ? '前のレッスンを★2以上で終えると開きます' : '修了検定に合格すると開きます';
     const m = document.createElement('em');
     // a lesson with mistakes left from a run at least half a day ago comes back as 復習
     const review = open && weak && Date.now() - weak.t > 12 * 3600e3;
     m.textContent = st.exam ? (best ? `最高 ${best}点` : '検定') : review ? '復習' : stars ? starText(stars) : best ? '済み ✓' : st.rec ? 'おすすめ' : st.tag ? st.tag : st.kind === 'free' ? '路上' : st.kind === 'scene' ? '場面' : '練習';
     if (best || stars || st.rec || st.tag || review) m.className = review || ((st.rec || st.tag) && !best && !stars) ? 'rec' : 'done';
+    // (where the app sells the 合格パック: the lessons it opens)
+    if (open && G.shop && G.shop.on && !G.shop.pack && !st.exam && !G.shop.free(st)) { m.textContent = '合格パック'; m.className = 'lock'; }
     b.append(n, d, m);
     b.addEventListener('click', () => onPick(st));
     root.appendChild(b);
@@ -524,12 +822,12 @@ const groupLog = log => { const groups = new Map(); for (const l of log) { const
 G.showReport = (s, passed) => {
   const box = $('report'), list = $('rlist'), exam = s.exam, quit = s.result === 'quit';
   // a lesson's next is the next lesson (when it has opened); otherwise the next stage that is open
-  const idx = STAGES.indexOf(s.st), next = s.st.no && s.st.no < LESSONS.length ? LESSONS[s.st.no] : STAGES.slice(idx + 1).find(st => unlocked(st));
+  const idx = STAGES.indexOf(s.st), next = s.st.no && s.st.no < LESSONS.length ? LESSONS[s.st.no] : s.st.no2 && s.st.no2 < LESSONS2.length ? LESSONS2[s.st.no2] : STAGES.slice(idx + 1).find(st => unlocked(st));
   list.innerHTML = '';
   // (act: a button on the line that replays that moment)
   const item = (head, body, extra, cls, act) => { const li = document.createElement('li'); if (cls) li.className = cls; const b = document.createElement('b'); b.textContent = head; li.appendChild(b); if (extra) { const p = document.createElement('span'); p.className = 'pts'; p.textContent = extra; li.appendChild(p); } const sm = document.createElement('small'); sm.textContent = body; li.appendChild(sm); if (act) { const a = document.createElement('button'); a.className = 'see'; a.textContent = '▶ この場面'; a.onclick = act; li.appendChild(a); } list.appendChild(li); };
   const num = n => n < 20 ? String.fromCharCode(0x2460 + n) : `(${n + 1})`;
-  const canReplay = !!(G.replay && s.st.where !== 'lot' && s.rec && s.rec.length > 20);
+  const canReplay = !!(G.replay && s.st.where !== 'lot' && s.rec && s.rec.length > 20) && G.shop.replayOK();
   const replayAt = (l, n) => () => { box.hidden = true; G.replay.play(s, () => { box.hidden = false; }, { at: l.time, n }); };
   const mins = Math.floor(s.t / 60), secs = Math.round(s.t % 60), time = L(`${mins}분 ${secs}초`, `${mins}分${secs}秒`);
   const groups = groupLog(s.log);
@@ -541,7 +839,8 @@ G.showReport = (s, passed) => {
     $('rsub').textContent = `${s.st.name} · ${time}`;
     item(L('다음에 볼 것', '次に見ること'), st.tries ? L('결과마다 알려 준 "다음에 해 볼 것"을 한 가지씩 바꿔 가며 해 봐요. 같은 자리에서 반복하면 꺾는 시점이 몸에 익어요', '毎回の「次に試すこと」を一つずつ変えてみましょう。同じ場所で繰り返すと、切るタイミングが身につきます') : L('먼저 한 번 끝까지 넣어 봐요. 결과에서 가장 가까웠던 쪽을 알려 줘요', 'まずは一度、最後まで入れてみましょう。結果でいちばん近かった側がわかります'), '', 'focus');
   } else if (exam) {
-    $('rtitle').textContent = s.result === 'fail' ? '検定中止' : quit ? '検定中止（途中で終了）' : passed ? '合格' : '不合格';
+    const stopW = s.st.stopWord || '検定中止';
+    $('rtitle').textContent = s.result === 'fail' ? stopW : quit ? `${stopW}（途中で終了）` : passed ? '合格' : '不合格';
     $('rtitle').className = passed ? 'good' : 'bad';
     $('rscore').textContent = s.score; $('runit').textContent = '点（合格ライン70点）';
     $('rsub').textContent = `${s.st.name}・${time}${s.why && !quit ? '・中止の理由：' + s.why : ''}`;
@@ -566,7 +865,9 @@ G.showReport = (s, passed) => {
       item(`次に見ること：${g.t}${g.n > 1 ? ` ×${g.n}` : ''}`, g.tip, ptsOf(g), 'focus', see(g));
       for (const o of groups.slice(1)) item(`${o.t}${o.n > 1 ? ` ×${o.n}` : ''}`, o.tip, ptsOf(o), '', see(o));
     } else item(quit ? 'ここまでは問題なし' : 'ばっちりでした！', next && unlocked(next) ? `次は「${next.name}」をやってみましょう` : 'もう一度、同じように走れるか試してみましょう', '', 'clean');
-    if (!quit && s.st.no && stars < 2) item('★2以上で次のレッスンが開きます', '減点が10点以内なら★2です。リプレイで、ミスの場所を見てから走ってみましょう', '', 'tip');
+    if (!quit && (s.st.no || s.st.no2) && stars < 2) item('★2以上で次のレッスンが開きます', '減点が10点以内なら★2です。リプレイで、ミスの場所を見てから走ってみましょう', '', 'tip');
+    // 危険予測: how the questions went
+    if (s.quiz && s.quiz.length) item(`危険予測クイズ ${s.quiz.filter(q => q.ok).length} / ${s.quiz.length} 問正解`, s.quiz.map(q => `${q.ok ? '○' : '×'} ${q.short}`).join('　'), '', 'tip');
   } else {
     // practice: no score; the most serious (then most frequent) mistake becomes the one thing to work on
     $('rtitle').textContent = quit ? L('연습 종료', '練習おわり') : L('연습 완료', '練習完了');
@@ -586,14 +887,15 @@ G.showReport = (s, passed) => {
   // the run on the map, with a dot for each mistake
   if (s.st.where !== 'lot') {
     const c = $('rmap'), g = c.getContext('2d'), W = c.width, Hh = c.height;
-    const pts = s.trail.length ? s.trail : [[P.x, P.z]];
-    const x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0])), z0 = Math.min(...pts.map(p => p[1])), z1 = Math.max(...pts.map(p => p[1]));
+    // (a gap in the trail where a road exam goes back into the test centre)
+    const pts = s.trail.length ? s.trail : [[P.x, P.z]], real = pts.filter(Boolean);
+    const x0 = Math.min(...real.map(p => p[0])), x1 = Math.max(...real.map(p => p[0])), z0 = Math.min(...real.map(p => p[1])), z1 = Math.max(...real.map(p => p[1]));
     const pad = 30, sc = Math.min((W - 2 * pad) / Math.max(40, x1 - x0), (Hh - 2 * pad) / Math.max(40, z1 - z0));
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, m = (x, z) => [W / 2 + (x - cx) * sc, Hh / 2 + (z - cz) * sc];
     g.fillStyle = '#20242a'; g.fillRect(0, 0, W, Hh);
     const img = G.mapImage; if (img) { g.save(); g.translate(W / 2, Hh / 2); g.scale(sc / img.scale, sc / img.scale); g.drawImage(img.canvas, -(cx + img.HX) * img.scale, -(cz + img.HZ) * img.scale); g.restore(); }
-    g.strokeStyle = '#3aa0ff'; g.lineWidth = 4; g.lineJoin = g.lineCap = 'round'; g.beginPath(); pts.forEach((p, i) => { const q = m(p[0], p[1]); i ? g.lineTo(...q) : g.moveTo(...q); }); g.stroke();
-    const st0 = m(pts[0][0], pts[0][1]); g.fillStyle = '#22e08a'; g.beginPath(); g.arc(st0[0], st0[1], 6, 0, 7); g.fill();
+    g.strokeStyle = '#3aa0ff'; g.lineWidth = 4; g.lineJoin = g.lineCap = 'round'; g.beginPath(); let up = true; for (const p of pts) { if (!p) { up = true; continue; } const q = m(p[0], p[1]); if (up) g.moveTo(...q); else g.lineTo(...q); up = false; } g.stroke();
+    const st0 = m(real[0][0], real[0][1]); g.fillStyle = '#22e08a'; g.beginPath(); g.arc(st0[0], st0[1], 6, 0, 7); g.fill();
     // (an exam's pins carry the numbers of its score sheet; they lie over the start, where getting in and out happen)
     s.log.slice().sort((a, b) => a.time - b.time).forEach((l, n) => {
       if (l.key === 'over70') return;

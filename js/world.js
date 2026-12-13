@@ -183,8 +183,9 @@ for (const ln of net.lanes) {
     if (ln.ctrl === 'stop' && ln.k === ln.n - 1 && ln.stopAt > 6) G.tomare.push({ ln, s: ln.stopAt - 3.2 });
   }
   for (const m of ln.marks) if (m.line) stopLine(m.line);
-  // crosswalk diamonds (◇) 30 m and 50 m before a crosswalk on this lane
-  if (ln.end && ln.end.cross) for (const d of [30, 50]) {
+  // crosswalk diamonds (◇) 30 m and 50 m before a crosswalk on this lane (not on the test course, where the 発着点
+  // is that close)
+  if (ln.end && ln.end.cross && !e.course) for (const d of [30, 50]) {
     const s = ln.len - 6 - d; if (s < 4) continue;
     const c = G.polyAt(ln.pts, ln.cum, s), [lx, lz] = G.leftOf(c.dx, c.dz), f = [c.x + c.dx * 2.5, c.z + c.dz * 2.5], bk = [c.x - c.dx * 2.5, c.z - c.dz * 2.5], l1 = [c.x + lx * 0.75, c.z + lz * 0.75], r1 = [c.x - lx * 0.75, c.z - lz * 0.75];
     for (const [p, q] of [[f, l1], [l1, bk], [bk, r1], [r1, f]]) { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); quad(wv, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (q[0] - p[0]) / l, (q[1] - p[1]) / l, l, 0.15); }

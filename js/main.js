@@ -320,7 +320,7 @@ function updateRoute() {
 const activeRoute = () => { const m = mode(); return m && !m.free ? G.modeRoute() : goalRoute; };
 function nextTurn() {
   const route = activeRoute(); if (!route || !st.lane) return null;
-  const i = route.indexOf(st.lane); if (i < 0) return null;
+  const i = G.routeIdx(route, st.lane); if (i < 0) return null;   // (a lane beside the way's own counts as on it)
   let d = st.lane.len - st.s;
   for (let k = i; k < route.length - 1; k++) {
     const c = net.connBetween(route[k], route[k + 1]);
@@ -403,7 +403,9 @@ function rules(dt) {
     st.s = s; st.laneTravel += Math.max(0, front - st.prevF);
     // a crosswalk without signals at the end of this street: anyone crossing, or waiting at the kerb to cross,
     // goes first (stop and let them); waiting peds start across once the cars near them have stopped
-    const cw = ln.end && ln.end.cross && !ln.to.sig ? ln.len - 4.6 : null;
+    // (s and front are measured along the street's middle line, so the crosswalk is placed on it too: on a lane
+    // round a bend the lane's own length differs by metres)
+    const cw = ln.end && ln.end.cross && !ln.to.sig ? e.mlen - 4.6 : null;
     if (cw !== null) {
       const waiting = G.peds.some(p => p.cross && p.cross.o === ln.end && !p.dash && (p.crossing || (p.wi === 1 && p.waitT > 0.4)));
       if (waiting && front > cw - 14 && front < cw && Math.abs(P.v) < 0.3) st.cwYield = ln.end;
@@ -560,6 +562,7 @@ function hud() {
   let nav = '';
   if (nt && nt.turn !== 'G' && nt.d < 400) nav = `${nt.turn === 'L' ? L('↰ 좌회전', '↰ 左折') : nt.turn === 'R' ? L('↱ 우회전', '↱ 右折') : L('⮌ 유턴', '⮌ Uターン')} ${Math.max(0, Math.round(nt.d / 10) * 10)} m${nt.name ? ' · ' + nt.name : ''}`;
   else if (m && m.free && tgt) nav = L(`↑ 목적지까지 ${Math.round(nt ? nt.d : hyp(tgt.x - P.x, tgt.z - P.z))} m`, `↑ 目的地まで ${Math.round(nt ? nt.d : hyp(tgt.x - P.x, tgt.z - P.z))} m`);
+  else if (G.modeGoal()) { const g = G.modeGoal(); nav = `◎ ${g.name}まで 直線で約${Math.round(hyp(g.x - P.x, g.z - P.z) / 10) * 10} m`; }
   else if (nt) nav = L('↑ 직진', '↑ 直進');
   if (navEl.textContent !== nav) navEl.textContent = nav;
   // (phones: behind the map icon, closed to start with)
@@ -580,6 +583,7 @@ function hud() {
   c.fillStyle = '#f5f5f0'; for (const n of G.npcs) { if (Math.abs(n.x - P.x) > 200 || Math.abs(n.z - P.z) > 200) continue; const q = mm(n.x, n.z); c.fillRect(q[0] - 3, q[1] - 3, 6, 6); }
   for (const tr of G.trains.blockers) { const q = mm(tr.x, tr.z); c.fillStyle = '#ffcf33'; c.fillRect(q[0] - 6, q[1] - 6, 12, 12); }
   if (m && m.free && tgt) { const q = mm(tgt.x, tgt.z); c.fillStyle = '#22e08a'; c.beginPath(); c.arc(...q, 9 * MAPS, 0, 7); c.fill(); }
+  { const g = G.modeGoal(); if (g) { const q = mm(g.x, g.z); c.fillStyle = '#22e08a'; c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.arc(...q, 11 * MAPS, 0, 7); c.fill(); c.stroke(); } }
   c.restore();
   c.save(); c.translate(W / 2, W / 2 + 40); c.fillStyle = '#ffd400'; c.strokeStyle = '#111'; c.lineWidth = 2;
   c.beginPath(); c.moveTo(0, -13); c.lineTo(8, 9); c.lineTo(-8, 9); c.closePath(); c.fill(); c.stroke(); c.restore();
@@ -610,6 +614,7 @@ function drawNavi(dt, mon) {
   }
   const m = mode();
   if (m && m.free && tgt) { const q = mm(tgt.x, tgt.z); c.fillStyle = '#22e08a'; c.beginPath(); c.arc(...q, 8 * MAPS, 0, 7); c.fill(); }
+  { const g = G.modeGoal(); if (g) { const q = mm(g.x, g.z); c.fillStyle = '#22e08a'; c.beginPath(); c.arc(...q, 10 * MAPS, 0, 7); c.fill(); } }
   c.restore();
   c.save(); c.translate(cx, cy); c.fillStyle = '#ffd400'; c.strokeStyle = '#111'; c.lineWidth = 2;
   c.beginPath(); c.moveTo(0, -11); c.lineTo(7, 8); c.lineTo(-7, 8); c.closePath(); c.fill(); c.stroke(); c.restore();
@@ -791,13 +796,18 @@ $('mapBtn').addEventListener('click', () => { mapOpen = !mapOpen; $('mapBtn').cl
 
 // ---- menus: stages, the car picker, settings, pause and results
 const go = $('go'), startEl = $('start');
-const panels = { stages: $('stages'), settings: $('settings'), help: $('help'), about: $('about') }, stageList = $('stagelist');
-const showPanel = name => { for (const k in panels) panels[k].hidden = k !== name; for (const b of document.querySelectorAll('[data-panel]')) b.setAttribute('aria-pressed', b.dataset.panel === name); };
+const panels = { stages: $('stages'), settings: $('settings'), help: $('help'), zukan: $('zukan'), shop: $('shop'), about: $('about') }, stageList = $('stagelist');
+const showPanel = name => {
+  for (const k in panels) panels[k].hidden = k !== name; for (const b of document.querySelectorAll('[data-panel]')) b.setAttribute('aria-pressed', b.dataset.panel === name);
+  if (name === 'zukan') G.zukan.render(); else if (name === 'shop') G.shop.render();
+};
 for (const b of document.querySelectorAll('[data-panel]')) b.addEventListener('click', () => showPanel(b.dataset.panel));
 const goText = () => restartPending ? L('새 차로 이 단계 처음부터', '新しい車でこのステージを最初から') : L('계속 운전하기', '運転を続ける');
 function resume() {
   if (!mode()) return begin('p1');
   if (restartPending) return begin(mode().st.id, mode().opts);   // another model was picked mid-stage
+  // (a 危険予測 question still open: back to it, the drive stays stopped until it is answered)
+  if (G.quiz && G.quiz.on) { startEl.style.display = 'none'; $('hud').classList.add('on'); preview.stop(); return; }
   initAudio(); if (ac && ac.resume) ac.resume().catch(() => {}); G.sayPause(false);   // (speech paused with the game used to stay paused)
   running = G.running = true; startEl.style.display = 'none'; $('hud').classList.add('on'); cv.focus(); preview.stop(); portrait();
 }
@@ -809,6 +819,8 @@ function pause() {
 const togglePause = () => (running ? pause() : $('report').hidden && mode() ? resume() : null);
 function begin(id, opts) {
   const st2 = G.stageById(id); if (!st2) return;
+  // (where the app sells the 合格パック: a lesson it opens, or an exam past today's free one, waits for it)
+  if (!G.shop.allow(st2, opts, () => begin(id, opts))) return;
   if (G.demo.on) G.demo.stop();   // a お手本 still under way ends with the stage it belonged to
   if (st2.choose) opts = { time: $('ftime').value, weather: $('fweather').value };
   G.sayClear(); G.sayPause(false);
@@ -977,7 +989,7 @@ function step(dt) {
     : r === 'stop' ? good('hz', L('잘 멈췄어요. 아이가 다 건널 때까지 기다리면 더 좋아요', 'よく止まれました。子どもが渡り終えるまで待つとさらに良いです'))
     : r === 'slow' ? warn('hzslow', L('속도는 줄였어요. 공 뒤에는 아이가 와요 — 멈춰서 기다려요', '速度は落とせました。ボールのあとには子どもが来ます — 止まって待ちましょう'))
     : soft('hazard', L('공이 굴러오면 아이가 따라 나와요. 미리 멈춰요', 'ボールが出てきたら子どもが続きます。手前で止まりましょう')));
-  G.modeUpdate(dt); hint(); updateRoute();
+  G.modeUpdate(dt); hint(); updateRoute(); G.zukan.update(dt);
 }
 G.step = step;
 G.fade = fn => { const f = $('fade'); f.classList.add('on'); setTimeout(() => { fn(); setTimeout(() => f.classList.remove('on'), 150); }, 420); };
@@ -996,6 +1008,10 @@ function loop(now) {
     if (G.replay.on) G.replay.tick(real);   // a replay moves the car itself; nothing else runs
     else { let left = G.hold ? 0 : Math.min(real, 4 / 30); while (left > 1e-4) { const h = Math.min(1 / 30, left); step(h); left -= h; } }   // (G.hold: dev screenshots freeze the moment)
     if (frame % 3 === 0) hud();
+    // a lesson's or exam's destination (自主経路設定): the same green box and flag as free driving's
+    const mg = G.modeGoal();
+    if (mg && goal.userData.g !== mg) { goal.position.set(mg.x, 0.05, mg.z); goal.rotation.y = G.face(mg.dx, mg.dz); flag.position.set(mg.x, 4, mg.z); goal.visible = flag.visible = true; goal.userData.g = mg; }
+    else if (!mg && goal.userData.g) { goal.userData.g = null; goal.visible = flag.visible = !!(mode() && mode().free); }
     flag.position.y = 4 + Math.sin(G.time * 3) * 0.4; flag.rotation.y += dt;
   }
   audio(dt);

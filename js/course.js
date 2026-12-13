@@ -24,8 +24,9 @@ const arc = (cu, cv, r, a0, a1, step = 8) => { const o = [], n = Math.max(2, Mat
 const LU = 96, LV = 62, RC = 16;
 const loop = [];
 const side = (pts) => loop.push(...pts);
-// south side heading east (v = LV), east side heading north (u = LU), north side heading west, west side heading south
-side([[-LU + RC, LV], [-58, LV], [0, LV], [LU - RC, LV]]);
+// south side heading east (v = LV), east side heading north (u = LU), north side heading west, west side heading south.
+// A crosswalk (横断歩道, the course tests' 「横断歩道の通過」) crosses it just before the 中央通り corner
+side([[-LU + RC, LV], [-58, LV], [-9, LV, 'c'], [0, LV], [LU - RC, LV]]);
 side(arc(LU - RC, LV - RC, RC, 90, 0).slice(1));
 side([[LU, 35], [LU, 0], [LU, -LV + RC]]);
 side(arc(LU - RC, -LV + RC, RC, 0, -90).slice(1));

@@ -7,9 +7,15 @@
 const P = G.player, net = G.net, k = G.keys, hyp = Math.hypot, F = G.COURSE.feats;
 // cars with no clean line through the course crank (see CRANK below) get no お手本 for that lesson
 const NO_CRANK = new Set(['prius', 'alphard']);
-// (the 第一段階 lessons and their exam, 修了検定, which takes in the crank too)
-const crankIn = st => st.plan === 'crank' || st.plan === 'exam';
-const D = G.demo = { on: false, trails: {}, quiet: false, can: st => !!(st && (st.no || st.id === 'x1')) && !(crankIn(st) && NO_CRANK.has(P.id)), tooBig: st => !!(st && crankIn(st) && NO_CRANK.has(P.id)) };
+// (the 第一段階 lessons and the course exams, 修了検定 and the 外免切替 技能確認, which take in the crank too; and the
+// second stage's lessons on the road. Not the bays, nor the road exams, which end in one)
+const crankIn = st => st.plan === 'crank' || st.plan === 'exam' || st.plan === 'gaimen';
+// (on the road: the cars that turn in under 4.85 m; a bigger one swings wide out of the corners of Fuchu's narrow
+// streets, as such a car does, so it gets no お手本 there)
+const town = st => !!(st && st.no2 && st.where === 'road'), bigForTown = () => !!(G.carSpec && G.carSpec.turn > 4.85);
+const D = G.demo = { on: false, trails: {}, quiet: false,
+  can: st => !!(st && (st.no || (town(st) && !bigForTown()) || st.id === 'x1' || st.id === 'g1')) && !(crankIn(st) && NO_CRANK.has(P.id)),
+  tooBig: st => !!(st && ((crankIn(st) && NO_CRANK.has(P.id)) || (town(st) && bigForTown()))) };
 let S = null, st = null, view = 0, did = 0;
 const idOf = o => o.__did || (o.__did = ++did);
 const cap = text => { if (S) S.say = 'お手本：' + text; G.say(text); };
@@ -70,15 +76,30 @@ const track = (line, rx, rz) => {
   st.crankBend = Math.abs(bendLeft) > 0.05 || Math.abs(off) > 0.12;
   return Math.max(-1, Math.min(1, (Math.atan(P.wb * bendLeft) - 1.4 * off - 1.8 * skew) / P.maxSteer));
 };
+// how far to shift a junction connector's line to the left (minus: right) to share out the room between its two sides:
+// the clear distance to a kerb, a sidewalk or a wall, taken at its tightest along the turn; the inside of the turn
+// needs more (the rear wheels cut in there), so it counts for less
+function turnRoom(c) {
+  if (c.__room !== undefined) return c.__room;
+  if (!c.room) net.route(c.from, c.to);   // (the way-finding measures it: roadnet.js)
+  if (!c.room) return (c.__room = 0);
+  const [L, R] = c.room, need = c.turn === 'L' ? [0.6, 0] : c.turn === 'R' ? [0, 0.6] : [0, 0];   // (extra wanted inside the turn)
+  return (c.__room = Math.max(-0.5, Math.min(0.5, ((L - need[0]) - (R - need[1])) / 2)));
+}
 // a point some distance ahead along a list of elements
 const ahead = (path, s0, d) => { let i = 0, s = s0 + d; while (path[i + 1] && s > path[i].len) { s -= path[i].len; i++; } const e = path[i]; return G.polyAt(e.pts, e.cum, Math.max(0, Math.min(s, e.len))); };
+// and the other way: metres from the rear axle (st.s along the first element) to point s of element i
+const distTo = (path, i, s) => { let d = i === 0 ? 0 : path[0].len - st.s; for (let k = 1; k < i; k++) d += path[k].len; return i === 0 ? s - st.s : d + s; };
 
 D.start = s => {
   S = s; D.on = true; view = P.view; P.view = 1; s.demo = true;
-  st = { phase: 'start', t: 0, el: null, s: null, said: new Set(), looked: new Set(), lookT: {}, amber: new Map(), held: null, holdT: 0, lookStage: 0, stuck: 0, blinkT: 0, cornerAt: -99, x0: P.x, z0: P.z };
+  // (on the road the お手本 drives at a quiet hour: no other cars, and only the people and the bicycle the lesson
+  // places, so every step of the procedure is easy to see)
+  if (s.st.where === 'road') { G.spawnTraffic(0); G.quietTown = true; }
+  st = { phase: 'start', t: 0, el: null, s: null, said: new Set(), looked: new Set(), lookT: {}, amber: new Map(), held: null, holdT: 0, lookStage: 0, stuck: 0, blinkT: 0, cornerAt: -99, x0: P.x, z0: P.z, px: P.x, pz: P.z, goFor: -1, lc: null };
   if (!(s.steps[0] && s.steps[0].t === 'board')) capOnce('startD', 'ブレーキを踏んだまま、Dに入れます');   // (an exam: once in the seat)
 };
-D.stop = () => { D.on = false; for (const c in k) k[c] = false; G.demoSteer = null; P.view = view; P.blink = 0; P.glanceT = 0; };
+D.stop = () => { D.on = false; G.quietTown = false; for (const c in k) k[c] = false; G.demoSteer = null; P.view = view; P.blink = 0; P.glanceT = 0; };
 D.done = (s, result) => {
   // the お手本's line stays for the replay's comparison; then back to the lesson card
   if (s.rec && s.rec.length) D.trails[s.st.id] = s.rec.map(r => [r[1], r[2]]);
@@ -93,11 +114,19 @@ D.step = dt => {
   if (!D.on || !S || S !== G.mode.s || S.over) return;
   for (const c in k) k[c] = false;   // the demo has the controls
   st.t += dt;
-  if (S.t > 900) return abort('time');
+  if (S.t > (S.st.plan === 'grad' || S.st.plan === 'honmen' ? 2400 : 900)) return abort('time');
   // an exam's getting in and out: exam.js goes through it; the foot stays on the brake (and the start's own pace
   // begins once in the seat)
   const sp = S.steps[S.i];
-  if (sp && (sp.t === 'board' || sp.t === 'alight')) { k.KeyS = true; G.demoSteer = 0; st.t = 0; return; }
+  // (and while the next 危険予測 scene, or the test centre, is being faded in)
+  const moving = sp && sp.t === 'hzs' && S.hz && S.hz.list[sp.n] && (S.hz.list[sp.n].moving || !S.hz.list[sp.n].started);
+  if (sp && (sp.t === 'board' || sp.t === 'alight' || sp.t === 'course' || moving)) { k.KeyS = true; G.demoSteer = 0; st.t = 0; return; }
+  if (G.quiz && G.quiz.on) { k.KeyS = true; return; }   // (a 危険予測 question on screen: everything waits)
+  // moved on to another place (a scene's next street, the test centre): standing at the kerb again, start afresh
+  if (hyp(P.x - st.px, P.z - st.pz) > 8) { Object.assign(st, { phase: 'start', t: 0, el: null, s: null, lc: null, held: null, x0: P.x, z0: P.z }); st.looked.delete('start'); }
+  st.px = P.x; st.pz = P.z;
+  // told to pull away again after stopping at the kerb (路端への停車と発進)
+  if (sp && sp.t === 'go' && st.goFor !== S.i) { st.goFor = S.i; Object.assign(st, { phase: 'start', t: 0, x0: P.x, z0: P.z }); st.looked.delete('start'); }
   if (st.phase === 'start') return startSeq();
   if (S.i >= S.steps.length) { k.KeyS = true; return; }   // all done: the stage ends a moment later
   drive(dt);
@@ -124,11 +153,80 @@ function routeAhead() {
   return st.ext;
 }
 
+// ---- on the road: other people. The lane change a learner is taught: the indicator for 3 s, a look over that
+// shoulder, and over once nobody is beside or closing from behind in that lane
+const laneWanted = (step, ln) => {
+  if (!ln) return null;
+  const sib = ln.dir > 0 ? ln.e.lanesF : ln.e.lanesB; if (sib.length < 2) return null;
+  let w = null;
+  if (step.t === 'lane') w = step.want === 'R' ? sib[0] : sib[sib.length - 1];
+  else if (S.route) { const i = G.routeIdx(S.route, ln); if (i >= 0) w = S.route[i]; }
+  return w && w !== ln ? sib[ln.k + (w.k < ln.k ? -1 : 1)] : null;
+};
+const laneClear = (ln, fx, fz) => {
+  for (const n of G.npcs) {
+    const el = n.path && n.path[n.i]; if (!el || (el !== ln && !(el.conn && el.to === ln))) continue;
+    const al = (n.x - P.x) * fx + (n.z - P.z) * fz;
+    if (al > -7 && al < 12) return false;
+    if (al <= -7 && al > -45 && n.v > P.v - 1.5) return false;
+  }
+  return true;
+};
+// the nearest vehicle (or bicycle, or someone walking in the road) on the way ahead: the gap from the front of the
+// car to its back, and its speed along the way
+function leadOn(path, maxD, side = 0) {
+  let best = null;
+  for (let d = 1; d <= maxD && !best; d += 2) {
+    const p0 = ahead(path, st.s, d + P.dr + P.len / 2), [lx0, lz0] = G.leftOf(p0.dx, p0.dz), p = { x: p0.x + lx0 * side, z: p0.z + lz0 * side, dx: p0.dx, dz: p0.dz };   // (side: drawn in toward the kerb)
+    for (const n of G.nearMovers(p.x, p.z)) {
+      if (n === P || n.train || (n.ped && !n.onRoad)) continue;
+      const ox = n.x - p.x, oz = n.z - p.z, lat = Math.abs(ox * p.dz - oz * p.dx), al = ox * p.dx + oz * p.dz, half = n.ped ? 0.3 : (n.len || 1.8) / 2;
+      // (people walking in the road get a wider berth: the car may still be off its lane's middle, setting off from the kerb)
+      if (lat > (n.ped ? 0.95 : (n.W || 0.6) / 2 + 0.25) + P.W / 2 || Math.abs(al) > 1 + half) continue;
+      const hx = n.hx ?? -Math.sin(n.yaw || 0), hz = n.hz ?? -Math.cos(n.yaw || 0), head = n.ped ? 0 : hx * p.dx + hz * p.dz;
+      if (head < -0.5) continue;   // coming the other way, in its own lane
+      const g = d + al - half;
+      if (!best || g < best.g) best = { g, v: Math.max(0, (n.v || 0) * head), n };
+    }
+  }
+  return best;
+}
+// a right turn: someone coming the other way, toward the junction or already in it (they go first)
+function oncoming(c) {
+  const J = c.J, dd = c.endIn.dd;
+  for (const n of G.npcs.concat(G.bikes || [])) {
+    const ox = n.x - J.x, oz = n.z - J.z, d = hyp(ox, oz); if (d > 75) continue;
+    const hx = n.hx ?? -Math.sin(n.yaw || 0), hz = n.hz ?? -Math.cos(n.yaw || 0), v = Math.abs(n.v || 0);
+    if (d < 11 && v > 0.4 && hx * dd[0] + hz * dd[1] > 0.5) return true;
+    if (d >= 11 && (ox * dd[0] + oz * dd[1]) / d < -0.6 && (hx * ox + hz * oz) / d < -0.6 && v > 0.5 && (d - 8) / v < 8) return true;
+  }
+  return false;
+}
+// leaving a 止まれ: traffic on the crossing street coming up to the junction, or in it
+function crossBusy(ln) {
+  const J = ln.to, dd = ln.end.dd;
+  for (const n of G.npcs.concat(G.bikes || [])) {
+    const ox = n.x - J.x, oz = n.z - J.z, d = hyp(ox, oz); if (d > 55) continue;
+    if ((ox * dd[0] + oz * dd[1]) / Math.max(1, d) > 0.6) continue;   // behind us, on our own street
+    const hx = n.hx ?? -Math.sin(n.yaw || 0), hz = n.hz ?? -Math.cos(n.yaw || 0), v = Math.abs(n.v || 0);
+    if (d < 10 && v > 0.3) return true;
+    if ((hx * ox + hz * oz) / Math.max(1, d) < -0.6 && v > 0.8 && (d - 8) / v < 6.5) return true;
+  }
+  return false;
+}
+
 function drive(dt) {
   const step = S.steps[S.i] || {}, fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
   // where the car is: on a lane, or in the junction connection it is taking (from the route, else straight on)
   const la = net.laneAt(P.x, P.z, fx, fz), onRoad = !!(la && la.lane && P.loc && P.loc.kind === 'road');
-  if (onRoad && st.el !== la.lane) { st.el = la.lane; st.s = null; }
+  const lw = laneWanted(step, onRoad ? la.lane : null);
+  if (lw) {
+    if (!st.lc || st.lc.to !== lw) { st.lc = { to: lw, dir: lw.k < la.lane.k ? -1 : 1, t: 0, go: false }; capOnce('lcs' + lw.id, st.lc.dir < 0 ? 'ミラーで後ろを見て、右の合図を出します' : 'ミラーで後ろを見て、左の合図を出します'); }
+    st.lc.t += dt;
+    if (!st.lc.go && st.lc.t > 3.4 && laneClear(lw, fx, fz)) { st.lc.go = true; glance(st.lc.dir); cap(st.lc.dir < 0 ? '合図から3秒。右後方を目で確かめて、右の車線へ移ります' : '合図から3秒。左後方を目で確かめて、左の車線へ移ります'); }
+  } else if (st.lc && (!onRoad || la.lane === st.lc.to || la.lane.e !== st.lc.to.e)) st.lc = null;
+  const steerTo = st.lc && st.lc.go ? st.lc.to : onRoad ? la.lane : null;
+  if (steerTo && st.el !== steerTo) { st.el = steerTo; st.s = null; }
   const RT = routeAhead();
   if (!onRoad && st.el && !st.el.conn) {
     const r = RT, i = r ? r.indexOf(st.el) : -1;
@@ -147,18 +245,32 @@ function drive(dt) {
   // steering: pure pursuit from the middle of the rear axle (the car turns about a point in line with it)
   const rx = P.x + Math.sin(P.yaw) * P.dr, rz = P.z + Math.cos(P.yaw) * P.dr;
   st.s = along(cur, rx, rz, st.s);
-  const nar = narrow(cur) || narrow(path[1]), kerbside = step.t === 'curbstop' ? 0.38 : 0;
+  // (pulling in: toward the kerb only as far as leaves the car's side clear of whatever stands at the street's edge)
+  const pulling = step.t === 'curbstop' || step.t === 'pullover', nar = narrow(cur) || narrow(path[1]);
+  const kerbside = pulling && !cur.conn ? Math.max(0, Math.min(0.38, cur.e.W / 2 - Math.abs(cur.u) - P.W / 2 - 0.4)) : 0;
+  // (a turn at a junction in town: walls and kerbs close by, so the line is followed closely and slowly)
+  const townTurn = cur.conn && (cur.turn === 'L' || cur.turn === 'R') && !cur.to.e.course;
   if (!cur.conn && nar === 'crank') G.demoSteer = track(crankLine(cur), rx, rz);
   else {
-    const look = nar ? 2.3 + Math.abs(P.v) * 0.35 : 3.6 + Math.abs(P.v) * 0.55, tp = ahead(path, st.s, look);
-    const [lx, lz] = G.leftOf(tp.dx, tp.dz), tx = tp.x + lx * kerbside, tz = tp.z + lz * kerbside;
+    const look = nar || townTurn ? 2.3 + Math.abs(P.v) * 0.35 : 3.6 + Math.abs(P.v) * 0.55, tp = ahead(path, st.s, look);
+    // (a turn in town: the line moved toward whichever side has more room, the kerb and walls inside, where the rear
+    // wheels cut in (内輪差), or the far side; measured once for each junction connector)
+    const wide = townTurn ? turnRoom(cur) : 0;
+    const [lx, lz] = G.leftOf(tp.dx, tp.dz), tx = tp.x + lx * (kerbside + wide), tz = tp.z + lz * (kerbside + wide);
     const dx = tx - rx, dz = tz - rz, ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz);
     G.demoSteer = Math.max(-1, Math.min(1, Math.atan2(2 * P.wb * Math.sin(ang), hyp(dx, dz)) / P.maxSteer));
   }
 
-  // speed: the road's limit, slower in narrow places, and slow enough for every bend within 44 m
+  // speed: the road's limit (on the course a learner's pace, on the road with the traffic), slower in narrow
+  // places, and slow enough for every bend within 44 m
   const lane = cur.conn ? cur.to : cur, lim = (lane.e.limit || 30) / 3.6;
-  let vT = Math.min(lim * 0.82, 9.6);
+  let vT = lane.e.course ? Math.min(lim * 0.82, 9.6) : lim * 0.9;
+  // (narrow streets: about 20 km/h, people step out and the corners are close to the walls; slower again where the
+  // next street is narrower still, and through a junction)
+  if (lane.e.center === 'none' && lane.e.W < 6 && !lane.e.course && !lane.e.oneway) vT = Math.min(vT, 5.5);
+  { const nxL = path.find((e, i) => i > 0 && !e.conn); if (nxL && !nxL.e.course && nxL.e.W < 5 && (cur.conn || cur.len - st.s < 22)) vT = Math.min(vT, 3.2); }
+  if (cur.conn && !lane.e.course && lane.e.W < 6.5) vT = Math.min(vT, 4.2);
+  if (townTurn) vT = Math.min(vT, cur.dot < 0 ? 1.8 : 2.2);   // (徐行 through the turn, as the law asks: under 10 km/h)
   if (nar === 's') vT = Math.min(vT, 2.6); else if (nar === 'crank') vT = Math.min(vT, st.crankBend ? 0.8 : 1.2);
   // (just over 40 km/h: a quick car lifting off at the last moment still stays under the 42 km/h that counts as too fast)
   if (step.t === 'accel') { vT = 11.3; capOnce('accel', '外周の直線では40km/hまで加速します'); }
@@ -183,17 +295,18 @@ function drive(dt) {
   const nearBox = step.t === 'stopbox' && P.x > F.start.x - 45 && P.x < F.start.x + 3 && Math.abs(P.z - F.start.z) < 4 && fx > 0.7;
   let wantBlink = 0;
   if (turn && (cur === turn || tdist < 35)) wantBlink = tdir;
-  else if (step.t === 'curbstop' || nearBox) wantBlink = 1;
+  else if (st.lc) wantBlink = st.lc.dir;   // (a lane change: that side, from 3 s before)
+  else if (pulling || nearBox) wantBlink = 1;
   else if (hyp(P.x - st.x0, P.z - st.z0) < 8) wantBlink = -1;   // the start's right signal, until under way
   else if (cur.conn && P.blink) wantBlink = P.blink;            // still in the junction
   if (wantBlink && turn && wantBlink === tdir) { st.blinkKeep = G.time + 0.8; if (cur !== turn) P.blinkMax = 0; }   // (signalling the next turn: the last one's wheel must not cancel it)
   else if (!wantBlink && P.blink && G.time < st.blinkKeep) wantBlink = P.blink;
   if (P.blink !== wantBlink) {
     if (wantBlink && turn && wantBlink === tdir && cur !== turn) capOnce('sig' + turn.id, `${side}折の30m手前。${side}の合図を出します`);
-    if (wantBlink === 1 && (step.t === 'curbstop' || nearBox)) capOnce('end', step.t === 'curbstop' ? '左の合図を出し、左に寄せて止まります' : '左の合図を出して、発着点に止まります');
+    if (wantBlink === 1 && (pulling || nearBox)) capOnce('end' + S.i, pulling ? '左の合図を出し、左に寄せて止まります' : '左の合図を出して、発着点に止まります');
     P.blink = wantBlink;
   }
-  st.blinkT = P.blink === 1 && (step.t === 'curbstop' || nearBox) ? st.blinkT + dt : 0;
+  st.blinkT = P.blink === 1 && (pulling || nearBox) ? st.blinkT + dt : 0;
   const stopAtNext = false;
   if (turn && cur !== turn && tdist < 35) {
     const lookedAt = st.lookT[turn.id] || -99;
@@ -205,8 +318,10 @@ function drive(dt) {
   // the white marks of the first lesson, the 発着点, and the kerb at the end
   let stopAt = null, hold = null;
   const want = (d, h) => { if (stopAt === null || d < stopAt) { stopAt = d; hold = h; } };
+  // (only lines facing the way the car is going: a way that doubles back passes lines of the other side close by)
+  const facing = Ln => fx * Ln.nx + fz * Ln.nz > 0.3;
   for (const L of path.filter(e => !e.conn).slice(0, 3)) {
-    if (L.stopLine && L.ctrl) {
+    if (L.stopLine && L.ctrl && facing(L.stopLine)) {
       const g = G.stopGap(L.stopLine);
       if (L.ctrl === 'stop' && st.held !== L.stopLine && g < 0.2 && g > -45) { want(-g - 0.8, L.stopLine); if (g > -26) capOnce('stop' + idOf(L), '「止まれ」。停止線の直前で止まります'); }
       if (L.ctrl === 'sig' && L.end && g < 0.2 && g > -60) {
@@ -219,9 +334,67 @@ function drive(dt) {
         else if (lt === 'G' && g > -40) vT = Math.min(vT, 6);
       }
     }
-    for (const m of L.marks || []) if (m.line && st.held !== m.line) {
+    for (const m of L.marks || []) if (m.line && st.held !== m.line && facing(m.line)) {
       const g = G.stopGap(m.line);
       if (g < 0.2 && g > -40) { want(-g - 0.8, m.line); if (g > -26) capOnce('lx' + idOf(m.line), '踏切。停止線の直前で止まります'); }
+    }
+  }
+  // a crosswalk at the end of a street with someone on it, or waiting at its kerb to cross where there are no
+  // signals (as the rules see it): stop before it and let them go first
+  for (let i = 0; i < path.length; i++) {
+    const L = path[i]; if (L.conn || !L.end || !L.end.cross) continue;
+    if (!G.peds.some(p => p.cross && p.cross.o === L.end && !p.dash && (p.crossing || (p.wi === 1 && !L.to.sig)))) continue;
+    const d = distTo(path, i, L.len - 4.6) - P.dr - P.len / 2 - 1.0;
+    if (d > -0.6 && d < 70) { want(Math.max(0, d), 'xwalk'); if (d < 45) capOnce('xw' + idOf(L.end), '横断歩道を渡ろうとしている人がいます。手前で止まって、先に渡ってもらいます'); }
+  }
+  // someone already crossing just ahead (a crosswalk, or the child after a ball): stand still until they are across
+  for (const p of G.peds) if (p.crossing) { const ox = p.x - P.x, oz = p.z - P.z, al = ox * fx + oz * fz; if (al > -1 && al < 12 && Math.abs(ox * fz - oz * fx) < 3) { want(0, 'crossing'); break; } }
+  // other people on the road: the car in front (the gap a learner is taught: the speed less 15, in metres), traffic
+  // coming the other way at a right turn, people crossing where the car turns, a bicycle coming up on the left before
+  // a left turn, a ball rolling out (a child follows it)
+  if (!lane.e.course) {
+    const lead = leadOn(path, 70, kerbside);
+    if (lead) {
+      vT = Math.min(vT, Math.max(0, (lead.g - 3 + 15) / 3.6));
+      if (lead.v < 1.5) want(lead.g - 3.5, 'lead'); else vT = Math.min(vT, Math.sqrt(lead.v * lead.v + 2 * 1.25 * Math.max(0, lead.g - 4)));
+    }
+    // someone right at the front of the car or by its front corners (setting off from the kerb, creeping in a queue):
+    // not a metre more until they are clear
+    for (const n of G.peds.concat(G.bikes || [])) {
+      const ox = n.x - P.x, oz = n.z - P.z; if (Math.abs(ox) > 9 || Math.abs(oz) > 9) continue;
+      const al = ox * fx + oz * fz - P.len / 2, la2 = Math.abs(ox * fz - oz * fx);
+      if (al > -0.6 && al < 2.2 + Math.max(0, P.v) * 1.2 && la2 < P.W / 2 + (Math.abs(P.v) < 0.5 ? 0.9 : 0.5)) { want(0, 'near'); break; }
+    }
+    // the next junction: someone crossing where the car will come out of it (turning, or straight on); and for a right
+    // turn, traffic coming the other way
+    let nxC = null, toC = 0; for (let i = 0, dd = 0; i < path.length && dd < 45; i++) { const e = path[i]; if (e.conn && !(i === 0)) { nxC = e; toC = dd - P.dr - P.len / 2; break; } dd += i === 0 ? Math.max(0, e.len - st.s) : e.len; }
+    const toTurn = turn ? tdist - P.dr - P.len / 2 : 0, before = turn ? path[path.indexOf(turn) - 1] : null;
+    const stopFor = (c, d) => { const b = path[path.indexOf(c) - 1]; return b && b.stopLine && G.stopGap(b.stopLine) < 0.3 ? Math.max(0, -G.stopGap(b.stopLine) - 0.8) : Math.max(0, d - 1); };
+    const atTurn = () => stopFor(turn, toTurn);
+    if (nxC && toC < 30 && G.peds.some(p => p.cross && p.cross.o === nxC.endOut && p.crossing)) { want(stopFor(nxC, toC), 'walkers'); capOnce('wk' + nxC.id, '交差点の先の横断歩道を人が渡っています。待ちます'); }
+    if (cur.conn && G.peds.some(p => p.cross && p.cross.o === cur.endOut && p.crossing)) { const d = cur.len - st.s - P.dr - P.len / 2 - 0.4; if (d > -0.5) want(Math.max(0, d), 'walkers'); }
+    if (turn && cur !== turn && toTurn < 30) {
+      if (turn.turn === 'R' && oncoming(turn)) { want(atTurn(), 'yield'); if (toTurn < 20) capOnce('yield' + turn.id, '対向車が来ています。先に行かせてから右折します'); }
+      if (turn.turn === 'L') {
+        const [lx, lz] = G.leftOf(fx, fz);
+        for (const b of G.bikes || []) {
+          const ox = b.x - P.x, oz = b.z - P.z, al = ox * fx + oz * fz;
+          if (b.el === before && al > -24 && al < P.len / 2 + 5 && ox * lx + oz * lz > 0.3 && (b.v || 0) > 0.5) { want(Math.max(0, toTurn - 1.5), 'bike'); capOnce('mk' + turn.id, '左後ろから自転車が来ています。先に行かせてから左折します'); }
+        }
+      }
+    }
+    // on a narrow street, an oncoming car: keep left and go slowly; where two cannot pass, wait until it has gone by
+    // (or has stopped to let us through)
+    if (lane.e.center === 'none' && lane.e.W < 5.8 && !lane.e.oneway) for (const n of G.npcs) {
+      const ox = n.x - P.x, oz = n.z - P.z, al = ox * fx + oz * fz, lat = Math.abs(ox * fz - oz * fx);
+      if (al > 0 && al < 30 && n.hx * fx + n.hz * fz < -0.6 && lat < 4) { vT = Math.min(vT, 3); if (lane.e.W < 4.8 && n.v > 0.3 && al < 22) want(Math.max(0, al - P.len / 2 - (n.len || 4) / 2 - 4), 'pass'); break; }
+    }
+    if (lane.e.W < 4.8) vT = Math.min(vT, cur.conn ? 2.6 : 4.5);   // (the narrowest streets: corners close to the walls)
+    // (a ball: stop now, and stay stopped until the child that follows it is across)
+    const hzA = G.hazard.active;
+    if (hzA && !hzA.done && !(hzA.kid && !hzA.kid.dash && hzA.t > 3)) {
+      const al = (hzA.cx - P.x) * fx + (hzA.cz - P.z) * fz;
+      if (al > 0 && al < 55) { want(0, 'hz'); capOnce('hz' + Math.round(hzA.cx), 'ボールが出てきました。子どもが続いて出てくるかもしれません。止まって待ちます'); }
     }
   }
   if (step.t === 'mark') {
@@ -230,7 +403,7 @@ function drive(dt) {
     capOnce('mark' + S.i, step.fast ? '20km/hくらいまで加速してから、白い線の手前で止めます' : 'ゆっくり進んで、白い線の手前でぴたりと止めます');
   }
   if (nearBox) { stopAt = F.start.x + 1.5 - P.x; hold = 'end'; }
-  if (step.t === 'curbstop' && st.blinkT > 3 && onRoad) { stopAt = Math.max(0, 6 - (st.blinkT - 3) * 3); hold = 'end'; }
+  if (pulling && st.blinkT > 3 && onRoad) { stopAt = Math.max(0, 6 - (st.blinkT - 3) * 3); hold = step.t === 'curbstop' ? 'end' : 'pull'; }
   // the time stopped counts afresh for each place to stop (a wait at a red light is not a look at a crossing)
   if (hold !== st.holdOf || Math.abs(P.v) > 0.2) { st.holdT = 0; st.lookStage = 0; st.holdOf = hold; }
   if (stopAt !== null) {
@@ -241,7 +414,11 @@ function drive(dt) {
         // stopped at the line: look left, then right, then go on
         if (st.holdT > 0.7 && st.lookStage === 0) { st.lookStage = 1; glance(1); cap('止まったまま、左右を目で確認します'); }
         if (st.holdT > 1.9 && st.lookStage === 1) { st.lookStage = 2; glance(-1); }
-        if (st.holdT > 3.1) { st.held = hold; cap(hold.kind === 'lx' || (cur.marks || []).some(m => m.line === hold) ? '止まらずに渡ります' : '確認できたら、ゆっくり進みます'); }
+        // (and only once the crossing street is clear, or the crossing's gates are up)
+        const lxM = (cur.marks || []).find(m => m.line === hold);
+        const blocked = lxM ? !!(G.trains && G.trains.closedAt(cur.e, cur.dir, lxM.s)) : !cur.e.course && cur.stopLine === hold && cur.ctrl === 'stop' && crossBusy(cur);
+        if (st.holdT > 3.1 && !blocked) { st.held = hold; cap(hold.kind === 'lx' || lxM ? '止まらずに渡ります' : '確認できたら、ゆっくり進みます'); }
+        else if (st.holdT > 3.1) capOnce('wait' + idOf(hold) + '_' + Math.floor(G.time / 30), lxM ? '警報が鳴っています。遮断機が上がるまで待ちます' : '左右から車が来ています。通り過ぎるまで待ちます');
       }
       if (hold === 'end') { if (P.gear !== 'P') { G.shift('P'); cap('Pに入れて、パーキングブレーキをかけます'); } P.pbrake = true; }
     }

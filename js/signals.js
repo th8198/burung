@@ -16,7 +16,12 @@ const crossTex = T2((g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 256); g
 const railTex = T2((g) => { g.fillStyle = '#1b1b1b'; g.save(); g.translate(128, 128); g.rotate(PI / 4); g.fillRect(-88, -88, 176, 176); g.fillStyle = '#ffd21a'; g.fillRect(-80, -80, 160, 160); g.restore(); g.fillStyle = '#1b1b1b'; g.fillRect(82, 108, 92, 40); g.fillRect(96, 84, 24, 26); g.fillRect(140, 90, 16, 20); for (const x of [96, 120, 150]) { g.beginPath(); g.arc(x, 156, 11, 0, 7); g.fill(); } });
 const postG = [], backG = [], faces = new Map();
 const face = (tex) => { if (!faces.has(tex)) faces.set(tex, []); return faces.get(tex); };
+// every sign where it stands and what it is, for the 標識図鑑 (zukan.js)
+const KIND = new Map([[stopTex, 'stop'], [onewayTex, 'oneway'], [noEntryTex, 'noentry'], [crossTex, 'xwalk'], [railTex, 'rail']]);
+G.signs = []; G.curveMirrors = [];
+G.SIGNTEX = { stop: stopTex, oneway: onewayTex, noentry: noEntryTex, xwalk: crossTex, rail: railTex, limit: limit(40) };
 function sign(x, z, th, tex, w = 0.8, h = 0.8, y = 2.4, round = true) {
+  G.signs.push({ x, z, th, k: KIND.get(tex) || (Object.values(limTex).includes(tex) ? 'limit' : 'other') });
   postG.push(G.prep(new T.CylinderGeometry(0.035, 0.035, y + h / 2, 8).translate(x, (y + h / 2) / 2, z)));
   face(tex).push(place(new T.PlaneGeometry(w, h), th, x, y, z));
   backG.push(place(round ? new T.CircleGeometry(w * 0.47, 18) : new T.PlaneGeometry(w * 0.96, h * 0.96), th + PI, x - Math.sin(th) * 0.012, y, z - Math.cos(th) * 0.012));
@@ -58,7 +63,7 @@ for (const J of net.juncs) if (!J.sig && J.ends.length >= 3) for (const o of J.e
     const th = Math.atan2(-h[0], -h[1]) + PI + sd * 0.45;
     orangeG.push(G.prep(new T.CylinderGeometry(0.05, 0.05, 3.2, 8).translate(x, 1.6, z)), place(new T.TorusGeometry(0.42, 0.05, 8, 24), th, x, 3.05, z));
     mirrorG.push(place(new T.SphereGeometry(0.42, 18, 10, 0, PI * 2, 0, 0.5).rotateX(PI / 2), th, x, 3.05, z));
-    G.solidCircle(x, z, 0.1); break;
+    G.solidCircle(x, z, 0.1); G.curveMirrors.push([x, z]); break;
   }
 }
 const metal = G.std(0x9ca1a5, { metalness: 0.6, roughness: 0.4 });

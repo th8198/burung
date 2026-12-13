@@ -143,6 +143,8 @@ function inWay(p, fx, fz) {
 G.updatePeds = dt => {
   const P = G.player, t = G.time;
   for (const p of peds) {
+    // (the お手本 on the road drives at a quiet hour: only the people a lesson places are about)
+    if (G.quietTown && !p.hold && !p.cross && !p.dash) { if (p.e || p.x < 1e4) { p.e = null; p.wps = null; p.x = p.z = 1e5; p.v = 0; } continue; }
     if (!p.e || hyp(p.x - P.x, p.z - P.z) > 320) { if (!spawn(p, false)) continue; }
     let go = true;
     if (p.hitT > 0) { p.hitT -= dt; go = false; }
