@@ -4,6 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ペーパードライバー練習 — 府中の実際の道</title>
+<meta name="description" content="東京・府中の実際の道路（OpenStreetMap）を3D運転席視点で走るペーパードライバー練習ゲーム。スーパーのバック駐車、第一・第二段階の教習レッスン（お手本・リプレイ付）、修了・卒業・本免・外免切替の技能検定、走って集める標識図鑑までブラウザで無料・オフライン対応。">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ペーパードライバー練習">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:title" content="ペーパードライバー練習 — 東京都府中市・実在の道で学ぶ3D運転練習">
+<meta property="og:description" content="スーパーのバック駐車から教習所コース15課（お手本・リプレイ付）、乗車〜降車までの技能検定4種、走って集める標識図鑑まで。スマホ・PCのブラウザでそのまま遊べる3D運転練習シミュレーター。">
+<meta property="og:url" content="https://th8198.github.io/burung/">
+<meta property="og:image" content="https://th8198.github.io/burung/icons/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="ペーパードライバー練習 — 東京・府中の3D運転席視点と実在の街並み">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ペーパードライバー練習 — 東京都府中市・実在の道で学ぶ3D運転練習">
+<meta name="twitter:description" content="スーパーのバック駐車、教習所コース15課（お手本・リプレイ付）、技能検定4種、標識図鑑まで。ブラウザで無料・登録不要の3D運転練習ゲーム。">
+<meta name="twitter:image" content="https://th8198.github.io/burung/icons/og.jpg">
+<link rel="canonical" href="https://th8198.github.io/burung/">
 <meta name="claude:search" content="A Japanese driving practice game on the real streets of Fuchu, Tokyo, built from OpenStreetMap: back-in parking at a supermarket, driving to real places by day, at dusk, at night and in the rain, the driving-school course lessons in 第一段階 order (start and stop, turns, signals, crosswalk, level crossing, S-curve, crank) and the 第二段階 road lessons (driving on the road, lane changes, signalised right turns, crosswalks, stopping at the kerb, 方向変換, 縦列駐車, hazard prediction with stop-and-ask questions, finding your own way), each with a demo drive and replays; the exams scored like the police test standard, from getting in to getting out, with an examiner, a score sheet and the assist brake: 修了検定, 卒業検定 (4.5 km on the road with a stretch of 自主経路設定, then a bay on the course), the 本免 test at the test centre, and the 外免切替 skill check with its crosswalk task; and a road-sign book (標識図鑑) filled as signs are seen, with true-or-false questions. Japanese, with spoken directions. Made-up car names and looks by default, sized like common Japanese cars. Also called a paper driver trainer, ペーパードライバー練習 or 教習所 game.">
 <meta name="theme-color" content="#1c1f23">
 <link rel="manifest" href="manifest.json">
@@ -31,8 +47,13 @@ html,body{height:100%;margin:0;background:#1c1f23;color:var(--ink);font:15px/1.5
 .panel{background:linear-gradient(180deg,rgba(22,26,33,.86),rgba(13,16,21,.88));border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 28px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.08);backdrop-filter:blur(10px)}
 #hud{visibility:hidden}
 #hud.on{visibility:visible}
-#nav{position:fixed;left:50%;top:14px;transform:translateX(-50%);padding:7px 18px;border-radius:999px;font:800 18px/1.2 var(--num);color:var(--y);white-space:nowrap;max-width:calc(100vw - 420px);overflow:hidden;text-overflow:ellipsis}
-#nav:empty{display:none}
+#nav{position:fixed;left:50%;top:14px;transform:translateX(-50%);padding:7px 18px;border-radius:999px;font:800 18px/1.2 var(--num);color:var(--y);white-space:nowrap;max-width:calc(100vw - 420px);overflow:hidden;text-overflow:ellipsis;transition:border-color .2s,box-shadow .2s,color .2s}
+#nav:empty,#stopCue:empty{display:none}
+#nav.due{border-color:var(--y);box-shadow:0 10px 28px rgba(0,0,0,.34),0 0 0 2px rgba(255,212,0,.32)}
+#nav.ok{border-color:#2fd35c;color:#9ef2b8}
+#stopCue{position:fixed;left:50%;top:56px;transform:translateX(-50%);padding:6px 15px;border-radius:999px;font:800 14px/1.2 var(--num);color:var(--ink);white-space:nowrap;pointer-events:none}
+#stopCue.zone{border-color:var(--y);color:var(--y);box-shadow:0 10px 28px rgba(0,0,0,.34),0 0 0 2px rgba(255,212,0,.28)}
+#stopCue.ok{background:rgba(10,122,79,.92);border-color:#2fd35c;color:#fff}
 #map{position:fixed;right:14px;top:14px;width:170px;height:170px;border-radius:14px;border:1px solid var(--line);background:var(--panel)}
 #status{position:fixed;right:14px;top:194px;width:170px;padding:7px 12px;display:grid;gap:1px}
 #status b{font:800 20px/1.15 var(--num)}
@@ -46,7 +67,10 @@ html,body{height:100%;margin:0;background:#1c1f23;color:var(--ink);font:15px/1.5
 .t.ok{background:#0a7a4f}
 .t.warn{background:#7d6300}
 @keyframes pop{from{transform:translateY(-8px);opacity:0}}
-#sub{position:fixed;left:50%;bottom:114px;transform:translateX(-50%);padding:6px 16px;border-radius:12px;background:rgba(10,12,14,.66);font-size:15px;font-weight:700;width:max-content;max-width:min(680px,calc(100vw - 440px));text-align:center;text-wrap:balance}
+#sub{position:fixed;left:50%;bottom:114px;transform:translateX(-50%);padding:6px 16px;border-radius:12px;background:rgba(10,12,14,.74);border-left:3px solid var(--g);font-size:15px;font-weight:700;width:max-content;max-width:min(680px,calc(100vw - 440px));text-align:center;text-wrap:balance}
+#sub.exam{border-left-color:var(--y)}
+#sub.fresh{animation:subPop .5s ease-out}
+@keyframes subPop{from{box-shadow:0 0 0 3px rgba(255,212,0,.38)}}
 #sub:empty{display:none}
 #hint{position:fixed;left:50%;bottom:158px;transform:translateX(-50%);padding:8px 16px;border-radius:999px;background:var(--panel);border:1px solid var(--y);font-size:14px;width:max-content;max-width:calc(100vw - 32px);text-align:center}
 #hint:empty{display:none}
@@ -72,8 +96,13 @@ html,body{height:100%;margin:0;background:#1c1f23;color:var(--ink);font:15px/1.5
 #pk i{background:var(--r)}
 .pl{font-size:12px;color:var(--mute);text-align:center;margin-top:3px}
 #wh{width:58px;height:58px}
-#helpBtn{position:fixed;right:14px;top:262px;color:var(--ink);font:700 14px/1 var(--txt);padding:0 14px;height:44px;cursor:pointer}
-#helpBtn:focus-visible,#retryBtn:focus-visible,.go:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+#helpBtn{position:fixed;right:14px;top:266px;color:var(--ink);font:700 14px/1 var(--txt);padding:0 12px;width:120px;height:44px;cursor:pointer}
+#muteBtn{position:fixed;right:140px;top:266px;width:44px;height:44px;padding:0;display:grid;place-items:center;color:var(--ink);cursor:pointer}
+#muteBtn .off-ico{display:none}
+#muteBtn.off{border-color:var(--y);color:var(--y)}
+#muteBtn.off .on-ico{display:none}
+#muteBtn.off .off-ico{display:block}
+#helpBtn:focus-visible,#muteBtn:focus-visible,#retryBtn:focus-visible,.go:focus-visible{outline:3px solid var(--y);outline-offset:2px}
 /* 目視 confirmation: shows once the head has turned far enough to count */
 .look{position:fixed;top:42%;padding:8px 14px;border-radius:999px;background:#0a7a4f;color:#fff;font:800 15px/1 var(--txt);opacity:0;transform:scale(.92);transition:opacity .15s,transform .15s;pointer-events:none}
 .look.on{opacity:1;transform:none}
@@ -83,7 +112,9 @@ html,body{height:100%;margin:0;background:#1c1f23;color:var(--ink);font:15px/1.5
 body.cockpit #cluster{left:226px;transform:none;padding:9px 16px;gap:12px}
 body.cockpit #spd{font-size:38px}
 body.cockpit #lim{width:50px;height:50px;font-size:19px}
-body.cockpit #sub{bottom:auto;top:56px;background:rgba(12,15,20,.78);border:1px solid var(--line)}
+body.cockpit #sub{bottom:auto;top:56px;background:rgba(12,15,20,.82);border:1px solid var(--line);border-left:3px solid var(--g)}
+body.cockpit #sub.exam{border-left-color:var(--y)}
+body.cockpit #stopCue{top:auto;bottom:92px}
 body.cockpit #hint{bottom:auto;top:98px}
 body.cockpit #toasts{top:138px}
 }
@@ -112,7 +143,12 @@ html.no-photos .hero-art{display:none}
 .pick:focus-visible,.sw:focus-visible{outline:3px solid var(--y);outline-offset:2px}
 .card h1{font:900 clamp(30px,4.6vw,46px)/1.05 var(--txt);letter-spacing:-.02em;margin:0 0 6px;text-wrap:balance}
 .card .sub{font:800 15px/1.3 var(--num);color:#00803a;margin:0 0 12px}
-.card p{margin:0 0 14px;max-width:62ch}
+.card p{margin:0 0 12px;max-width:62ch}
+.summary{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.summary span,.summary button{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 11px;border-radius:999px;background:#efede6;border:1px solid #dbd8ce;color:#3b3f44;font:800 12px/1 var(--num)}
+.summary button{cursor:pointer}
+.summary button:hover{border-color:#00a040;color:#00803a}
+.summary .done{background:#e1f3e6;border-color:#b9e2c5;color:#00803a}
 .keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 20px;font-size:14px;margin-bottom:14px}
 .keys div{display:flex;gap:8px;align-items:center}
 .keys b{display:flex;gap:3px;flex:none}
@@ -212,7 +248,7 @@ kbd{font:800 12px/1.6 var(--num);background:#fff;border:1px solid #c9c6bb;border
 #rpbar[hidden]{display:none}
 #rpbar button{height:36px;padding:0 14px;border:0;border-radius:999px;background:#2a2d31;color:var(--ink);font:800 14px/1 var(--txt);cursor:pointer}
 #rpbar #rpend{background:var(--g)}
-body.replaying #cluster,body.replaying #pedals,body.replaying #hint,body.replaying #touch,body.replaying #retryBtn{display:none}
+body.replaying #cluster,body.replaying #pedals,body.replaying #hint,body.replaying #stopCue,body.replaying #touch,body.replaying #retryBtn{display:none}
 /* the score sheet: a mistake's moment to watch again; a mistake that stopped the test */
 #rlist li .see{grid-column:1/-1;justify-self:start;margin-top:4px;height:30px;padding:0 12px;border:1px solid #cfccc2;border-radius:999px;background:#fff;color:#1b1d20;font:800 12.5px/1 var(--txt);cursor:pointer}
 #rlist li .see:hover{border-color:#00a040}
@@ -232,7 +268,7 @@ body.replaying #cluster,body.replaying #pedals,body.replaying #hint,body.replayi
 .pbtn:disabled:not(.done){opacity:.55;cursor:default}
 .pbtn.next{border:2px solid var(--y);box-shadow:0 0 0 4px rgba(255,212,0,.3);animation:glow 1s ease-in-out infinite alternate}
 @keyframes glow{to{box-shadow:0 0 0 9px rgba(255,212,0,.12)}}
-body.proc #sub,body.proc #hint,body.proc #nav{display:none}
+body.proc #sub,body.proc #hint,body.proc #nav,body.proc #stopCue{display:none}
 body.procOut #cluster,body.procOut #pedals,body.procOut #touch,body.procOut #map,body.procOut #mapBtn,body.procOut #status,body.procOut #retryBtn{display:none}
 @media (max-height:520px){#proc{top:8px;padding:7px 10px 9px;gap:4px}#pline{font-size:13px}.pbtn{min-height:38px;font-size:13px;padding:0 10px}}
 @media (pointer:coarse){#proc{width:min(560px,calc(100vw - 200px))}}
@@ -291,11 +327,11 @@ body.procOut #cluster,body.procOut #pedals,body.procOut #touch,body.procOut #map
 @keyframes glow{to{box-shadow:0 0 0 9px rgba(255,212,0,.12)}}
 #pedals,#status,.look,.kb,#gearKeys,#rpm,#cluster .lamp,#cluster .gearbox{display:none}
 #map{top:64px;right:12px;width:120px;height:120px}
-#helpBtn,#mapBtn,#retryBtn{position:fixed;top:12px;bottom:auto;left:auto;transform:none;width:44px;height:44px;padding:0;font-size:0;display:flex;align-items:center;justify-content:center;color:var(--ink)}
+#helpBtn,#mapBtn,#retryBtn,#muteBtn{position:fixed;top:12px;bottom:auto;left:auto;transform:none;width:44px;height:44px;padding:0;font-size:0;display:flex;align-items:center;justify-content:center;color:var(--ink)}
 #mapBtn[hidden],#retryBtn[hidden]{display:none}
 #helpBtn{right:12px}
-#mapBtn{right:62px}
-#retryBtn{right:112px}
+#mapBtn,#retryBtn{right:62px}
+#muteBtn{right:112px}
 #helpBtn::before{content:'≡';font:800 24px/1 var(--num)}
 #retryBtn::before{content:'↺';font:800 22px/1 var(--num)}
 #mapBtn.on{border-color:var(--y);color:var(--y)}
@@ -328,11 +364,13 @@ body.procOut #cluster,body.procOut #pedals,body.procOut #touch,body.procOut #map
 }
 @media (pointer:coarse) and (orientation:landscape){
 #hint{max-width:calc(100vw - 470px);bottom:120px}
+#stopCue{top:auto;bottom:80px;font-size:13px;padding:5px 12px}
 /* the instruction goes up under the next turn, so the road stays in view */
 #sub{bottom:auto;top:56px;left:50%;transform:translateX(-50%);max-width:56vw;font-size:12px;padding:4px 12px}
 }
 @media (pointer:coarse) and (orientation:portrait){
 #cluster{bottom:252px;transform:translateX(-50%) scale(.62)}
+#stopCue{top:auto;bottom:292px;font-size:13px;padding:5px 12px}
 #sub{bottom:316px}
 #hint{bottom:356px}
 #touch .ped{width:68px;height:130px}
@@ -352,7 +390,7 @@ body.procOut #cluster,body.procOut #pedals,body.procOut #touch,body.procOut #map
 #start{padding:6px;place-items:start center}
 .card{grid-template-columns:minmax(0,270px) minmax(0,1fr);gap:12px;padding:10px 12px;border-radius:16px}
 #preview{aspect-ratio:16/9}
-.hero-art,#carblurb,.card>div:last-child>p{display:none}
+.hero-art,.summary,#carblurb,.card>div:last-child>p{display:none}
 .card>div:last-child{display:flex;flex-direction:column}
 .card>div:last-child>.row{order:-1;margin:0 0 8px!important}
 #pauseStat{order:-1;margin:-2px 0 8px}
@@ -364,7 +402,7 @@ body.procOut #cluster,body.procOut #pedals,body.procOut #touch,body.procOut #map
 .pick{padding:5px 8px}
 .pick span{display:none}
 }
-@media (prefers-reduced-motion:reduce){.t,#touch button.pulse,#twheel.pulse{animation:none}}
+@media (prefers-reduced-motion:reduce){.t,#sub.fresh,#touch button.pulse,#twheel.pulse{animation:none}}
 </style>
 </head>
 <body>
@@ -372,6 +410,7 @@ body.procOut #cluster,body.procOut #pedals,body.procOut #touch,body.procOut #map
 <div id="fade"></div>
 <div id="hud">
   <div id="nav" class="panel"></div>
+  <div id="stopCue" class="panel"></div>
   <canvas id="map" width="340" height="340"></canvas>
   <div id="status" class="panel"><b id="stat1"></b><small id="stat2"></small></div>
   <button id="retryBtn" class="panel" hidden data-ko="↺ 같은 자리에서 다시<span class=&quot;kb&quot;> (Enter)</span>">↺ 同じ場所でやり直す<span class="kb">（Enter）</span></button>
@@ -392,6 +431,7 @@ body.procOut #cluster,body.procOut #pedals,body.procOut #touch,body.procOut #map
     <svg id="wh" viewBox="-30 -30 60 60"><g id="whg"><circle r="25" fill="none" stroke="#f5f5f0" stroke-width="5"/><path d="M-24 2h48M0 2v22" stroke="#f5f5f0" stroke-width="5"/><circle r="6" fill="#f5f5f0"/><rect x="-3" y="-30" width="6" height="8" rx="2" fill="#ffd400"/></g></svg>
   </div>
   <button id="mapBtn" class="panel" hidden aria-label="地図" data-ko-label="지도"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z"/><path d="M9 4v13.5M15 6.5V20"/></svg></button>
+  <button id="muteBtn" class="panel" type="button" aria-label="音 / 消音（M）" aria-pressed="false" title="音 / 消音（M）"><svg class="on-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.8 5.8a9 9 0 0 1 0 12.4"/></svg><svg class="off-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6M16 9l6 6"/></svg></button>
   <button id="helpBtn" class="panel" data-ko="메뉴<span class=&quot;kb&quot;> · Esc</span>">メニュー<span class="kb">・Esc</span></button>
   <div class="look" id="lookL" data-ko="◀ 왼쪽 확인 ✓">◀ 左 確認 ✓</div>
   <div class="look" id="lookR" data-ko="오른쪽 확인 ✓ ▶">右 確認 ✓ ▶</div>
@@ -411,7 +451,7 @@ body.procOut #cluster,body.procOut #pedals,body.procOut #touch,body.procOut #map
   <div class="card">
     <div class="garage">
       <canvas id="preview" aria-label="選んだ車のプレビュー" data-ko-label="고른 차 미리보기"></canvas>
-      <div class="carhead"><h2 id="carname">N-BOX</h2><span id="cartype"></span></div>
+      <div class="carhead"><h2 id="carname" data-ko="하이트 왜건 K">トールワゴン（軽）</h2><span id="cartype"></span></div>
       <p id="carblurb"></p>
       <p id="carspec"></p>
       <div id="swatch" aria-label="車の色" data-ko-label="차 색상"></div>
@@ -422,7 +462,8 @@ body.procOut #cluster,body.procOut #pedals,body.procOut #touch,body.procOut #map
       <h1 data-ko="페이퍼 드라이버 연습">ペーパードライバー練習</h1>
       <div class="sub">東京都府中市 · 実在の道路</div>
       <p data-ko="오랜만에 운전대를 잡는 페이퍼 드라이버를 위한 연습이에요. 도쿄 후추의 실제 거리에서 마트 주차, 목적지까지 운전, 해 질 녘·밤·비 오는 날을 연습하고, 원하면 교습소 코스와 검정에도 도전해요. 연습에서는 점수 대신 다음에 볼 것 하나를 알려 줘요.">久しぶりにハンドルを握るペーパードライバーのための練習です。東京・府中の実際の道で、スーパーでの駐車、目的地までの運転、夕暮れ・夜・雨の日を練習できます。教習所コースや検定にも挑戦できます。練習では点数ではなく、次に見ることを一つだけお伝えします。</p>
-      <div class="tabs" role="toolbar" aria-label="メニュー" data-ko-label="메뉴"><button class="tab" data-panel="stages" data-ko="단계">ステージ</button><button class="tab" data-panel="settings" data-ko="설정">設定</button><button class="tab" data-panel="help" data-ko="조작법">操作方法</button><button class="tab" data-panel="zukan">標識図鑑</button><button class="tab" data-panel="shop" id="shopTab" hidden>合格パック</button><button class="tab" data-panel="about">このゲームについて</button></div>
+      <div class="summary" id="summary" aria-label="収録内容と進みぐあい"><span id="sumLesson">教習 15課（お手本・リプレイ）</span><span id="sumExam">技能検定 4種（乗車〜降車）</span><button type="button" id="sumZukan">標識図鑑 0/16</button><span id="sumCars">全7車種 · 昼・夕・夜・雨</span></div>
+      <div class="tabs" role="toolbar" aria-label="メニュー" data-ko-label="메뉴"><button class="tab" data-panel="stages" data-ko="단계">ステージ</button><button class="tab" data-panel="settings" data-ko="설정">設定</button><button class="tab" data-panel="help" data-ko="조작법">操作方法</button><button class="tab" data-panel="zukan" id="zukanTab">標識図鑑</button><button class="tab" data-panel="shop" id="shopTab" hidden>合格パック</button><button class="tab" data-panel="about">このゲームについて</button></div>
       <div id="stages">
         <div id="freeopts"><span data-ko="자유 주행:">自由運転：</span> <select id="ftime" aria-label="時間" data-ko-label="시간"><option value="day" data-ko="낮">昼</option><option value="dusk" data-ko="석양">夕方</option><option value="night" data-ko="밤">夜</option></select><select id="fweather" aria-label="天気" data-ko-label="날씨"><option value="clear" data-ko="맑음">晴れ</option><option value="rain" data-ko="비">雨</option></select></div>
         <div id="stagelist"><div id="loading" data-ko="도시를 짓는 중…">街をつくっています…</div></div>

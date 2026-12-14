@@ -515,20 +515,42 @@ G.mapImage = { canvas: mapImg, scale: MAPS, HX, HZ };
 const fmt = t => { t = Math.max(0, t); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`; };
 // the top-left corner stays clear for the room mirror: the next turn sits top centre, status under the minimap,
 // the instruction under way as a subtitle above the cluster; practice shows no score while driving
-const navEl = $('nav'), stat1 = $('stat1'), stat2 = $('stat2'), subEl = $('sub'), retryBtn = $('retryBtn'), hintEl = $('hint');
+const navEl = $('nav'), stopCueEl = $('stopCue'), stat1 = $('stat1'), stat2 = $('stat2'), subEl = $('sub'), retryBtn = $('retryBtn'), hintEl = $('hint'), muteBtn = $('muteBtn');
+const isSilent = () => G.muted || SET.volume === 0;
+function syncMuteUI() {
+  if (!muteBtn) return;
+  const off = isSilent();
+  muteBtn.classList.toggle('off', off);
+  muteBtn.setAttribute('aria-pressed', String(off));
+}
+function toggleMute() {
+  initAudio();
+  G.muted = !G.muted;
+  if (G.muted) G.sayClear();
+  syncMuteUI();
+  G.toast(G.muted ? L('소리 끔 (자막·시각 안내 유지)', '消音（字幕・視覚ガイドはそのまま表示）') : L('소리 켬', '音あり'));
+}
+if (muteBtn) muteBtn.addEventListener('click', toggleMute);
 // the hint sits above the instruction line, higher when that wraps onto a second line (narrow screens)
 // phones: an instruction or hint shows for a few seconds when it changes, then fades (the button to press keeps
-// glowing, and a tap on the next-turn line shows them again)
+// glowing, and a tap on the next-turn line shows them again); longer / silent-mode lines stay up longer
+const subDur = s => Math.min(12, Math.max(6.5, 4.5 + (s ? s.length * 0.11 : 0)) + (isSilent() || !SET.voice ? 2 : 0));
+let lastSaySeq = -1;
 function flash(el, sec) {
   if (!G.mobile) return;
   el.classList.add('show'); clearTimeout(el.fadeT); el.fadeT = setTimeout(() => el.classList.remove('show'), sec * 1000);
 }
-navEl.addEventListener('click', () => { flash(subEl, 6); flash(hintEl, 6); });
+navEl.addEventListener('click', () => { flash(subEl, subDur(subEl.textContent)); flash(hintEl, 6.5); });
 function placeHint() {
-  hintEl.style.bottom = '';
+  hintEl.style.bottom = ''; hintEl.style.top = '';
   if (!subEl.textContent) return;
-  const top = subEl.getBoundingClientRect().top; if (top < innerHeight / 2) return;   // (phones: it is up top)
-  const need = innerHeight - top + 8, base = parseFloat(getComputedStyle(hintEl).bottom) || 0;
+  const r = subEl.getBoundingClientRect();
+  if (!G.mobile && document.body.classList.contains('cockpit')) {
+    if (r.bottom + 8 > 98) hintEl.style.top = Math.round(r.bottom + 8) + 'px';
+    return;
+  }
+  if (r.top < innerHeight / 2) return;
+  const need = innerHeight - r.top + 8, base = parseFloat(getComputedStyle(hintEl).bottom) || 0;
   if (need > base) hintEl.style.bottom = need + 'px';
 }
 addEventListener('resize', () => placeHint());
@@ -541,8 +563,16 @@ function hud() {
   else if (m) { s1 = m.st.name; s2 = L(`연습 중 ${fmt(m.t)}`, `練習中 ${fmt(m.t)}`); }
   if (stat1.textContent !== s1) stat1.textContent = s1;
   if (stat2.textContent !== s2) stat2.textContent = s2;
+  const ck = P.view === 0 && !G.camOverride;
+  const ckChanged = document.body.classList.contains('cockpit') !== ck;
+  if (ckChanged) document.body.classList.toggle('cockpit', ck);
   const sub = !m ? '' : lot ? L('초록색 빈 칸에 후진으로 넣고 P', '緑の空き枠にバックで入れてP') : m.free ? (tgt ? L(`목적지: ${tgt.name} — 왼쪽에 붙여 세우고 P 또는 주차 브레이크`, `目的地：${tgt.name} — 左に寄せて止め、Pかパーキングブレーキ`) : '') : (m.say || '');
-  if (subEl.textContent !== sub) { subEl.textContent = sub; placeHint(); if (sub) flash(subEl, 6); }
+  const saySeq = m ? (m.saySeq || 0) : -1;
+  if (subEl.textContent !== sub || saySeq !== lastSaySeq) {
+    subEl.textContent = sub; lastSaySeq = saySeq; subEl.classList.toggle('exam', !!(m && m.exam)); placeHint();
+    subEl.classList.remove('fresh');
+    if (sub) { void subEl.offsetWidth; subEl.classList.add('fresh'); flash(subEl, subDur(sub)); }
+  } else if (ckChanged) placeHint();
   retryBtn.hidden = !lot;
   $('spd').textContent = Math.round(kmhOf(P.v));
   $('lim').textContent = st.lastLimit;
@@ -557,14 +587,54 @@ function hud() {
   const lkL = G.time - G.looks.left < 1, lkR = G.time - G.looks.right < 1;
   lookEls[0].classList.toggle('on', lkL); lookEls[1].classList.toggle('on', lkR); lookEls[2].classList.toggle('ok', lkL); lookEls[3].classList.toggle('ok', lkR);
   $('whg').setAttribute('transform', `rotate(${-P.steer * 540})`);
-  document.body.classList.toggle('cockpit', P.view === 0 && !G.camOverride);
+  const vCoach = !!(m && !m.exam && SET.hints && !G.demo.on && !(G.proc && G.proc.on) && !(G.replay && G.replay.on));
   const nt = lot ? null : nextTurn();
-  let nav = '';
-  if (nt && nt.turn !== 'G' && nt.d < 400) nav = `${nt.turn === 'L' ? L('↰ 좌회전', '↰ 左折') : nt.turn === 'R' ? L('↱ 우회전', '↱ 右折') : L('⮌ 유턴', '⮌ Uターン')} ${Math.max(0, Math.round(nt.d / 10) * 10)} m${nt.name ? ' · ' + nt.name : ''}`;
+  let nav = '', navCls = '';
+  if (nt && nt.turn !== 'G' && nt.d < 400) {
+    const dShow = vCoach && nt.d < 45 ? Math.max(0, Math.round(nt.d)) : Math.max(0, Math.round(nt.d / 10) * 10);
+    let cue = '';
+    if (vCoach && (nt.turn === 'L' || nt.turn === 'R') && nt.d <= 35 && nt.d > 2) {
+      const want = nt.turn === 'L' ? 1 : -1, side = nt.turn === 'L' ? '左' : '右';
+      const looked = G.time - (want > 0 ? G.looks.left : G.looks.right) < 5.5;
+      if (P.blink !== want) { cue = ` · ${side}合図`; navCls = 'due'; }
+      else if (nt.d <= 15 && !looked) { cue = want > 0 ? ' · 左後方確認' : ' · 右確認'; navCls = 'due'; }
+      else { cue = looked && nt.d <= 18 ? ' · ✓合図・確認' : ' · ✓合図'; navCls = 'ok'; }
+    }
+    nav = `${nt.turn === 'L' ? L('↰ 좌회전', '↰ 左折') : nt.turn === 'R' ? L('↱ 우회전', '↱ 右折') : L('⮌ 유턴', '⮌ Uターン')} ${dShow} m${nt.name ? ' · ' + nt.name : ''}${cue}`;
+  }
   else if (m && m.free && tgt) nav = L(`↑ 목적지까지 ${Math.round(nt ? nt.d : hyp(tgt.x - P.x, tgt.z - P.z))} m`, `↑ 目的地まで ${Math.round(nt ? nt.d : hyp(tgt.x - P.x, tgt.z - P.z))} m`);
   else if (G.modeGoal()) { const g = G.modeGoal(); nav = `◎ ${g.name}まで 直線で約${Math.round(hyp(g.x - P.x, g.z - P.z) / 10) * 10} m`; }
   else if (nt) nav = L('↑ 직진', '↑ 直進');
   if (navEl.textContent !== nav) navEl.textContent = nav;
+  navEl.className = 'panel' + (navCls ? ' ' + navCls : '');
+  if (stopCueEl) {
+    let scTxt = '', scCls = '';
+    if (vCoach && !lot) {
+      if (st.lxLine) {
+        const d = G.stopGap(st.lxLine);
+        if (d > -20 && d < 0.5) {
+          if (!st.lxStop) {
+            const rem = Math.max(0, -d).toFixed(1);
+            if (d > -2.3 && d < 0.3) { scTxt = `踏切 停止位置（あと ${rem} m）— 完全停止`; scCls = 'zone'; }
+            else if (d <= -2.3) scTxt = `踏切 停止線まで ${rem} m`;
+          } else if (!(st.lxLook.l && st.lxLook.r)) {
+            scTxt = `✓ 一時停止OK — 左${st.lxLook.l ? '✓' : '・'} 右${st.lxLook.r ? '✓' : '・'} を目で確認`; scCls = 'zone';
+          } else { scTxt = '✓ 踏切確認OK — 止まらずに通過'; scCls = 'ok'; }
+        }
+      } else if (st.app && st.appLane && st.appLane.ctrl === 'stop') {
+        const d = G.stopGap(st.app);
+        if (d > -18 && d < 0.5) {
+          if (!st.stopped) {
+            const rem = Math.max(0, -d).toFixed(1);
+            if (d > -2.3 && d < 0.3) { scTxt = `止まれ 停止位置（あと ${rem} m）— 完全停止`; scCls = 'zone'; }
+            else if (d <= -2.3) scTxt = `止まれ 停止線まで ${rem} m`;
+          } else { scTxt = '✓ 一時停止OK — 左右を確認して進行'; scCls = 'ok'; }
+        }
+      }
+    }
+    if (stopCueEl.textContent !== scTxt) stopCueEl.textContent = scTxt;
+    stopCueEl.className = 'panel' + (scCls ? ' ' + scCls : '');
+  }
   // (phones: behind the map icon, closed to start with)
   $('mapBtn').hidden = !G.mobile || !SET.minimap || lot;
   $('map').hidden = !SET.minimap || lot || (G.mobile && !mapOpen);
@@ -715,7 +785,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape') return running ? pause() : (mode() && !$('report').hidden ? null : resume());
   if (!running) return;
   G.input = 'key';
-  if (e.code === 'KeyM') { G.muted = !G.muted; G.toast(G.muted ? L('소리 끔', '消音') : L('소리 켬', '音あり')); }
+  if (e.code === 'KeyM') toggleMute();
   if ((e.code === 'Enter' || e.code === 'Backspace') && !e.repeat) { lotRetry(); return; }
   if (!e.repeat) G.press(e.code);
   keys[e.code] = true;
@@ -802,6 +872,7 @@ const showPanel = name => {
   if (name === 'zukan') G.zukan.render(); else if (name === 'shop') G.shop.render();
 };
 for (const b of document.querySelectorAll('[data-panel]')) b.addEventListener('click', () => showPanel(b.dataset.panel));
+if ($('sumZukan')) $('sumZukan').addEventListener('click', () => showPanel('zukan'));
 const goText = () => restartPending ? L('새 차로 이 단계 처음부터', '新しい車でこのステージを最初から') : L('계속 운전하기', '運転を続ける');
 function resume() {
   if (!mode()) return begin('p1');
@@ -907,7 +978,7 @@ G.buildSettings($('setform'), key => {
   if (key === 'lang') { location.reload(); return; }
   if (key === 'quality') applyQuality(); else if (key === 'fov') resize();
   else if (key === 'brands') renderPicker(); else if (key === 'allOpen') G.renderStages(stageList, s => begin(s.id));
-  else if (key === 'volume' && master) master.gain.value = SET.volume;
+  else if (key === 'volume') { if (master) master.gain.value = SET.volume; syncMuteUI(); }
 });
 
 // ---- car picker with a studio turntable showroom preview (starts at 3/4 front hero angle)
@@ -1054,7 +1125,7 @@ function loop(now) {
 }
 const boot = () => {
   if (location.hash.includes('shot=')) G.noDyn = true;   // headless checks: a fixed resolution
-  applyQuality(); G.lodUpdate(cam.position); G.bootT = performance.now();
+  applyQuality(); syncMuteUI(); G.lodUpdate(cam.position); G.bootT = performance.now();
   go.disabled = false; go.textContent = L('이어서 운전하기', '続きから運転'); go.hidden = true; $('quit').hidden = true;
   G.drawPeds(); renderer.shadowMap.needsUpdate = true;
   for (const mi of G.mirrors) { renderer.setRenderTarget(mi.rt); renderer.render(G.scene, mi.cam); } renderer.setRenderTarget(null);

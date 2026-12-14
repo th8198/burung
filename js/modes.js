@@ -382,7 +382,7 @@ ROAD.honmen = () => examRoad(false, true);
 // ---- session
 let S = null;
 // in an exam the words on screen are the examiner's
-const say = (text, urgent) => { G.say(text, urgent); if (S) S.say = (S.exam ? '試験官：' : '') + text; };
+const say = (text, urgent) => { G.say(text, urgent); if (S) { S.say = (S.exam ? '試験官：' : '') + text; S.saySeq = (S.saySeq || 0) + 1; } };
 G.modeSay = say;
 // where a mistake happened, for the score sheet: the course's parts by name, else the street's name
 const placeOf = (x, z) => {
@@ -793,8 +793,19 @@ G.lessonIntro = (s, after) => {
   box.hidden = false;
 };
 
-// ---- stage list in the menu
+// ---- menu summary bar & stage list in the menu
+G.renderSummary = () => {
+  const allL = LESSONS.concat(LESSONS2), doneL = allL.filter(s => starsOf(s.id) >= 2).length, starSum = allL.reduce((a, s) => a + starsOf(s.id), 0);
+  const exams = STAGES.filter(s => s.exam), passE = exams.filter(s => progress[s.id]).length, triedE = exams.some(s => (progress.exams[s.id] || []).length > 0);
+  const zk = G.zukan, zTot = zk ? zk.entries.length : 16, zN = zk ? zk.entries.filter(e => zk.found[e.k]).length : 0;
+  const elL = $('sumLesson'), elE = $('sumExam'), elZ = $('sumZukan'), tabZ = $('zukanTab');
+  if (elL) { elL.textContent = starSum ? `教習 ${doneL}/${allL.length}課 · ★${starSum}` : `教習 ${allL.length}課（お手本・リプレイ）`; elL.classList.toggle('done', doneL > 0); }
+  if (elE) { elE.textContent = (passE || triedE) ? `技能検定 合格 ${passE}/${exams.length}` : `技能検定 ${exams.length}種（乗車〜降車）`; elE.classList.toggle('done', passE > 0); }
+  if (elZ) { elZ.textContent = `標識図鑑 ${zN}/${zTot}`; elZ.classList.toggle('done', zN > 0); }
+  if (tabZ) tabZ.textContent = zN > 0 ? `標識図鑑 ${zN}/${zTot}` : '標識図鑑';
+};
 G.renderStages = (root, onPick) => {
+  G.renderSummary();
   root.innerHTML = '';
   let grp = null;
   for (const st of STAGES) {

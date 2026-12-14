@@ -71,6 +71,7 @@ let T = 0;
 const see = k => {
   if (found[k] || !BY[k]) return;
   found[k] = Date.now(); save();
+  if (G.renderSummary) G.renderSummary();
   const m = G.mode.s;
   if (!(m && m.exam) && !(G.demo && G.demo.quiet)) G.toast(`標識図鑑に「${BY[k].name}」を登録しました`, 'ok');
 };

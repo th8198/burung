@@ -47,7 +47,7 @@ function render() {
 }
 const tell = text => { line.textContent = text; };
 // the examiner's words: spoken, and on the panel
-const examiner = text => { G.say(text, true); tell('試験官：' + text); if (S) S.say = '試験官：' + text; };
+const examiner = text => { G.say(text, true); tell('試験官：' + text); if (S) { S.say = '試験官：' + text; S.saySeq = (S.saySeq || 0) + 1; } };
 const sound = k => {
   const b = G.beep; if (!b) return;
   if (k === 'door') { b(110, 0.16, 0.12, 'sine', 0, 55, true); b(70, 0.12, 0.1, 'sine', 0.05, 45, true); }
