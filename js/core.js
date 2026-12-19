@@ -2,6 +2,9 @@
 {
 const T = THREE;
 const G = window.G = window.G || {};
+// the headless checks' hook (#shot=…): only on this computer, never on the published site or in an app
+G.devHost = location.protocol === 'file:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+G.dev = G.devHost && /[#&]shot=/.test(location.hash);
 let seed = 20261208;
 const R = G.rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
 G.time = 0;

@@ -101,7 +101,7 @@ function act(a) {
     if (!did.unbelt) { tell('シートベルトを外してから降ります'); return; }
     if (G.time - G.looks.right > 6) pen('doorlook', '降車時');
     sound('door'); did.out = true; busy = 9;
-    const s0 = S; G.fade(() => { end(); if (G.mode.s === s0 && !s0.over) G.finishStage('done'); });
+    S.complete = true; const s0 = S; G.fade(() => { end(); if (G.mode.s === s0 && !s0.over) G.finishStage('done'); });
     render(); return;
   }
   did[a] = true;

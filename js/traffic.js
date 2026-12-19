@@ -67,7 +67,9 @@ function extend(n) {
     const last = n.path[n.path.length - 1];
     if (last.conn) { n.path.push(last.to); continue; }
     if (!last.next.length) { n.exitAt = n.path.length - 1; return; }
-    const opts = last.next, w = opts.map(c => c.turn === 'S' ? 5 : c.turn === 'U' ? 0.05 : c.turn === 'L' ? 2.2 : 1.6);
+    // (a dead-end street, often ending at a house wall, only now and then: the cars of the town mostly go through)
+    const dead = l => !l.next.length || l.next.every(c => c.turn === 'U');
+    const opts = last.next, w = opts.map(c => (c.turn === 'S' ? 5 : c.turn === 'U' ? 0.05 : c.turn === 'L' ? 2.2 : 1.6) * (c.turn !== 'U' && dead(c.to) ? 0.02 : 1));
     let r = R() * w.reduce((a, b) => a + b, 0), pick = opts[0];
     for (let k = 0; k < opts.length; k++) { if ((r -= w[k]) < 0) { pick = opts[k]; break; } }
     n.path.push(pick);

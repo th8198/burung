@@ -2,66 +2,138 @@
 // everyday practice (parking, the 場面 scenes, Fuchu's streets, free driving) and one exam a day, with one more for an
 // ad the player chooses to watch; the one-time pack opens every lesson, exams without limit and the replays, with no
 // ads. It is sold only by the app: this web game has everything open and shows none of it. The app sets a store
-// before the game loads (window.PD_STORE: { price, buy(id), restore(), showAd() }, the platform's billing and ad
-// plugins); #shop=test in the address tries it all here with a pretend store that takes no money and shows no ad.
+// before the game loads (window.PD_STORE, the platform's billing and ad plugins):
+//   price            the pack's price as the store gives it (no price yet: buying waits)
+//   buy(id)          → true / false, or { state: 'purchased' | 'cancelled' | 'pending' | 'failed', tx }
+//   finish(tx)       optional: told once a purchase has been kept here
+//   restore()        → the ids owned (throws when the store cannot be reached)
+//   entitlements()   optional: the ids owned now, asked at each start (a refund takes the pack away again)
+//   showAd()         → true / false, or { rewarded, id } (one id a reward: a second report of it gives nothing)
+//   adReady(), adConsent()   optional: an ad is loaded; the player's region and age allow one
+// #shop=test in the address tries it all with a pretend store that takes no money and shows no ad: only on this
+// computer (localhost), never in a released build, and what it "sells" is kept apart from a real purchase.
 {
 const $ = id => document.getElementById(id);
 const KEY = 'pd.shop', st = G.store.get(KEY, {}), save = () => G.store.set(KEY, st);
 const PACK = 'goukaku_pack';
 const day = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 const FREE = new Set(['p1', 'm4', 'm1', 'm2', 'm3', 'r1', 'r2', 'r3', 'r4', 'free', 'c0', 'c1']);
+const devHost = location.protocol === 'file:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+st.tx = st.tx || []; st.grants = st.grants || [];
 // the pretend store: buying and restoring always work, an ad is five seconds of a grey card
 const TEST = {
   test: true, price: '¥1,980（テスト）',
-  buy: () => new Promise(r => setTimeout(() => r(true), 600)),
+  buy: () => new Promise(r => setTimeout(() => r({ state: 'purchased', tx: 'test-' + Date.now() }), 600)),
   restore: () => Promise.resolve(st.testPack ? [PACK] : []),
   showAd: () => new Promise(r => {
     const box = $('adBox'), n = $('adN'); let left = 5; box.hidden = false; n.textContent = left;
-    const t = setInterval(() => { left--; n.textContent = left; if (left <= 0) { clearInterval(t); box.hidden = true; r(true); } }, 1000);
+    const t = setInterval(() => { left--; n.textContent = left; if (left <= 0) { clearInterval(t); box.hidden = true; r({ rewarded: true, id: 'test-ad-' + Date.now() }); } }, 1000);
   })
 };
+const adapter = window.PD_STORE || (devHost && /[#&]shop=test/.test(location.hash) ? TEST : null);
+// (a session: one start of the game. The first one is for finding one's way about: no ad is offered in it)
+if (adapter) { st.sessions = (st.sessions || 0) + 1; save(); }
 const SH = G.shop = {
-  adapter: window.PD_STORE || (/[#&]shop=test/.test(location.hash) ? TEST : null),
+  adapter,
   get on() { return !!SH.adapter; },
-  get pack() { return !!st.pack; },
+  get pack() { return SH.adapter && SH.adapter.test ? !!st.testPack : !!st.pack; },
   free: s => FREE.has(s.id),
-  // exams left today without the pack: one, and one more for each ad watched today
-  examsLeft() { if (st.day !== day()) { st.day = day(); st.used = 0; st.extra = 0; save(); } return 1 + st.extra - st.used; },
+  // today's exams without the pack: the day's free one first, then one earned with an ad (at most one kept)
+  baseLeft() { if (st.day !== day()) { st.day = day(); st.used = 0; save(); } return Math.max(0, 1 - (st.used || 0)); },
+  examsLeft() { return SH.baseLeft() + Math.min(1, st.extra || 0); },
   replayOK: () => !SH.on || SH.pack,
-  // may this stage start (and an exam's try be counted)? If not, say why and offer the way on; cont starts it after
+  // may this stage start? If not, say why and offer the way on; cont starts it after. An exam is only reserved here:
+  // its ticket is taken once the try has really begun (takeTicket), so the card, the お手本, a pause or a car
+  // changed before it costs nothing
   allow(s, opts, cont) {
     if (!SH.on || SH.pack || !s) return true;
     if (!s.exam && !SH.free(s)) { offer(`「${s.name}」は合格パックのレッスンです`, cont, false); return false; }
-    if (s.exam && opts && opts.noIntro && !opts.demo) {
-      if (SH.examsLeft() <= 0) { offer('今日の無料の検定は終わりました', cont, true); return false; }
-      st.used++; save();
-    }
+    if (s.exam && opts && opts.noIntro && !opts.demo && SH.examsLeft() <= 0 && !(st.openRun && st.openRun.id === s.id)) { offer('今日の無料の検定は終わりました', cont, true); return false; }
     return true;
   },
+  // the exam's try has begun: one ticket, the day's free one first. A try left without a result (the game closed,
+  // the car changed, another stage picked) keeps its ticket for the next try of the same exam
+  takeTicket(S) {
+    if (!SH.on || SH.pack || S.ticket) return;
+    S.ticket = true;
+    if (st.openRun && st.openRun.id === S.st.id) { st.openRun.runId = S.runId; save(); return; }
+    if (SH.baseLeft() > 0) st.used = (st.used || 0) + 1; else if (st.extra > 0) st.extra--;
+    st.openRun = { id: S.st.id, runId: S.runId }; save();
+  },
+  endRun(S) { if (st.openRun && st.openRun.id === S.st.id) { st.openRun = null; save(); } },
   render
 };
-async function buy() {
-  const ok = await SH.adapter.buy(PACK).catch(() => false);
-  if (ok) { st.pack = true; if (SH.adapter.test) st.testPack = true; save(); G.toast('合格パックを購入しました。すべてのレッスンと検定が使えます', 'ok'); G.renderStages && G.renderStages($('stagelist'), s2 => G.ui.begin(s2.id)); }
-  else G.toast('購入できませんでした', 'warn');
-  render();
-  return ok;
+// ---- purchases: one at a time; each store transaction is kept once, before the store is told it is done
+let buying = null;
+function buy() { return buying || (buying = buyOnce().finally(() => { buying = null; render(); })); }
+async function buyOnce() {
+  if (!SH.adapter.price) { G.toast('価格を読み込んでいます。少し待ってからもう一度お試しください', 'warn'); return false; }
+  let r; try { r = await SH.adapter.buy(PACK); } catch (e) { r = { state: 'failed' }; }
+  if (r === true) r = { state: 'purchased' }; else if (!r || r === false) r = { state: 'failed' };
+  if (r.state === 'purchased') {
+    const tx = r.tx || 'tx-' + Date.now();
+    if (!st.tx.includes(tx)) { st.tx.push(tx); if (SH.adapter.test) st.testPack = true; else st.pack = true; save(); }
+    try { if (SH.adapter.finish) await SH.adapter.finish(tx); } catch (e) { /* told again at the next start */ }
+    G.toast('合格パックを購入しました。すべてのレッスンと検定が使えます', 'ok'); G.renderStages && G.renderStages($('stagelist'), s2 => G.ui.begin(s2.id));
+    return true;
+  }
+  if (r.state === 'pending') G.toast('購入の承認を待っています。承認されると使えるようになります', 'warn');
+  else if (r.state === 'failed') G.toast('購入できませんでした。通信を確かめて、もう一度お試しください', 'warn');
+  return false;   // (cancelled: back where it was, nothing said)
 }
 async function restore() {
-  const ids = await SH.adapter.restore().catch(() => []);
-  if (ids.includes(PACK)) { st.pack = true; save(); G.toast('購入を復元しました', 'ok'); } else G.toast('復元できる購入はありませんでした', 'warn');
+  let ids;
+  try { ids = await SH.adapter.restore(); } catch (e) { G.toast('購入を確認できませんでした。通信を確かめて、もう一度お試しください', 'warn'); return; }
+  if ((ids || []).includes(PACK)) { if (SH.adapter.test) st.testPack = true; else st.pack = true; save(); G.toast('購入を復元しました', 'ok'); } else G.toast('復元できる購入はありませんでした', 'warn');
   render();
 }
-// the way on from a locked lesson or a used-up exam: the pack, or (an exam) an ad for one more try
+// at each start: what the store says is owned now (a purchase made on another device, or one refunded)
+if (adapter && adapter.entitlements) Promise.resolve().then(() => adapter.entitlements()).then(ids => { if (Array.isArray(ids)) { st.pack = ids.includes(PACK); save(); render(); } }).catch(() => { /* kept as it was */ });
+// ---- the rewarded ad: only from the offer after today's free exam, when the player asks for it, not in the first
+// session, once a day, with an ad loaded and allowed for this player, and not while a reward is still on its way
+let adBusy = false;
+const canAd = () => !!(SH.adapter && SH.adapter.showAd) && !SH.pack && (st.sessions || 0) > 1 && SH.baseLeft() === 0 && st.rewardDay !== day() && (st.extra || 0) < 1 && !adBusy
+  && (!SH.adapter.adReady || SH.adapter.adReady()) && (!SH.adapter.adConsent || SH.adapter.adConsent());
+const grant = id => {
+  if (st.grants.includes(id) || st.rewardDay === day()) return false;
+  st.grants.push(id); if (st.grants.length > 30) st.grants.splice(0, st.grants.length - 30);
+  st.extra = Math.min(1, (st.extra || 0) + 1); st.rewardDay = day(); save(); return true;
+};
+async function watchAd(cont, back) {
+  adBusy = true; G.sayPause && G.sayPause(true);
+  let r; try { r = await SH.adapter.showAd(); } catch (e) { r = false; }
+  adBusy = false;
+  if (r === true) r = { rewarded: true }; if (!r) r = { rewarded: false };
+  if (r.rewarded) grant(r.id || 'ad-' + day());
+  // the reward is kept first; the test starts only when the player says so
+  if ((st.extra || 0) > 0) confirm(cont, back); else { G.toast('広告を最後まで見られなかったので、回数は増えていません', 'warn'); back(); }
+}
+// the way on from a locked lesson or a used-up exam: the pack, or (an exam) an ad for one more try. It opens over the
+// card it came from (a result, a lesson's card, the list), which stays: closing it, an ad not watched to the end, a
+// purchase cancelled or failed all come back there, with the focus where it was
 function offer(why, cont, exam) {
-  const box = $('shopDlg'); $('sdWhy').textContent = why;
-  $('sdText').textContent = exam ? '広告を1本見ると、今日もう1回受けられます。合格パックなら何度でも受けられます。' : '合格パックで、第一段階と第二段階のすべてのレッスンと、検定が何度でも使えます。';
-  const ad = $('sdAd'); ad.hidden = !exam;
-  ad.onclick = async () => { box.hidden = true; const ok = await SH.adapter.showAd().catch(() => false); if (ok) { st.extra++; save(); G.toast('検定をもう1回受けられます', 'ok'); cont && cont(); } };
-  $('sdPack').onclick = async () => { box.hidden = true; if (await buy()) cont && cont(); };
-  $('sdPack').textContent = `合格パック ${SH.adapter.price || ''}`.trim();
-  $('sdClose').onclick = () => { box.hidden = true; };
-  box.hidden = false;
+  const box = $('shopDlg'), from = document.activeElement; $('sdWhy').textContent = why;
+  const back = () => { box.hidden = true; if (from && from.focus && document.contains(from)) from.focus(); };
+  const ad = $('sdAd'), showAd = exam && canAd();
+  $('sdText').textContent = !exam ? '合格パックで、第一段階と第二段階のすべてのレッスンと、検定が何度でも使えます。'
+    : showAd ? '広告を1本見ると、今日もう1回受けられます。合格パックなら何度でも受けられます。'
+    : '明日になると、また無料で1回受けられます。それまでは無料のレッスンや練習で準備しましょう。合格パックなら何度でも受けられます。';
+  ad.hidden = !showAd; ad.textContent = '広告を見てもう1回';
+  ad.onclick = () => { box.hidden = true; watchAd(cont, back); };
+  const pk = $('sdPack'); pk.hidden = false; pk.disabled = !SH.adapter.price;
+  pk.textContent = SH.adapter.price ? `合格パック ${SH.adapter.price}` : '合格パック（価格を読み込み中）';
+  pk.onclick = async () => { box.hidden = true; if (await buy()) cont && cont(); else back(); };
+  $('sdClose').textContent = exam && !showAd ? '無料の練習に戻る' : '閉じる';
+  $('sdClose').onclick = back;
+  box.hidden = false; (showAd ? ad : $('sdClose')).focus();
+}
+// after an ad: the extra try is kept; starting it is the player's choice
+function confirm(cont, back) {
+  const box = $('shopDlg'); $('sdWhy').textContent = '検定をもう1回受けられます';
+  $('sdText').textContent = '今日のうちに使わなくても、1回分は明日以降に持ち越せます。';
+  const ad = $('sdAd'); ad.hidden = false; ad.textContent = '検定をはじめる'; ad.onclick = () => { box.hidden = true; cont && cont(); };
+  $('sdPack').hidden = true; $('sdClose').textContent = 'あとで'; $('sdClose').onclick = back;
+  box.hidden = false; ad.focus();
 }
 function render() {
   const tab = $('shopTab'); if (tab) tab.hidden = !SH.on;
@@ -70,13 +142,13 @@ function render() {
   const add = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; root.appendChild(e); return e; };
   add('div', 'steps').innerHTML = SH.pack ? '<b>合格パック</b> 購入済みです。すべてのレッスンと検定を、広告なしで使えます。'
     : '<b>合格パック</b> 一度の購入で、ずっと使えます。<br>・第一段階と第二段階のすべてのレッスン（お手本つき）<br>・修了検定、卒業検定、本免許、外免切替の検定が何度でも<br>・ミスの場面のリプレイ<br>・広告なし';
-  add('div', 'steps').innerHTML = `<b>無料</b> 発進と停止・外周のレッスン、スーパーでの駐車、場面練習、府中の道、自由運転。検定は1日1回（広告を見るともう1回）。今日あと<b>${Math.max(0, SH.examsLeft())}</b>回。`;
+  add('div', 'steps').innerHTML = `<b>無料</b> 発進と停止・外周のレッスン、スーパーでの駐車、場面練習、府中の道、自由運転。検定は1日1回（広告を見るともう1回）。今日あと<b>${SH.examsLeft()}</b>回。`;
   const row = add('div', 'row');
-  if (!SH.pack) { const b = document.createElement('button'); b.className = 'go'; b.textContent = `購入する ${SH.adapter.price || ''}`.trim(); b.onclick = buy; row.appendChild(b); }
+  if (!SH.pack) { const b = document.createElement('button'); b.className = 'go'; b.disabled = !SH.adapter.price || !!buying; b.textContent = buying ? '購入の処理中…' : SH.adapter.price ? `購入する ${SH.adapter.price}` : '価格を読み込み中'; b.onclick = buy; row.appendChild(b); }
   const r = document.createElement('button'); r.className = 'go alt'; r.textContent = '購入を復元'; r.onclick = restore; row.appendChild(r);
   if (SH.adapter.test) {
-    add('p', 'note', 'テスト用のストアです。お金はかからず、広告も流れません。');
-    const x = document.createElement('button'); x.className = 'go alt'; x.textContent = 'テスト：購入と回数を元に戻す'; x.onclick = () => { st.pack = false; st.testPack = false; st.used = 0; st.extra = 0; save(); render(); }; row.appendChild(x);
+    add('p', 'note', 'テスト用のストアです。お金はかからず、広告も流れません。ここでの購入は本物の購入とは別に記録されます。');
+    const x = document.createElement('button'); x.className = 'go alt'; x.textContent = 'テスト：購入と回数を元に戻す'; x.onclick = () => { st.testPack = false; st.used = 0; st.extra = 0; st.rewardDay = ''; st.openRun = null; save(); render(); }; row.appendChild(x);
   }
 }
 render();

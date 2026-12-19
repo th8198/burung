@@ -215,6 +215,49 @@ function pitched(o, y, col, wallCol, hip) {
 // shops and conveniences mapped as points: the nearest footprint becomes a shop
 const shopAt = new Map();
 const blds = M.blds.map(b => ({ kind: b[0], lv: b[1], ht: b[2] / 10, pts: coords(b, 3) }));
+// a building standing in a street, on its sidewalk or in a junction (the minor streets' widths are estimates, at
+// least 4 m, and the outlines are traced by hand): its corners are moved back to just past the street's edge, and a
+// wall that cuts across a street corner gets a corner of its own there, so that no wall stands on the asphalt, for
+// the car, the traffic or the eye. (A corner on the street's very middle goes to the building's side)
+{
+  let moved = 0, added = 0;
+  // where a point of a building should be instead, or null where it may stay
+  const outOf = (p, cx, cz) => {
+    if (G.inCourse(p[0], p[1], 2)) return null;
+    const loc = G.net.locate(p[0], p[1]); if (!loc) return null;
+    if (loc.kind === 'junc') {
+      const q = loc.J.poly; let best = null, bd = 1e9;
+      for (let i = 0; i < q.length; i++) {
+        const a = q[i], b = q[(i + 1) % q.length], dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1e-9;
+        const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L2)), x = a[0] + dx * t, z = a[1] + dz * t, d = Math.hypot(x - p[0], z - p[1]);
+        if (d < bd) { bd = d; best = [x, z]; }
+      }
+      const ox = best[0] - p[0], oz = best[1] - p[1], L = Math.hypot(ox, oz) || 1;
+      return [best[0] + ox / L * 0.25, best[1] + oz / L * 0.25];
+    }
+    if ((loc.kind !== 'road' && loc.kind !== 'walk') || !loc.e || loc.e.course) return null;
+    const e = loc.e, [lx, lz] = G.leftOf(loc.dx, loc.dz);
+    const sgn = Math.abs(loc.u) > 0.05 ? Math.sign(loc.u) : Math.sign((cx - p[0]) * lx + (cz - p[1]) * lz) || 1;
+    const side = (sgn > 0 ? e.sw[0] : e.sw[1]) || 0, d = e.W / 2 + side + 0.25 - Math.abs(loc.u);
+    return d > 0 ? [p[0] + lx * sgn * d, p[1] + lz * sgn * d] : null;
+  };
+  for (const b of blds) {
+    const n = b.pts.length, cx = b.pts.reduce((a, p) => a + p[0], 0) / n, cz = b.pts.reduce((a, p) => a + p[1], 0) / n;
+    // (a corner moved out of one street can land in another, or in a junction: a few times over)
+    for (const p of b.pts) for (let k = 0; k < 3; k++) { const q = outOf(p, cx, cz); if (!q) break; p[0] = q[0]; p[1] = q[1]; if (!k) moved++; }
+    for (let pass = 0; pass < 2; pass++) {
+      const out = [];
+      for (let i = 0; i < b.pts.length; i++) {
+        const a = b.pts[i], c = b.pts[(i + 1) % b.pts.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]); out.push(a);
+        let worst = null;
+        for (let s = 0.5; s < L - 0.3; s += 0.5) { const p = [a[0] + (c[0] - a[0]) * s / L, a[1] + (c[1] - a[1]) * s / L], q = outOf(p, cx, cz); if (q) { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d > 0.1 && (!worst || d > worst.d)) worst = { q, d }; } }
+        if (worst) { out.push(worst.q); added++; }
+      }
+      b.pts = out;
+    }
+  }
+  G.bldMoved = moved; G.bldAdded = added;
+}
 for (const b of blds) { b.A = Math.abs(area(b.pts)); b.c = b.pts.reduce((s, p) => [s[0] + p[0] / b.pts.length, s[1] + p[1] / b.pts.length], [0, 0]); }
 for (const p of M.pois) if (/conv|super|shop|food/.test(p[0])) {
   const x = p[1] / 10, z = p[2] / 10; let best = null, bd = 30;

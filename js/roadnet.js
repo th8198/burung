@@ -76,9 +76,14 @@ function layout(r) {
   else if (tag === 'no' || tag === 'none' || tag === 'separate') sw = [0, 0];
   else if (ow && rank >= 5 && !link) sw = [swW, 0];
   else if (rank >= 4 && !link) sw = [swW, swW];
-  const limit = r.m || (rank >= 6 ? 50 : rank >= 4 ? 40 : 30);
+  // the speed limit and where it comes from. signed: OpenStreetMap has its sign (maxspeed). legal: no sign mapped on
+  // a two-way street without a centre line or lanes, where the law's own limit applies, 30 km/h since 1 Sep 2026
+  // (生活道路の法定速度; a sign, when there is one, still decides). estimate: a guess from the road's class, unknown
+  // in the map, shown as a recommended speed only and not judged in the exams (except over the general road's 60)
+  const limitSrc = r.m ? 'signed' : center === 'none' && !ow ? 'legal' : 'estimate';
+  const limit = r.m || (limitSrc === 'legal' ? 30 : rank >= 6 ? 50 : rank >= 4 ? 40 : 30);
   // which side carries the 路側帯 edge line (no curb): both sides of roads without sidewalks
-  return { cls: h, rank, link, ow, nF, nB, lw, W, center, sw, limit, median: ow && rank >= 5 && !link };
+  return { cls: h, rank, link, ow, nF, nB, lw, W, center, sw, limit, limitSrc, median: ow && rank >= 5 && !link };
 }
 
 G.buildNet = function (M) {
@@ -483,7 +488,7 @@ G.buildNet = function (M) {
   }
   // ---- 13. route planning on the lane graph (Dijkstra by travel time)
   net.route = (fromLane, toLane) => {
-    const dist = new Map(), prev = new Map(), heap = [[0, fromLane]];
+    const dist = new Map(), prev = new Map(), heap = [[0, fromLane]], big = !!(G.carSpec && G.carSpec.turn > 4.85);
     dist.set(fromLane, 0);
     while (heap.length) {
       let bi = 0; for (let i = 1; i < heap.length; i++) if (heap[i][0] < heap[bi][0]) bi = i;
@@ -493,7 +498,7 @@ G.buildNet = function (M) {
       for (const c of ln.next) {
         // (the narrowest back streets, where two cars can hardly pass, only when there is no other good way; a turn
         // sharper than a right angle at a tangled junction hardly ever, one doubling back not at all)
-        const e2 = c.to.e, tight = !e2.course && e2.W < 4.8 ? 25 : 0, sharp = c.turn === 'S' || e2.course ? 0 : c.dot < -0.6 ? 90 : c.dot < -0.15 ? 15 : 0;
+        const e2 = c.to.e, tight = !e2.course && e2.W < 4.8 ? (big ? 80 : 25) : 0, sharp = c.turn === 'S' || e2.course ? 0 : c.dot < -0.6 ? 90 : c.dot < -0.15 ? 15 : 0;
         // (and a turn whose line passes so close to a wall or a pole that a car following it would touch it with its
         // inside rear corner: found the first time it is asked for, once the town's solid things exist)
         // (the room either side of the line, to a kerb, a sidewalk or a wall, at its tightest: c.room [left, right]. A car
@@ -510,7 +515,10 @@ G.buildNet = function (M) {
         }
         // (and a street where something solid stands in the carriageway itself, a building the map draws into it)
         const tl = c.to; if (tl.blocked === undefined) { tl.blocked = false; if (!e2.course && G.hitSolid) for (let s = 1; s < tl.len - 1 && !tl.blocked; s += 1) { const p = at(tl.pts, tl.cum, s); tl.blocked = G.hitSolid(p.x, p.z, 0.95); } }
-        const nd = d + (c.len + c.to.len) / Math.max(4, c.to.limit / 3.6) + (c.turn === 'S' ? 0 : 4) + (c.turn === 'U' ? (e2.W < 7 ? 300 : 60) : 0) + tight + sharp + (c.walled ? 120 : 0) + (tl.blocked ? 200 : 0);
+        // (a large car, one that needs more than 4.85 m to turn, sweeps wider and cuts in more: it is sent round the
+        // tight corners and the narrowest streets where another way exists)
+        const walled = c.walled || (big && c.turn !== 'S' && c.room && (c.room[0] + c.room[1] < 3.6 || (c.turn === 'L' ? c.room[0] : c.room[1]) < 1.6));
+        const nd = d + (c.len + c.to.len) / Math.max(4, c.to.limit / 3.6) + (c.turn === 'S' ? 0 : 4) + (c.turn === 'U' ? (e2.W < 7 ? 300 : 60) : 0) + tight + sharp + (walled ? (big ? 200 : 120) : 0) + (tl.blocked ? 200 : 0);
         const tgt = c.to; if (!dist.has(tgt) || nd < dist.get(tgt)) { dist.set(tgt, nd); prev.set(tgt, ln); heap.push([nd, tgt]); }
       }
     }

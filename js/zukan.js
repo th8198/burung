@@ -67,16 +67,26 @@ function icon(k, size) {
 }
 
 // ---- seeing them: four times a second while driving (not in the car park, not in a replay)
-let T = 0;
+// (a new entry is told once the car has stood still for a moment, several in one line: never while driving past,
+// so a warning about someone on the road always comes first)
+let T = 0, still = 0;
+const told = [];
 const see = k => {
   if (found[k] || !BY[k]) return;
   found[k] = Date.now(); save();
   if (G.renderSummary) G.renderSummary();
   const m = G.mode.s;
-  if (!(m && m.exam) && !(G.demo && G.demo.quiet)) G.toast(`標識図鑑に「${BY[k].name}」を登録しました`, 'ok');
+  if (!(m && m.exam) && !(G.demo && G.demo.quiet)) told.push(BY[k].name);
+};
+const tell = () => {
+  if (!told.length) return;
+  G.toast(told.length === 1 ? `標識図鑑に「${told[0]}」を登録しました` : `標識図鑑に${told.length}件登録しました（${told.slice(0, 3).join('、')}${told.length > 3 ? 'ほか' : ''}）`, 'ok');
+  told.length = 0;
 };
 const Z = G.zukan = { entries: E, found, see };
 Z.update = dt => {
+  still = Math.abs(P.v) < 0.3 ? still + dt : 0;
+  if (still > 1 && told.length && G.running) tell();
   T -= dt; if (T > 0) return; T = 0.25;
   const m = G.mode.s; if (!m || G.inLotStage() || (G.replay && G.replay.on) || (G.proc && G.proc.on)) return;
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);

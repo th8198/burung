@@ -338,6 +338,8 @@ function showResult(tr) {
   $('rretry').textContent = lot.side === 'R' ? L('왼쪽 칸으로 해 보기', '左側の枠でやってみる') : L('오른쪽 칸으로 해 보기', '右側の枠でやってみる');
   const mission = G.mode.s && G.mode.s.inLot;   // the end of the drive to the supermarket: finish with its report
   $('rmenu').textContent = mission ? L('결과 보기', '結果を見る') : L('그만하기', 'おわる');
+  // (the card is shared with the stage results: no replay button or primary retry left from one of those)
+  const rp = $('rreplay'); rp.hidden = true; rp.onclick = null; $('rretry').className = 'go alt';
   const close = () => { box.hidden = true; G.ui.paused(false); };
   $('rnext').onclick = () => { close(); lot.retry(); };
   $('rretry').onclick = () => { close(); lot.flip(); };

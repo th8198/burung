@@ -73,20 +73,21 @@ R.tick = real => {
   while (i < rec.length - 2 && rec[i + 1][0] <= t) i++;
   // each mistake: stop there a moment with what it was
   if (pi < pens.length && pens[pi].time <= t) {
-    const l = pens[pi++], d = G.PEN[l.key], pts = d ? (s.st.where === 'course' && d.pc != null ? d.pc : d.p) : 0;
+    const l = pens[pi++], d = G.PEN[l.key], pts = d ? G.penPts(l.key, l.area || (s.st.where === 'course' ? 'course' : 'road')) : 0;
     s.say = `${s.exam ? num(l.n) + ' ' : ''}${l.t}${d && d.fatal ? '（検定中止）' : pts ? `（検定 −${pts}点）` : ''} — ${l.tip}`;
     wait = 2.4;
   }
   place();
   if ((t >= rec[rec.length - 1][0] || t >= until) && wait <= 0) R.stop();
 };
-R.stop = () => {
+// (quiet: a new stage or the menu takes over, so no way back to the results it came from)
+R.stop = quiet => {
   if (!R.on) return;
   R.on = false; G.camOverride = null; clear(); $('rpbar').hidden = true; document.body.classList.remove('replaying');
   Object.assign(P, { x: saved.x, z: saved.z, yaw: saved.yaw, v: saved.v, blink: saved.blink, steer: saved.steer, view: saved.view });
   G.car.position.set(P.x, 0, P.z); G.car.rotation.set(0, P.yaw, 0, 'YXZ'); s.say = saved.say;
   G.ui.paused(true);
-  if (done) done();
+  const d = done; done = null; if (d && quiet !== true) d();
 };
 $('rpend').addEventListener('click', () => R.stop());
 $('rpfast').addEventListener('click', () => { R.speed = R.speed === 2 ? 4 : 2; $('rpfast').textContent = `×${R.speed}`; });

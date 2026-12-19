@@ -38,7 +38,8 @@ for (const ln of net.lanes) {
   const e = ln.e;
   if (ln.k !== ln.n - 1) continue;    // signs stand by the kerb lane only
   if (ln.ctrl === 'stop') laneSign(ln, ln.stopAt + 0.3, stopTex, 0.9, 0.9, false, 2.1);
-  if (ln.len > 70 && (e.rank >= 4 || e.limit !== 30)) laneSign(ln, 14 + R() * 8, limit(e.limit), 0.75, 0.75, true, 2.3);
+  // (only a limit the map records gets a sign: one guessed from the road's class is not put up as if it were real)
+  if (ln.len > 70 && (e.rank >= 4 || e.limit !== 30) && e.limitSrc !== 'estimate') laneSign(ln, 14 + R() * 8, limit(e.limit), 0.75, 0.75, true, 2.3);
   if (e.oneway && !e.median && ln.len > 25) laneSign(ln, 5, onewayTex, 0.9, 0.45, false, 2.5);
   for (const m of ln.marks) if (m.f.includes('l') && m.s > 60) laneSign(ln, m.s - 55, railTex, 0.85, 0.85, false, 2.3);
 }

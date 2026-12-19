@@ -47,20 +47,27 @@ const SCENES = G.SCENES = {
         G.npcPlace(n, sc.opp, Math.max(2, sc.opp.len - 7 - 62), 0); n.cap = 0; sc.car = n; return;
       }
       const o = sc.car; if (sc.phase === 0 && P.v > 1) { o.cap = 5; sc.phase = 1; }
-      if (sc.phase !== 1) return;
+      if (sc.phase !== 1 && sc.phase !== 2) return;
       const rx = o.x - P.x, rz = o.z - P.z, al = rx * fx + rz * fz, lat = Math.abs(rx * fz - rz * fx), half = (o.len + P.len) / 2;
       // stopping close to the left edge while it comes on is the textbook way to give way
       if (al > 0 && al < 25 && Math.abs(P.v) < 0.3) { const r = leftRoom(); if (r !== null && r < 0.7) sc.waited = true; }
+      if (sc.phase === 2) {
+        // the praise waits until the car is well clear of the narrow part (10 m on, or stopped at the kerb further
+        // on) without touching anything on the way: pulling away from the edge is part of passing
+        if (P.wall || sc.hit) { sc.phase = 3; return; }
+        if (hyp(P.x - sc.at[0], P.z - sc.at[1]) > 10) { sc.phase = 3; G.good('passok', sc.praise); }
+        return;
+      }
       if (Math.abs(al) < half + 0.5) { sc.maxKmh = Math.max(sc.maxKmh, Math.abs(P.v) * 3.6); const g = lat - (o.W + P.W) / 2; if (g < sc.minGap) { sc.minGap = g; sc.dbg = { npcLat: +o.lat.toFixed(2), npcLatT: +o.latT.toFixed(2), myLeftRoom: +(leftRoom() || 0).toFixed(2), npcW: o.W, al: +al.toFixed(1) }; } }
       if (hyp(rx, rz) < half + 1 && P.hitV > 0) sc.hit = true;
-      if (al < -half - 1 || hyp(rx, rz) > 140) {
-        sc.phase = 2; sc.done = true; o.cap = undefined;
+      if (sc.phase === 1 && (al < -half - 1 || hyp(rx, rz) > 140)) {
+        sc.phase = 3; sc.done = true; o.cap = undefined;
         if (sc.minGap > 8) return;   // it went elsewhere: nothing to judge
         const bad = [o.gaveWay === P && 'passleft', sc.maxKmh > 15 && 'passfast', sc.minGap < 0.3 && 'passgap'].filter(Boolean);
         for (const k of bad) G.pen(k);
         if (bad.length || sc.hit) return;
-        if (sc.waited) G.good('passok', L('왼쪽에 붙여 멈추고 먼저 보냈어요. 아주 좋아요', '左に寄せて止まり、先に通せました。とても良いです'));
-        else if (sc.maxKmh <= 10 && sc.minGap >= 0.3) G.good('passok', L('왼쪽에 붙여 천천히 지나갔어요', '左に寄せ、ゆっくりすれ違えました'));
+        sc.praise = sc.waited ? '左に寄せて止まり、先に通せました。とても良いです' : sc.maxKmh <= 10 && sc.minGap >= 0.3 ? '左に寄せ、ゆっくりすれ違えました' : '';
+        if (sc.praise) { sc.phase = 2; sc.at = [P.x, P.z]; }
       }
     }
   },
@@ -86,8 +93,20 @@ const SCENES = G.SCENES = {
         b.pace = bb => { const s = laneS(ln); if (bb.el !== ln || s === null) return sc.phase === 0 ? 0 : 4.6; if (P.v < 0.5 && sc.phase === 0) return 0; sc.phase = 1; const gap = s - bb.s; return Math.max(2.5, Math.min(6.5, P.v + (gap > 6 ? 2.2 : gap > 1 ? 1.0 : 0.5))); };
         sc.bike = b; return;
       }
+      if (sc.praiseAt) {
+        // the turn is judged once out of the corner's crosswalk: anyone hit on the way there, no praise
+        const hits = S.log.slice(sc.logN).some(l => l.key === 'pedhit' || l.key === 'bikehit' || l.key === 'crash' || l.key === 'ped');
+        if (hits) sc.praiseAt = null;
+        else if (hyp(P.x - sc.praiseAt[0], P.z - sc.praiseAt[1]) > 12) { sc.praiseAt = null; G.good('makiok', '自転車を先に行かせ、横断歩道も確かめて左折できました'); }
+        return;
+      }
       if (sc.done) return;
       const b = sc.bike, s = laneS(ln), [fx, fz] = fwd();
+      // the bicycle gone, people at the corner are the next thing to look for (once)
+      if (!sc.pedCue && s !== null && ln.len - s < 14 && b.el !== ln) {
+        const c = sc.turn.to.pts[0];
+        if ((G.peds || []).some(p => hyp(p.x - c[0], p.z - c[1]) < 9)) { sc.pedCue = true; G.modeSay('自転車は行きました。曲がる先の横断歩道に、歩行者がいないかも確かめます'); }
+      }
       // the moment the car leaves its street for the corner: where is the bicycle?
       const front = s === null ? null : s + P.len / 2;
       const leaving = s === null ? P.loc && P.loc.kind === 'junc' : front > ln.len + 0.5;
@@ -96,7 +115,7 @@ const SCENES = G.SCENES = {
       const fxp = P.x + fx * P.len / 2, fzp = P.z + fz * P.len / 2, alB = (b.x - fxp) * fx + (b.z - fzp) * fz;
       const stillComing = (b.el === ln && b.s < ln.len - 0.5) || (b.el && b.el.conn && b.el.from === ln && b.s < 3);
       if (stillComing && alB > -9) G.pen('makikomi');
-      else if (alB > -9) G.good('makiok', L('자전거를 먼저 보내고 좌회전했어요', '自転車を先に行かせてから左折できました'));
+      else if (alB > -9) { sc.praiseAt = [P.x, P.z]; sc.logN = S.log.length; }
     }
   },
 
@@ -183,16 +202,18 @@ const HZT = G.HZT = {
     sc.t += dt;
     const s = laneS(sc.ln), front = s === null ? null : s + P.len / 2;
     const done = () => { S.i++; S.task = null; if (S.i === list.length + 1) G.modeSay('このまま進んで、左に寄せて止まりましょう'); };
+    // (a scene that ran out of time before it was played through is not done)
+    const timeout = () => { S.missed.push({ t: `危険予測 場面${n}`, tip: '場面の終わりまで走ると判定されます。もう一度はじめると、また出てきます' }); done(); };
     if (sc.k === 'ball') {
       // the ball comes out about 26 m ahead of the car once it is under way; the question while it rolls
       if (!sc.hz && front !== null && P.v > 2 && front > 18) sc.hz = G.hazardAt(sc.ln, Math.min(sc.ln.len - 8, front + 26));
       if (sc.hz && !sc.asked && sc.hz.t > 0.25) { sc.asked = true; G.quiz.ask(QZ.ball, n, of); }
-      if ((sc.hz && (sc.hz.done || G.hazard.active !== sc.hz)) || sc.t > 120) done();
+      if (sc.hz && (sc.hz.done || G.hazard.active !== sc.hz)) done(); else if (sc.t > 120) timeout();
       return;
     }
     if (sc.k === 'cross') {
       if (!sc.asked && front !== null && sc.ln.e.mlen - 4.6 - front < 42 && Math.abs(P.v) > 1) { sc.asked = true; G.quiz.ask(QZ.cross, n, of); }
-      if ((s === null && laneS(sc.go) !== null) || sc.t > 150) done();
+      if (s === null && laneS(sc.go) !== null) done(); else if (sc.t > 150) timeout();
       return;
     }
     // bike: it sets off with the car from behind on the left and is coming up beside it at the corner (as the
@@ -213,7 +234,7 @@ const HZT = G.HZT = {
         if (stillComing && alB > -9) G.pen('makikomi'); else if (alB > -9) G.good('makiok', '自転車を先に行かせてから左折できました');
       }
     }
-    if ((sc.judged && laneS(sc.go) !== null) || sc.t > 150) done();
+    if (sc.judged && laneS(sc.go) !== null) done(); else if (sc.t > 150) timeout();
   }
 };
 }

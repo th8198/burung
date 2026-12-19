@@ -1,8 +1,24 @@
 // Settings (saved in this browser), gamepad / wheel input, and spoken instructions.
 {
+// Each save keeps the one before it (key.bak): a record that cannot be read (cut short, damaged) comes back from
+// there, and a save that fails (no room, storage off) leaves the last good one in place and says so (G.storeIssue)
 const store = G.store = {
-  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable: keep it for this visit */ } }
+  get(k, d) {
+    let v = null; try { v = localStorage.getItem(k); } catch (e) { return d; }
+    if (v === null) return d;
+    try { return JSON.parse(v); } catch (e) {
+      G.storeIssue = 'restored';
+      try { const b = localStorage.getItem(k + '.bak'); if (b !== null) return JSON.parse(b); } catch (e2) { /* the copy is gone too */ }
+      G.storeIssue = 'lost'; return d;
+    }
+  },
+  set(k, v) {
+    try {
+      const s = JSON.stringify(v), was = localStorage.getItem(k);
+      if (was !== null && was !== s) { try { JSON.parse(was); localStorage.setItem(k + '.bak', was); } catch (e) { /* the old one was damaged: no copy of it */ } }
+      localStorage.setItem(k, s); return true;
+    } catch (e) { G.storeIssue = 'unsaved'; return false; }   // (storage full or off: kept for this visit only)
+  }
 };
 const DEF = { lang: G.lang, quality: 'auto', qv: 2, fov: 0, seatY: 0, seatZ: 0, pitch: 0, steerSens: 1, steerReturn: 1, shake: 0.7, traffic: 42, volume: 0.8, vVoice: 1, vCar: 0.8, vAlert: 1, voice: true, hints: true, minimap: true, sonar: true, backcam: true, guide: 'auto', brands: false, allOpen: false, padDead: 0.06 };
 const kept = store.get('pd.settings', {}) || {};

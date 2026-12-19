@@ -250,7 +250,7 @@ G.setPlayerCar = (id, color) => {
       cap.scale.set(pw * 0.56, ph * 0.58, 0.075); cap.position.set(0, 0, -0.014); g.add(cap);
       box(0.085, 0.026, 0.045, dark, extSide > 0 ? -0.03 : 0.03, -ph * 0.42, -0.03, car).position.set(extSide * (s.W / 2 - 0.01), mp[1] - 0.055, mp[2] - 0.03);
     }
-    G.mirrors.push({ rt, cam }); own.push(rt, glassM);
+    G.mirrors.push({ rt, cam, side: extSide }); own.push(rt, glassM);
   };
   // the room mirror sits in the same place in the driver's view in every car (about 27° left and 15° up, as big as a
   // 22.5 cm mirror 58 cm away); under a low or steeply raked windscreen it comes nearer and is made smaller to match
