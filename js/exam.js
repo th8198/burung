@@ -146,6 +146,7 @@ PR.drive = s => {
   if (!s.boarded || s.offChecked || Math.abs(P.v) < 0.5) return;
   s.offChecked = true;
   const miss = ['lock', 'mirror', 'seat', 'belt'].filter(a => !did[a]);
+  if (G.check) G.check('乗車の手順（ドア・シート・ミラー・ベルト）', !miss.length, miss.map(a => ({ lock: 'ドア', mirror: 'ミラー', seat: 'シート', belt: 'シートベルト' })[a]).join('、') + (miss.length ? 'がまだ' : ''));
   if (!miss.length) return;
   for (const a of miss) pen(a === 'lock' ? 'door' : a, '発進時');
   const what = miss.map(a => ({ lock: 'ドア', mirror: 'ミラー', seat: 'シート', belt: 'シートベルト' })[a]).join('、');

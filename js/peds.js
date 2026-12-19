@@ -75,6 +75,8 @@ function plan(p) {
   if (r < 0.92 && okSide(nb.e, sdOf(nb, which === 'R' ? 'L' : 'R'))) { corner(p, J, o, nb, which); return; }
   startOn(p, e, p.sd, -p.dir);
 }
+// (people turn round over a moment, not at once: no sudden spins mid-step)
+const turnTo = (p, want, dt) => { const d = Math.atan2(Math.sin(want - p.yaw), Math.cos(want - p.yaw)); p.yaw += Math.max(-6 * dt, Math.min(6 * dt, d)); };
 function spawn(p, near) {
   const P = G.player, fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
   const spot = randomSpot(q => { const d = hyp(q[0] - P.x, q[1] - P.z); if (near) return d > 12 && d < 230; if (d < 140 || d > 300) return false; return ((q[0] - P.x) * fx + (q[1] - P.z) * fz) / d < 0.4 || d > 240; });
@@ -176,14 +178,16 @@ G.updatePeds = dt => {
     const step = p.v * dt;
     if (p.wps) {
       const dx = tx - p.x, dz = tz - p.z, d = hyp(dx, dz);
-      if (d > 0.02) p.yaw = Math.atan2(-dx, -dz);
+      if (d > 0.02) turnTo(p, Math.atan2(-dx, -dz), dt);
+      // (waiting at the kerb to cross: a look one way, then the other, before the first step)
+      if (p.cross && p.wi === 1 && p.v < 0.1) p.yaw += Math.sin(G.time * 1.3 + p.k) * 0.9 * dt;
       if (step >= d) { p.x = tx; p.z = tz; p.wi++; if (p.cross && p.wi === 2) { p.crossing = false; p.waitT = 0; } if (p.wi >= p.wps.length) { const f = p.after; p.wps = null; p.cross = null; f && f(); } }
       else { p.x += dx / d * step; p.z += dz / d * step; }
       p.onRoad = !!(p.crossing) || p.onRoad;
     } else {
       p.s += p.dir * step;
       const q = pointOn(p.e, p.sd, p.s), dx = q[0] - p.x, dz = q[1] - p.z;
-      if (hyp(dx, dz) > 0.01) p.yaw = Math.atan2(-(tx - p.x), -(tz - p.z));
+      if (hyp(dx, dz) > 0.01) turnTo(p, Math.atan2(-(tx - p.x), -(tz - p.z)), dt);
       p.x = q[0]; p.z = q[1];
       if (p.s >= p.e.mlen || p.s <= 0) { p.s = Math.max(0, Math.min(p.e.mlen, p.s)); plan(p); }
       p.onRoad = !(p.sd > 0 ? p.e.sw[0] : p.e.sw[1]);

@@ -17,7 +17,7 @@ const $ = id => document.getElementById(id);
 const KEY = 'pd.shop', st = G.store.get(KEY, {}), save = () => G.store.set(KEY, st);
 const PACK = 'goukaku_pack';
 const day = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
-const FREE = new Set(['p1', 'm4', 'm1', 'm2', 'm3', 'r1', 'r2', 'r3', 'r4', 'free', 'c0', 'c1']);
+const FREE = new Set(['t0', 'x0', 'p1', 'm4', 'm1', 'm2', 'm3', 'r1', 'r2', 'r3', 'r4', 'free', 'c0', 'c1']);
 const devHost = location.protocol === 'file:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 st.tx = st.tx || []; st.grants = st.grants || [];
 // the pretend store: buying and restoring always work, an ad is five seconds of a grey card

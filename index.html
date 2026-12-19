@@ -75,7 +75,7 @@ html,body{height:100%;margin:0;background:#1c1f23;color:var(--ink);font:15px/1.5
 #hint{position:fixed;left:50%;bottom:158px;transform:translateX(-50%);padding:8px 16px;border-radius:999px;background:var(--panel);border:1px solid var(--y);font-size:14px;width:max-content;max-width:calc(100vw - 32px);text-align:center}
 #hint:empty{display:none}
 /* where the drive stands (score, tries, time), in the pause menu: phones show no status while driving */
-#pauseStat{margin:6px 0 0;font:800 14px/1.3 var(--num);color:#00803a}
+#pauseStat{margin:6px 0 0;font:800 14px/1.3 var(--num);color:#00803a;white-space:pre-line}
 #pauseStat[hidden]{display:none}
 #mapBtn{display:none}
 #cluster{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:center;gap:15px;padding:11px 20px}
@@ -102,7 +102,7 @@ html,body{height:100%;margin:0;background:#1c1f23;color:var(--ink);font:15px/1.5
 #muteBtn.off{border-color:var(--y);color:var(--y)}
 #muteBtn.off .on-ico{display:none}
 #muteBtn.off .off-ico{display:block}
-#helpBtn:focus-visible,#muteBtn:focus-visible,#retryBtn:focus-visible,.go:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+#helpBtn:focus-visible,#muteBtn:focus-visible,#retryBtn:focus-visible,.go:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--y);outline-offset:2px}
 /* 目視 confirmation: shows once the head has turned far enough to count */
 .look{position:fixed;top:42%;padding:8px 14px;border-radius:999px;background:#0a7a4f;color:#fff;font:800 15px/1 var(--txt);opacity:0;transform:scale(.92);transition:opacity .15s,transform .15s;pointer-events:none}
 .look.on{opacity:1;transform:none}
@@ -119,12 +119,22 @@ body.cockpit #stopCue{top:auto;bottom:116px}
 body.cockpit #hint{bottom:auto;top:98px}
 body.cockpit #toasts{top:138px}
 }
-#start{position:fixed;inset:0;display:grid;place-items:center;padding:18px;overflow:auto;background:linear-gradient(155deg,rgba(14,18,24,.78),rgba(16,22,28,.64)),url('textures/title.jpg') center/cover no-repeat}
+#home{display:none;width:min(560px,100%);gap:12px;padding:18px;background:rgba(248,247,242,.97);color:#1b1d20;border-radius:22px;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+#start.home #home{display:grid}#start.home .card{display:none}
+.hhead{display:flex;align-items:center;gap:10px}.hlogo{display:flex;align-items:center;gap:7px;font:900 18px/1.2 var(--txt)}.hsub{color:var(--g);font:800 12px/1 var(--txt)}
+.hicon[hidden]{display:none}.hicon:first-of-type{margin-left:auto}.hicon{width:40px;height:40px;border-radius:12px;border:1px solid #d9d7cf;background:#fff;color:#1b1d20;font-size:19px;cursor:pointer}
+.today{display:grid;gap:6px;padding:14px 16px;background:#fff;border:2px solid var(--g);border-radius:16px}.today .lstep{margin:0;color:var(--g);font:800 12.5px/1 var(--txt)}
+.today h2{margin:0;font:900 22px/1.25 var(--txt)}#todayWhy{margin:0;color:#4a4f56;font:500 14px/1.5 var(--txt)}
+.trow{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:4px}.tlink{border:0;background:none;color:#4a4f56;text-decoration:underline;font:700 14px/1 var(--txt);cursor:pointer;padding:6px 0}
+.quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.qbtn{display:grid;gap:3px;padding:10px 12px;text-align:left;background:#fff;color:#1b1d20;border:1px solid #d9d7cf;border-radius:12px;cursor:pointer;font:inherit}
+.qbtn b{font:800 15px/1.2 var(--txt)}.qbtn small{color:#6a6f76;font:500 12px/1.3 var(--txt)}.hnote{margin:0;color:#7a7e84;font:500 11px/1.4 var(--txt)}
+@media (max-height:520px){#start.home{place-items:center}#home{gap:8px;padding:12px 14px}.today{padding:10px 14px;gap:4px}.today h2{font-size:18px}#todayWhy{font-size:13px}.today .go{height:44px}.qbtn{padding:8px 10px}}
+#start{position:fixed;inset:0;display:grid;place-items:center;padding:18px;overflow:auto;background:linear-gradient(155deg,rgba(14,18,24,.62),rgba(16,22,28,.42)),url('textures/home_real.jpg') center/cover no-repeat}
 html.no-photos #start{background:linear-gradient(160deg,rgba(14,16,19,.92),rgba(14,16,19,.75))}
 .card{display:grid;grid-template-columns:minmax(0,410px) minmax(0,1fr);gap:28px;max-width:1060px;width:100%;padding:26px;background:rgba(248,247,242,.96);color:#1b1d20;border:1px solid rgba(255,255,255,.65);border-radius:24px;box-shadow:0 26px 72px rgba(0,0,0,.48);backdrop-filter:blur(12px)}
 .garage{display:flex;flex-direction:column;gap:10px}
 #preview{width:100%;aspect-ratio:16/10;border-radius:18px;background:radial-gradient(ellipse at 50% 34%,#38404d 0%,#232933 58%,#151920 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 10px 26px rgba(0,0,0,.22);display:block}
-.hero-art{height:112px;border-radius:16px;margin-bottom:14px;background:linear-gradient(90deg,rgba(18,24,28,.48),rgba(18,24,28,.08) 60%),url('textures/title.jpg') center 52%/cover no-repeat;display:flex;align-items:flex-end;padding:12px 16px;box-shadow:0 6px 18px rgba(0,0,0,.12);position:relative;overflow:hidden}
+.hero-art{height:112px;border-radius:16px;margin-bottom:14px;background:linear-gradient(90deg,rgba(18,24,28,.48),rgba(18,24,28,.08) 60%),url('textures/home_real.jpg') center 60%/cover no-repeat;display:flex;align-items:flex-end;padding:12px 16px;box-shadow:0 6px 18px rgba(0,0,0,.12);position:relative;overflow:hidden}
 html.no-photos .hero-art{display:none}
 .hero-badge{display:inline-flex;align-items:center;gap:8px;background:rgba(16,20,24,.78);color:#f7f7f2;padding:5px 12px;border-radius:999px;font:800 12.5px/1 var(--txt);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.18)}
 .wakaba-ico{width:13px;height:15px;display:inline-block;background:linear-gradient(90deg,#ffd400 50%,#00a040 50%);clip-path:polygon(50% 22%,0 0,0 68%,50% 100%,100% 68%,100% 0)}
@@ -222,6 +232,11 @@ kbd{font:800 12px/1.6 var(--num);background:#fff;border:1px solid #c9c6bb;border
 #rlist{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-height:46vh;overflow:auto;align-content:start}
 #rlist li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;background:#fff;border:1px solid #e1ded5;border-radius:12px;padding:9px 12px}
 #rlist li b{font-size:15px}
+#growth{display:grid;gap:10px}#growth h3{margin:4px 0 0;font:900 15px/1.3 var(--txt)}.skills{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.skill{background:#fff;border:1px solid #e1ded5;border-radius:12px;padding:8px 10px;display:grid;gap:3px}.skill b{font:800 14px/1.2 var(--txt)}.skill small{color:#6a6f76;font:500 12px/1.3 var(--txt)}
+.lvbar{display:flex;gap:3px}.lvbar i{flex:1;height:6px;border-radius:3px;background:#e4e2da}.lvbar i.on{background:var(--g)}.achs{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px}
+.ach{background:#fff;border:1px solid #e1ded5;border-radius:10px;padding:6px 10px;font:600 13px/1.4 var(--txt);color:#7a7e84}.ach.on{color:#1b1d20;border-color:var(--g)}.ach b{display:block;font-weight:800}
+.plan{margin:0;padding-left:18px;font:600 13px/1.7 var(--txt)}.plan .done{color:var(--g)}table.sup{border-collapse:collapse;margin-top:6px;font:600 13px/1.5 var(--txt)}table.sup td,table.sup th{border-bottom:1px solid #e1ded5;padding:2px 8px;text-align:center}table.sup td:first-child{text-align:left}#rlist li.checks small{white-space:pre-line;line-height:1.6}
 #rlist li.focus{border:2px solid #00a040;background:#f1faf3}
 #rlist li.focus b{color:#00803a}
 #rlist .pts{font:800 15px/1 var(--num);color:#c2261c;align-self:center;grid-row:1/3;grid-column:2}
@@ -275,6 +290,11 @@ body.procOut #cluster,body.procOut #pedals,body.procOut #touch,body.procOut #map
 @media (pointer:coarse){#proc{width:min(560px,calc(100vw - 200px))}}
 @media (prefers-reduced-motion:reduce){.pbtn.next{animation:none}}
 /* 合格パック (only where the app sells it): the way on from a locked lesson or a used-up exam, and the ad's place */
+#destDlg{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgba(10,12,14,.5);z-index:7;overflow:auto}#destDlg[hidden]{display:none}
+#ddMap{display:block;width:100%;max-width:440px;height:auto;border-radius:12px;background:#20242a;margin:4px 0 2px}
+#ddBtns .go{height:auto;min-height:44px;padding:8px 14px;font-size:15px;line-height:1.3;text-align:left}#ddBtns .go small{display:block;font:600 12px/1.3 var(--txt);opacity:.85}
+#ddSet{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font:700 14px/1.3 var(--txt)}#ddSet select{font:inherit;padding:4px 6px;border-radius:8px}
+@media (max-height:520px){#ddMap{max-height:110px;width:auto}#destDlg .lcard{padding:10px 14px}}
 #shopDlg{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgba(10,12,14,.55);z-index:8}
 #shopDlg[hidden],#adBox[hidden]{display:none}
 .sdtext{margin:0;font-size:15px;line-height:1.55}
@@ -359,6 +379,14 @@ body.procOut #cluster,body.procOut #pedals,body.procOut #touch,body.procOut #map
 #tknob{position:absolute;left:3px;right:3px;top:calc(3px + var(--g,0) * (100% - 6px) / 4);height:calc((100% - 6px) / 4);border-radius:12px;background:var(--y);transition:top .12s}
 #touch #tPB{left:226px;bottom:10px;width:50px;height:50px;border-radius:50%;font-size:16px}
 #touch #tPB.on{border:2px solid var(--r);color:var(--r)}
+#touch #tPB{display:grid;place-items:center;align-content:center;gap:1px;padding:0}#touch #tPB b{font:900 15px/1 var(--num)}#touch #tPB small{font:700 7.5px/1 var(--txt);opacity:.85}
+#touch .tsteer{display:none}body.steerBtns #twheel{display:none}body.steerBtns #touch .tsteer{display:block;bottom:12px;width:70px;height:96px;border-radius:18px;font-size:26px}body.steerBtns #tSL{left:8px}body.steerBtns #tSR{left:84px}
+#twheel::before{content:'';position:absolute;left:50%;top:-7px;transform:translateX(-50%);border:6px solid transparent;border-top-color:var(--y);pointer-events:none}
+#touch.named .ped{display:grid;place-items:center;align-content:center;gap:4px}#touch.named .ped.brk::after{content:'ブレーキ';font:700 11px/1 var(--txt)}#touch.named .ped.thr::after{content:'アクセル';font:700 11px/1 var(--txt)}
+body.lefty #twheel{left:auto;right:10px}body.lefty #touch #tQ{left:auto;right:110px}body.lefty #touch #tE{left:auto;right:8px}body.lefty #tgear{left:auto;right:166px}body.lefty #touch #tPB{left:auto;right:226px}
+body.lefty #touch .ped.brk{right:auto;left:106px}body.lefty #touch .ped.thr{right:auto;left:12px}body.lefty.steerBtns #tSL{left:auto;right:84px}body.lefty.steerBtns #tSR{left:auto;right:8px}
+body.hudMin.cockpit #cluster{display:none}
+body.chase #hint{bottom:auto;top:96px}body.hudMin #hint .kb{display:none}
 #touch .ped{width:84px;height:150px;bottom:12px;border-radius:20px;font-size:17px;background:linear-gradient(to top,rgba(126,226,168,.42) calc(var(--d,0) * 100%),transparent 0) var(--panel)}
 #touch .ped.brk{right:106px;color:#ff8a80;background:linear-gradient(to top,rgba(255,138,128,.42) calc(var(--d,0) * 100%),transparent 0) var(--panel)}
 #touch .ped.thr{right:12px;color:#7ee2a8}
@@ -376,7 +404,7 @@ body.procOut #cluster,body.procOut #pedals,body.procOut #touch,body.procOut #map
 #hint{bottom:356px}
 #touch .ped{width:68px;height:130px}
 #touch .ped.brk{right:88px}
-#touch #tPB{left:168px;bottom:194px}
+#touch #tPB{left:168px;bottom:194px}body.lefty #touch #tPB{left:auto;right:168px}body.lefty #touch .ped.brk{left:88px}
 #touch .tzone{top:34%;bottom:auto;height:22%}
 }
 @media (max-width:720px){
@@ -443,12 +471,20 @@ body.procOut #cluster,body.procOut #pedals,body.procOut #touch,body.procOut #map
     <button class="tsig" id="tQ" data-k="KeyQ" aria-label="左ウインカー" data-ko-label="왼쪽 깜빡이">◁</button>
     <button class="tsig" id="tE" data-k="KeyE" aria-label="右ウインカー" data-ko-label="오른쪽 깜빡이">▷</button>
     <div id="tgear" role="slider" aria-label="シフトレバー（P・R・N・D）" data-ko-label="기어 레버 (P·R·N·D)" aria-valuetext="P"><i id="tknob"></i><span data-k="Digit1">P</span><span data-k="Digit2">R</span><span data-k="Digit3">N</span><span data-k="Digit4">D</span></div>
-    <button id="tPB" data-k="Space" aria-label="パーキングブレーキ" data-ko-label="주차 브레이크">P</button>
+    <button id="tPB" data-k="Space" aria-label="パーキングブレーキ" data-ko-label="주차 브레이크"><b>P</b><small>駐車ブレーキ</small></button>
+    <button class="tsteer" id="tSL" data-k="KeyA" aria-label="ハンドル左">◀</button><button class="tsteer" id="tSR" data-k="KeyD" aria-label="ハンドル右">▶</button>
     <button class="ped brk" data-k="ArrowDown" data-ped="brk" aria-label="ブレーキ（押したまま上へずらすと強く、下げると弱く）" data-ko-label="브레이크 (누른 채 위로 밀면 세게, 내리면 약하게)">BRK</button>
     <button class="ped thr" data-k="ArrowUp" data-ped="thr" aria-label="アクセル（押したまま上へずらすと深く）" data-ko-label="액셀 (누른 채 위로 밀면 깊게)">GAS</button>
   </div>
 </div>
 <div id="start">
+  <!-- the home screen: one suggestion to start with, two everyday ways in, and the full menu behind one button -->
+  <div id="home" role="dialog" aria-labelledby="todayName">
+    <div class="hhead"><span class="hlogo"><i class="wakaba-ico"></i>ペーパードライバー練習</span><span class="hsub">府中の実際の道</span><button type="button" class="hicon" id="homeFs" hidden aria-label="全画面で遊ぶ">⛶</button><button type="button" class="hicon" id="homeSet" aria-label="設定">⚙</button></div>
+    <section class="today"><p class="lstep">今日の練習</p><h2 id="todayName"></h2><p id="todayWhy"></p><div class="trow"><button class="go" id="todayGo">はじめる</button><button type="button" class="tlink" id="todayOther">ほかの練習にする</button></div></section>
+    <div class="quick"><button type="button" class="qbtn" id="qPark"><b>駐車だけ</b><small>スーパーでバック駐車</small></button><button type="button" class="qbtn" id="qFree"><b>自由に走る</b><small>府中の道を好きに</small></button><button type="button" class="qbtn" id="qMenu"><b>メニュー</b><small>車・教習・検定・図鑑</small></button></div>
+    <p class="hnote">練習用のゲームです。合格を保証するものではありません。地図 © OpenStreetMap contributors (ODbL)</p>
+  </div>
   <div class="card">
     <div class="garage">
       <canvas id="preview" aria-label="選んだ車のプレビュー" data-ko-label="고른 차 미리보기"></canvas>
@@ -464,7 +500,7 @@ body.procOut #cluster,body.procOut #pedals,body.procOut #touch,body.procOut #map
       <div class="sub">東京都府中市 · 実在の道路</div>
       <p data-ko="오랜만에 운전대를 잡는 페이퍼 드라이버를 위한 연습이에요. 도쿄 후추의 실제 거리에서 마트 주차, 목적지까지 운전, 해 질 녘·밤·비 오는 날을 연습하고, 원하면 교습소 코스와 검정에도 도전해요. 연습에서는 점수 대신 다음에 볼 것 하나를 알려 줘요.">久しぶりにハンドルを握るペーパードライバーのための練習です。東京・府中の実際の道で、スーパーでの駐車、目的地までの運転、夕暮れ・夜・雨の日を練習できます。教習所コースや検定にも挑戦できます。練習では点数ではなく、次に見ることを一つだけお伝えします。</p>
       <div class="summary" id="summary" aria-label="収録内容と進みぐあい"><span id="sumLesson">教習 15課（お手本・リプレイ）</span><span id="sumExam">技能検定 4種（乗車〜降車）</span><button type="button" id="sumZukan">標識図鑑 0/16</button><span id="sumCars">全7車種 · 昼・夕・夜・雨</span></div>
-      <div class="tabs" role="toolbar" aria-label="メニュー" data-ko-label="메뉴"><button class="tab" data-panel="stages" data-ko="단계">ステージ</button><button class="tab" data-panel="settings" data-ko="설정">設定</button><button class="tab" data-panel="help" data-ko="조작법">操作方法</button><button class="tab" data-panel="zukan" id="zukanTab">標識図鑑</button><button class="tab" data-panel="shop" id="shopTab" hidden>合格パック</button><button class="tab" data-panel="about">このゲームについて</button></div>
+      <div class="tabs" role="toolbar" aria-label="メニュー" data-ko-label="메뉴"><button class="tab" id="homeBack" type="button">← ホーム</button><button class="tab" data-panel="stages" data-ko="단계">ステージ</button><button class="tab" data-panel="settings" data-ko="설정">設定</button><button class="tab" data-panel="help" data-ko="조작법">操作方法</button><button class="tab" data-panel="growth" type="button">成長</button><button class="tab" data-panel="zukan" id="zukanTab">標識図鑑</button><button class="tab" data-panel="shop" id="shopTab" hidden>合格パック</button><button class="tab" data-panel="about">このゲームについて</button></div>
       <div id="stages">
         <div id="freeopts"><span data-ko="자유 주행:">自由運転：</span> <select id="ftime" aria-label="時間" data-ko-label="시간"><option value="day" data-ko="낮">昼</option><option value="dusk" data-ko="석양">夕方</option><option value="night" data-ko="밤">夜</option></select><select id="fweather" aria-label="天気" data-ko-label="날씨"><option value="clear" data-ko="맑음">晴れ</option><option value="rain" data-ko="비">雨</option></select></div>
         <div id="stagelist"><div id="loading" data-ko="도시를 짓는 중…">街をつくっています…</div></div>
@@ -492,16 +528,18 @@ body.procOut #cluster,body.procOut #pedals,body.procOut #touch,body.procOut #map
       </div>
       <!-- the signs and markings found so far (zukan.js), and the 合格パック where the app sells it (shop.js) -->
       <div id="zukan" hidden></div>
+      <div id="growth" hidden></div>
       <div id="shop" hidden></div>
       <!-- what the game is and is not, what the scoring follows, the map data and its licence, the cars, what it uses -->
       <div id="about" hidden>
+        <div class="steps" id="supportTbl"></div>
         <div class="steps"><b>このゲームについて</b> 運転の練習のためのゲームです。実際の教習や検定の代わりにはならず、合格を保証するものでもありません。警察、運転免許試験場、自動車教習所とは関係ありません。実際に運転するときは、交通ルールと、教習所の指導員や試験官の指示に従ってください。</div>
         <div class="steps"><b>採点の根拠</b> 検定の減点と検定中止は、警察庁が公開している基準に沿っています：<a href="https://www.npa.go.jp/laws/notification/koutuu/menkyo/menkyo20241022_023.pdf" target="_blank" rel="noopener">運転免許技能試験実施基準（2024年10月22日）</a>、<a href="https://www.npa.go.jp/laws/notification/menkyo20260204_21.pdf" target="_blank" rel="noopener">採点基準の運用の標準（2026年2月4日）</a>。ゲームでは再現していない項目もあります（坂道発進、障害物の通過など）。基準が変わったときは、ゲームの更新で合わせます。</div>
         <div class="steps"><b>地図データ</b> 地図 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>。This game contains information from OpenStreetMap, made available under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database License (ODbL) 1.0</a>. 道路や建物のデータ（<a href="maps/fuchu.js" target="_blank" rel="noopener">maps/fuchu.js</a>）はOpenStreetMapから作った派生データベースで、同じODbL 1.0で公開しています。作り方は変換プログラム（<a href="tools/osm2game.mjs" target="_blank" rel="noopener">tools/osm2game.mjs</a>）のとおりです。</div>
         <div class="steps"><b>車</b> 車の名前とデザインは、初期設定ではこのゲームの架空のものです。大きさ、座る高さ、最小回転半径は実在の車種に合わせています。設定で実在の車名とデザインにした場合も、車種がわかりやすいようにしているだけで、各メーカーとは関係ありません。</div>
         <div class="steps"><b>使っているもの</b> three.js r128（MIT License）、フォント M PLUS 1p・Noto Sans JP（SIL Open Font License、Google Fonts）。写真のテクスチャはこのゲームのために作ったものです。</div>
       </div>
-      <div class="row" style="margin-top:12px"><button class="go" id="go" hidden>続きから運転</button><button class="go alt" id="quit" hidden data-ko="그만두고 결과 보기">やめて結果を見る</button><button class="go alt" id="fsBtn" hidden data-ko="전체 화면으로">全画面で遊ぶ</button><button class="go alt" id="installBtn" hidden data-ko="홈 화면에 추가">ホーム画面に追加</button></div>
+      <div class="row" style="margin-top:12px"><button class="go" id="go" hidden>続きから運転</button><button class="go alt" id="redest" hidden type="button">目的地を選び直す</button><button class="go alt" id="quit" hidden data-ko="그만두고 결과 보기">やめて結果を見る</button><button class="go alt" id="fsBtn" hidden data-ko="전체 화면으로">全画面で遊ぶ</button><button class="go alt" id="installBtn" hidden data-ko="홈 화면에 추가">ホーム画面に追加</button></div>
       <div class="note" id="pauseStat" hidden></div>
       <p class="note" id="installNote" hidden data-ko="iPhone: 공유 버튼 → '홈 화면에 추가'를 누르면 오프라인에서도 되는 앱이 돼요.">iPhone：共有ボタン →「ホーム画面に追加」で、オフラインでも遊べるアプリになります。</p>
       <p class="note" id="updNote" hidden data-ko="새 버전을 받았어요. 다시 열면 적용돼요.">新しい版を受け取りました。開き直すと反映されます。</p>
@@ -532,6 +570,7 @@ body.procOut #cluster,body.procOut #pedals,body.procOut #touch,body.procOut #map
 </div>
 <div id="rpbar" hidden><span>リプレイ</span><button id="rpfast" aria-label="速さ">×2</button><button id="rpend">結果に戻る</button></div>
 <div id="proc" class="panel" role="group" aria-labelledby="ptitle" hidden><p id="ptitle">乗車</p><p id="pline"></p><div id="pbtns"></div></div>
+<div id="destDlg" hidden><div class="lcard" role="dialog" aria-labelledby="ddTitle"><p class="lstep" id="ddStep"></p><h2 id="ddTitle"></h2><p class="sdtext" id="ddText"></p><div id="ddSet" hidden></div><canvas id="ddMap" width="440" height="190" aria-label="地図"></canvas><div class="rbtns" id="ddBtns"></div></div></div>
 <div id="shopDlg" hidden><div class="lcard" role="dialog" aria-labelledby="sdWhy"><p class="lstep">合格パック</p><h2 id="sdWhy"></h2><p id="sdText" class="sdtext"></p><div class="rbtns"><button class="go" id="sdAd">広告を見てもう1回</button><button class="go alt" id="sdPack">合格パック</button><button class="go alt" id="sdClose">閉じる</button></div></div></div>
 <div id="adBox" hidden><div class="adcard"><p>広告（テスト）</p><b id="adN">5</b><small>テスト用のストアでは、本物の広告は流れません</small></div></div>
 <div id="quiz" hidden><div class="qcard" role="dialog" aria-labelledby="qtext"><p class="lstep" id="qhead">危険予測</p><h2 id="qtext"></h2><div id="qopts"></div><p id="qfeed" hidden></p><div class="rbtns"><button class="go" id="qgo" hidden>運転にもどる</button></div></div></div>
@@ -566,5 +605,9 @@ body.procOut #cluster,body.procOut #pedals,body.procOut #touch,body.procOut #map
 <script src="js/exam.js"></script>
 <script src="js/main.js"></script>
 <script>if (location.protocol === 'file:') { document.documentElement.classList.add('no-photos'); document.getElementById('fileNote').textContent = G.L('지금은 파일로 열어서 사진 텍스처 대신 그린 텍스처를 써요. VS Code의 Live Server로 열면 실사 텍스처가 나와요.', 'いまはファイルとして開いているので、写真のかわりに描いたテクスチャを使っています。VS CodeのLive Serverで開くと写真のテクスチャになります。'); }</script>
+<!-- a start that did not come up (a file not loaded, no connection on the first visit): what happened, with a code
+     to quote, and a way to try again; the record kept on this device is not touched -->
+<div id="bootFail" hidden style="position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:#14171b;color:#f5f5f0;padding:20px;font:600 15px/1.6 'Noto Sans JP',sans-serif;text-align:center"><div><b style="font-size:20px">読み込みに失敗しました</b><p id="bootCode"></p><p>通信を確かめて、もう一度開いてください。初めて開くときはインターネットが必要です（2回目からはオフラインでも遊べます）。これまでの記録は消えていません。</p><button onclick="location.reload()" style="height:48px;padding:0 24px;border:0;border-radius:12px;background:#00a040;color:#fff;font:800 17px sans-serif">再読み込み</button></div></div>
+<script>(function check(n) { setTimeout(() => { if (window.G && G.ui && G.bootT) return; if (window.THREE && document.readyState !== 'complete' && n < 8) return check(n + 1); const b = document.getElementById('bootFail'), why = !window.THREE ? 'E-LIB（three.js）' : !window.G || !G.MAP ? 'E-MAP（地図データ）' : 'E-BOOT'; document.getElementById('bootCode').textContent = 'コード：' + why + ((document.documentElement.dataset.err || '').trim() ? '・' + document.documentElement.dataset.err.slice(0, 120) : ''); b.hidden = false; }, n ? 5000 : 20000); })(0);</script>
 </body>
 </html>

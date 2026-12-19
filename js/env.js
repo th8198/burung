@@ -2,6 +2,26 @@
 // lit windows), and rain (overcast sky, wet roads, falling rain, wipers, less grip).
 {
 const T = THREE, X = G.T, R = G.rand, scene = G.scene;
+// puddles: dark, mirror-like patches by the kerb of the small streets, every 40-60 m here and there; on a flat map
+// the gutter is where water stands
+let puddles = null;
+function makePuddles() {
+  const T = THREE, net = G.net, geos = [];
+  if (!net) return null;
+  for (const ln of net.lanes) {
+    const e = ln.e; if (e.course || e.rank > 4 || ln.k !== ln.n - 1 || ln.len < 30) continue;
+    for (let s = 12 + (ln.id * 7.31 % 1) * 30; s < ln.len - 10; s += 40 + ((ln.id * 3.7 + s) % 20)) {
+      if (((ln.id * 12.9898 + s * 78.233) % 1 + 1) % 1 > 0.38) continue;
+      const p = G.polyAt(ln.pts, ln.cum, s), [lx, lz] = G.leftOf(p.dx, p.dz), off = e.lw / 2 - 0.6;   // (the kerb lane's left edge is the street's)
+      const w = 0.8 + ((s * 0.37) % 1) * 0.9, l = 1.6 + ((s * 0.61) % 1) * 2.4, g = new T.CircleGeometry(1, 18); g.scale(w / 2, l / 2, 1); g.rotateX(-Math.PI / 2); g.rotateY(G.face(p.dx, p.dz));
+      g.translate(p.x + lx * off, 0.018, p.z + lz * off); geos.push(g.toNonIndexed());
+    }
+  }
+  if (!geos.length) return null;
+  const m = new T.Mesh(T.BufferGeometryUtils.mergeBufferGeometries(geos), new T.MeshStandardMaterial({ color: 0x2a3036, roughness: 0.04, metalness: 0.7, envMapIntensity: 2.2, transparent: true, opacity: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  m.renderOrder = 1; m.receiveShadow = true; G.scene.add(m);
+  return m;
+}
 const env = G.env = { time: 'day', weather: 'clear', grip: 1, night: false };
 // ---- painted skies (dusk, night, rain) with realistic cloud bands (matching RGB at alpha=0 so no dark fringe rings)
 const toAlpha0 = rgba => rgba.replace(/rgba\(([^,]+,[^,]+,[^,]+),[^)]+\)/, 'rgba($1,0)');
@@ -203,10 +223,12 @@ env.set = (time, weather) => {
   const M = G.carMat; M.head.emissive.copy(G.C(dark ? 0xfff6e0 : 0x6a6658)); M.head.emissiveIntensity = dark ? 1.6 : 1; M.tailOff.emissive.copy(G.C(dark ? 0x5a0a06 : 0x000000));
   for (const k of ['house', 'apt', 'office', 'shop', 'house2', 'office2', 'shop2']) { const m = G.mats[k]; if (!m) continue; m.emissiveMap = dark ? WIN[k] : null; m.emissive.copy(G.C(dark ? 0xffffff : 0x000000)); m.emissiveIntensity = dark ? (k.startsWith('shop') ? 0.9 : 0.55) : 0; m.needsUpdate = true; }
   headlights(dark || wet);
-  // wet asphalt & sidewalks shine with patchy puddle variation; grip drops
+  // wet asphalt & sidewalks shine with patchy puddle variation; grip drops (and puddles lie along the kerbs, where
+  // the water runs to on a flat street: built the first time it rains)
   const road = G.mats.road; road.roughness = wet ? 0.22 : 0.9; road.metalness = wet ? 0.08 : 0; road.envMapIntensity = wet ? 1.7 : 0.65; road.color.copy(G.C(wet ? 0xa8aeb4 : 0xffffff));
   if (G.mats.walk) { G.mats.walk.roughness = wet ? 0.32 : 0.88; G.mats.walk.envMapIntensity = wet ? 1.25 : 0.75; }
   rain.visible = wet; env.grip = wet ? 0.72 : 1;
+  if (wet && !puddles) puddles = makePuddles(); if (puddles) puddles.visible = wet;
   // distant hills, skyline and Mt Fuji fade naturally into the evening, the night and the rain mist
   const tint = { day: [1, 1, 1, 0], dusk: [0.62, 0.5, 0.6, 0], night: [0.07, 0.08, 0.12, 0], rain: [0.82, 0.85, 0.88, 0.74], nightrain: [0.05, 0.05, 0.07, 0.35] }[key];
   for (const m of G.far || []) { const b = m.userData.base; m.material.color.setRGB(b.r * tint[0], b.g * tint[1], b.b * tint[2]).lerp(scene.fog.color, tint[3]); }

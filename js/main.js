@@ -72,7 +72,7 @@ const post = (() => {
       rtSrc.setSize(bw, bh); rtA.setSize(bw, bh); rtB.setSize(bw, bh);
     },
     render(scene, camera) {
-      if (!G.profile().bloom) return;
+      if (!G.profile().bloom || SET.bloom === false) return;
       const bc = G.backCam, hadScreen = bc && bc.screen.visible;
       if (hadScreen) bc.screen.visible = bc.frame.visible = false;
       renderer.setRenderTarget(rtSrc); renderer.render(scene, camera);
@@ -117,6 +117,7 @@ const insets = (() => {
         const x = o.mi.side < 0 ? 8 + w / 2 : W - 8 - w / 2, top = o.mi.side < 0 ? Math.min(100, H * 0.27) : mapOpen ? 196 : 62, y = H - top - h / 2;
         o.img.position.set(x, y, 0); o.img.scale.set(w, h, 1); o.fr.position.set(x, y, 0); o.fr.scale.set(w + 4, h + 4, 1);
       }
+      frameM.color.setHex(G.time < (G.mirrorFlash || 0) ? 0xffd400 : 0x111317);   // (lit up for a moment when they are the thing to look at)
       const ac0 = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(null); renderer.render(sc, oc); renderer.autoClear = ac0;
     }
   };
@@ -134,7 +135,7 @@ function applyQuality() {
   const p = G.profile(), max = Math.min(devicePixelRatio, p.dpr[1]);
   renderer.setPixelRatio(p.dyn && !G.noDyn ? Math.min(max, G.mobile ? 1 : 1.5) : max);
   renderer.shadowMap.enabled = p.shadow > 0; renderer.shadowMap.type = p.soft ? T.PCFSoftShadowMap : T.PCFShadowMap;
-  const ms = p.shadow || 1024, fr = p.sfr;
+  const ms = (G.dev && +((location.hash.match(/[#&]shadow=(\d+)/) || [])[1] || 0)) || p.shadow || 1024, fr = p.sfr;   // (#shadow= for the A/B timing in tools/bench.js)
   Object.assign(G.sun.shadow.camera, { left: -fr, right: fr, top: fr, bottom: -fr }); G.sun.shadow.camera.updateProjectionMatrix();
   if (G.sun.shadow.mapSize.x !== ms) { G.sun.shadow.mapSize.set(ms, ms); if (G.sun.shadow.map) { G.sun.shadow.map.dispose(); G.sun.shadow.map = null; } }
   for (const mi of G.mirrors) { mi.cam.far = p.mFar; mi.cam.updateProjectionMatrix(); }
@@ -197,7 +198,7 @@ function viol(key, cd = 6, msg, extra) {
 }
 // smaller things: only a reminder in free driving, remembered everywhere else
 const soft = (key, msg, cd = 6) => { const m = mode(); if (m && m.st.id !== 'free') viol(key, cd, msg); else warn(key, msg, cd); };
-const good = G.good = (key, msg) => { if (cool[key] > G.time) return; cool[key] = G.time + 4; G.toast(msg, 'ok'); };
+const good = G.good = (key, msg) => { if (cool[key] > G.time) return; cool[key] = G.time + 4; G.toast(msg, 'ok'); const m = mode(); if (m && !m.finalizedAt) { const gl = m.goods = m.goods || []; if (gl.length < 20 && !gl.some(x => x.key === key)) gl.push({ key, msg, t: +m.t.toFixed(1) }); } };
 const warn = (key, msg, cd = 5) => { if (cool[key] > G.time) return; cool[key] = G.time + cd; G.toast(msg, 'warn'); };
 // a shift made standing still with neither brake on (car.js): 安全措置不適 [Ａ変速] (not minded in the car park)
 G.shiftNoBrake = () => { const m = mode(); if (m && !G.inLotStage() && running) soft('shiftnb', '止まっているときは、ブレーキを踏んだままシフトを動かします'); };
@@ -329,6 +330,13 @@ const goal = new T.Mesh(new T.BoxGeometry(2.3, 0.08, 7.5), new T.MeshBasicMateri
 const flag = new T.Mesh(new T.ConeGeometry(0.5, 1.2, 4), new T.MeshBasicMaterial({ color: 0x22e08a })); flag.rotation.x = PI; G.scene.add(flag);
 let tgt = null, goalRoute = null, routeT = 0;
 const poiNames = G.MAP.pois.filter(p => p[3] && /conv|super|station|police|food|shop|fuel/.test(p[0])).map(p => ({ x: p[1] / 10, z: p[2] / 10, name: p[3], kind: p[0] }));
+// a shop, station or the like at a turn's corner (within 35 m), to name the turn by
+function landmark(c) {
+  if (c.lm !== undefined) return c.lm;
+  const p = c.pts[Math.floor(c.pts.length / 2)]; let best = null, bd = 35;
+  for (const q of poiNames) { const d = hyp(q.x - p[0], q.z - p[1]); if (d < bd) { bd = d; best = q; } }
+  return (c.lm = best ? best.name : '');
+}
 function placeName(x, z, e) {
   let best = null, bd = 160;
   for (const p of poiNames) { const d = hyp(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }
@@ -336,34 +344,119 @@ function placeName(x, z, e) {
   if (e.name) return L(`${e.name} 길가`, `${e.name}沿い`);
   return L('주택가 골목', '住宅街の路地');
 }
-function newGoal() {
-  let pick = null;
-  for (let tries = 0; tries < 300 && !pick; tries++) {
+// a place to drive to: the kerb lane of a street 260-750 m away in a straight line (away from the ones given)
+function pickGoal(away = []) {
+  for (let tries = 0; tries < 400; tries++) {
     const ln = net.lanes[G.rand() * net.lanes.length | 0];
     if (ln.k !== ln.n - 1 || ln.len < 45 || ln.e.rank > 5 || ln.e.cls === 'service' || ln.e.course) continue;
     const s = 15 + G.rand() * (ln.len - 30), p = G.polyAt(ln.pts, ln.cum, s), d = hyp(p.x - P.x, p.z - P.z);
-    if (d < 260 || d > 750) continue;
-    pick = { ln, s, p };
+    if (d < 260 || d > 750 || away.some(a => hyp(a.p.x - p.x, a.p.z - p.z) < 200)) continue;
+    return { ln, s, p, name: placeName(p.x, p.z, ln.e) };
   }
-  if (!pick) return;
+  return null;
+}
+function setGoal(pick) {
   const { ln, s, p } = pick, [lx, lz] = G.leftOf(p.dx, p.dz), off = Math.max(0, ln.e.lw / 2 - 1.15);
-  tgt = { ln, s, x: p.x + lx * off, z: p.z + lz * off, dx: p.dx, dz: p.dz, name: placeName(p.x, p.z, ln.e) };
+  tgt = { ln, s, x: p.x + lx * off, z: p.z + lz * off, dx: p.dx, dz: p.dz, name: pick.name || placeName(p.x, p.z, ln.e) };
   goal.position.set(tgt.x, 0.05, tgt.z); goal.rotation.y = G.face(p.dx, p.dz); flag.position.set(tgt.x, 4, tgt.z);
   goalRoute = null; routeT = 0;
+}
+function newGoal() { const pk = pickGoal(); if (pk) setGoal(pk); }
+// ---- where to drive (r1-r4, 自由運転): two places to choose from, the favourites, and (at dusk, at night, in the rain)
+// the place driven to in daylight, to drive the same way again. On arrival a card instead of the next place at once:
+// the map, the next place or the end of today's drive, and the place kept as a favourite
+const destDlg = $('destDlg'), favs = G.store.get('pd.favs', []), saveFavs = () => G.store.set('pd.favs', favs);
+const fromSaved = f => { const ln = net.lanes[f.lane]; if (!ln || !(f.s < ln.len)) return null; return { ln, s: f.s, p: G.polyAt(ln.pts, ln.cum, f.s), name: f.name }; };
+const saved = t => ({ lane: t.ln.id, s: +t.s.toFixed(1), name: t.name });
+// each condition's one thing to watch, and how the car's lights and wipers go (both automatic in this game)
+const COND = {
+  r1: ['目的地まで運転（昼）', '府中の実際の道を走ります。着いたら左に寄せて止め、PかパーキングブレーキでOKです'],
+  r2: ['夕暮れ：信号を読む', '逆光で信号が見えにくい時間です。交差点の手前で信号の色を確かめ、黄色で止まれるなら止まります。ライトは暗くなると自動で点きます'],
+  r3: ['夜道：見える範囲で止まる', '暗い住宅街では、ライトの届く範囲で止まれる速さ（30km/h以下）で走ります。ライトは自動で点いています'],
+  r4: ['雨の日：止まるまでの余裕', '雨の日は止まるまでの距離が長くなります。前の車との間を晴れの日より広くとります。ワイパーは自動で動きます'],
+  free: ['自由運転', '時間・天気・交通の量・道案内を選んで、好きな所へ走ります']
+};
+function drawPlaces(list, trail) {
+  const c = $('ddMap'), g = c.getContext('2d'), Wc = c.width, Hc = c.height, pts = list.map(o => [o.x, o.z]).concat([[P.x, P.z]], (trail || []).filter(Boolean));
+  const x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0])), z0 = Math.min(...pts.map(p => p[1])), z1 = Math.max(...pts.map(p => p[1]));
+  const sc = Math.min((Wc - 40) / Math.max(80, x1 - x0), (Hc - 40) / Math.max(80, z1 - z0)), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, m = (x, z) => [Wc / 2 + (x - cx) * sc, Hc / 2 + (z - cz) * sc];
+  g.fillStyle = '#20242a'; g.fillRect(0, 0, Wc, Hc);
+  const img = G.mapImage; if (img) { g.save(); g.translate(Wc / 2, Hc / 2); g.scale(sc / img.scale, sc / img.scale); g.drawImage(img.canvas, -(cx + img.HX) * img.scale, -(cz + img.HZ) * img.scale); g.restore(); }
+  if (trail && trail.length > 1) { g.strokeStyle = '#3aa0ff'; g.lineWidth = 3; g.beginPath(); let up = true; for (const p of trail) { if (!p) { up = true; continue; } const q = m(p[0], p[1]); if (up) g.moveTo(...q); else g.lineTo(...q); up = false; } g.stroke(); }
+  const dot = (x, z, col, label) => { const q = m(x, z); g.fillStyle = col; g.beginPath(); g.arc(q[0], q[1], 8, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); if (label) { g.fillStyle = '#111'; g.font = '800 11px "M PLUS 1p",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, q[0], q[1] + 0.5); } };
+  list.forEach((o, i) => dot(o.x, o.z, o.col || '#22e08a', o.label || String(i + 1)));
+  dot(P.x, P.z, '#ffffff', '');
+}
+function chooseDest(first) {
+  const m = mode(); if (!m || !m.free || m.finalizedAt) return;
+  hold();
+  const opts = [];
+  const a = pickGoal(); if (a) opts.push(Object.assign(a, { tag: '' }));
+  const b = pickGoal(opts); if (b) opts.push(Object.assign(b, { tag: '' }));
+  const day = G.store.get('pd.lastDest', null), dp = day && m.st.id !== 'r1' && m.st.id !== 'free' && fromSaved(day);
+  if (dp) opts.unshift(Object.assign(dp, { tag: '昼に走った所（同じ道を、この条件でもう一度）' }));
+  for (const f of favs.slice(-3)) { const fp = fromSaved(f); if (fp && hyp(fp.p.x - P.x, fp.p.z - P.z) > 150 && !opts.some(o => o.ln === fp.ln && Math.abs(o.s - fp.s) < 5)) opts.push(Object.assign(fp, { tag: '★ お気に入り' })); }
+  const cond = COND[m.st.id] || COND.free;
+  $('ddStep').textContent = first ? cond[0] : '次の目的地'; $('ddTitle').textContent = 'どこへ行きますか？'; $('ddText').textContent = first ? cond[1] : '';
+  // 自由運転: its settings in the same place (time, weather, traffic, the route guidance)
+  const set = $('ddSet'); set.hidden = !(first && m.st.id === 'free'); set.innerHTML = '';
+  if (!set.hidden) {
+    const sel = (label, id, list, val) => { const l = document.createElement('label'); l.textContent = label + ' '; const s = document.createElement('select'); s.id = id; for (const [v, t] of list) { const o = document.createElement('option'); o.value = v; o.textContent = t; s.appendChild(o); } s.value = val; l.appendChild(s); set.appendChild(l); };
+    sel('時間', 'ddTime', [['day', '昼'], ['dusk', '夕方'], ['night', '夜']], G.env.time || 'day');
+    sel('天気', 'ddWeather', [['clear', '晴れ'], ['rain', '雨']], G.env.weather || 'clear');
+    sel('交通', 'ddTraffic', [['10', '少ない'], [String(SET.traffic), 'ふつう'], ['70', '多い']], String(SET.traffic));
+    sel('道案内', 'ddGuide', [['on', 'あり'], ['off', 'なし']], G.noGuide ? 'off' : 'on');
+  }
+  const box = $('ddBtns'); box.innerHTML = '';
+  opts.forEach((o, i) => {
+    const btn = document.createElement('button'); btn.className = i ? 'go alt' : 'go'; btn.type = 'button';
+    const d = hyp(o.p.x - P.x, o.p.z - P.z), b2 = document.createElement('b'), sm = document.createElement('small');
+    // (which way it lies, north up as on the map: places with the same kind of name told apart)
+    const ang = Math.atan2(o.p.x - P.x, -(o.p.z - P.z)), dir = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][(Math.round(ang / (Math.PI / 4)) + 8) % 8];
+    b2.textContent = `${i + 1}. ${o.name}`; sm.textContent = `${dir}へ 直線で約${Math.round(d / 50) * 50}m${o.tag ? '・' + o.tag : ''}`; btn.append(b2, sm);
+    btn.onclick = () => {
+      if (!set.hidden) {
+        const t = $('ddTime').value, w = $('ddWeather').value;
+        if (t !== G.env.time || w !== G.env.weather) { G.env.set(t, w); G.env.resetHeadlights(); }
+        G.spawnTraffic(+$('ddTraffic').value); G.noGuide = $('ddGuide').value === 'off';
+      }
+      setGoal(o); destDlg.hidden = true; resume();
+    };
+    box.appendChild(btn);
+  });
+  drawPlaces(opts.map((o, i) => ({ x: o.p.x, z: o.p.z, label: String(i + 1) })));
+  destDlg.hidden = false; (box.firstChild || destDlg).focus();
+}
+function arriveCard() {
+  const m = mode(); if (!m || !m.free || m.finalizedAt || !tgt) return;
+  if (m.st.id === 'r1') G.store.set('pd.lastDest', saved(tgt));   // (the place driven to in daylight, for the other conditions)
+  G.ui.paused(true);
+  const km = m.rec.reduce((a, r, i) => i ? a + hyp(r[1] - m.rec[i - 1][1], r[2] - m.rec[i - 1][2]) : 0, 0) / 1000;
+  $('ddStep').textContent = `今日の到着 ${m.arrived}回・約${km.toFixed(1)}km`; $('ddTitle').textContent = `到着：${tgt.name}`; $('ddText').textContent = 'ひと休み。次の目的地へ行くか、今日はここまでにするかを選びます';
+  $('ddSet').hidden = true;
+  const box = $('ddBtns'); box.innerHTML = '';
+  const add = (t, cls, fn) => { const b = document.createElement('button'); b.className = cls; b.type = 'button'; b.textContent = t; b.onclick = fn; box.appendChild(b); return b; };
+  add('次の目的地へ', 'go', () => { destDlg.hidden = true; chooseDest(false); });
+  add('今日はここまで', 'go alt', () => { destDlg.hidden = true; G.finishStage('quit'); });
+  const here = saved(tgt), has = favs.some(f => f.lane === here.lane && Math.abs(f.s - here.s) < 5);
+  const fb = add(has ? '★ お気に入りに登録済み' : '☆ お気に入りに追加', 'go alt', () => { if (!favs.some(f => f.lane === here.lane && Math.abs(f.s - here.s) < 5)) { favs.push(here); if (favs.length > 8) favs.shift(); saveFavs(); } fb.textContent = '★ お気に入りに登録済み'; fb.disabled = true; });
+  fb.disabled = has;
+  drawPlaces([{ x: tgt.x, z: tgt.z, label: '★', col: '#ffd400' }], m.trail);
+  destDlg.hidden = false; box.firstChild.focus();
 }
 function updateRoute() {
   const m = mode(); if (!m || !m.free || !st.lane || !tgt) return;
   if (goalRoute && goalRoute.includes(st.lane) && G.time - routeT < 8) return;
   goalRoute = net.route(st.lane, tgt.ln); routeT = G.time;
 }
-const activeRoute = () => { const m = mode(); return m && !m.free ? G.modeRoute() : goalRoute; };
+const activeRoute = () => { const m = mode(); return m && !m.free ? G.modeRoute() : G.noGuide ? null : goalRoute; };
 function nextTurn() {
   const route = activeRoute(); if (!route || !st.lane) return null;
   const i = G.routeIdx(route, st.lane); if (i < 0) return null;   // (a lane beside the way's own counts as on it)
   let d = st.lane.len - st.s;
   for (let k = i; k < route.length - 1; k++) {
     const c = net.connBetween(route[k], route[k + 1]);
-    if (c && c.turn !== 'S') return { d, turn: c.turn, name: route[k + 1].e.name };
+    if (c && c.turn !== 'S') return { d, turn: c.turn, name: route[k + 1].e.name, c };
     d += (c ? c.len : 0) + route[k + 1].len;
   }
   return { d: Math.max(0, d - (tgt && mode().free ? route[route.length - 1].len - tgt.s : 0)), turn: 'G' };
@@ -424,6 +517,16 @@ function rules(dt) {
     else if (p.crossing && Math.abs(P.v) > 1 && al > -1 && al < 8 && Math.abs(la) < 2.8) viol('ped', 6);
   }
   if (P.pbrake && kmh > 5) viol('pb', 10);
+  // (on the course, where braking began from 15 km/h or more, 20 m apart at least: shown on the result map)
+  if (m && !m.exam && course && P.brk > 0.25 && !st.braking && kmh >= 15) { const b = m.brakePts = m.brakePts || [], lb = b[b.length - 1]; if (!lb || hyp(lb[0] - P.x, lb[1] - P.z) > 20) b.push([+P.x.toFixed(1), +P.z.toFixed(1), Math.round(kmh)]); }
+  st.braking = P.brk > 0.25;
+  if (m && course && P.offCourse && !st.offAt) st.offAt = G.time;
+  if (m && course && st.offAt && !P.offCourse) { if (st.offRev) good('offfix', '止まってバックで直せました。脱輪したまま進まないのが大事です'); st.offAt = 0; st.offRev = false; }
+  if (st.offAt && P.gear === 'R' && G.time - st.offAt < 6) st.offRev = true;
+  // (the conditions' own measures: at night the time over 30 km/h on residential streets; in the rain the closest
+  // following gap at speed)
+  if (m && m.st.id === 'r3' && loc.kind === 'road' && loc.e && loc.e.rank <= 3 && kmh > 32) m.nightFast = (m.nightFast || 0) + dt;
+  if (m && m.st.id === 'r4' && P.v > 5 && st.gapAhead < 60 && (!m.rainGap || st.gapAhead < m.rainGap.d)) m.rainGap = { d: st.gapAhead, kmh };
   // 急ブレーキ: braking harder than about 0.4 G, except to avoid a sudden danger (a ball or child coming out, a
   // person or bicycle in the way, the car in front braking hard)
   const hzA = G.hazard.active;
@@ -462,9 +565,15 @@ function rules(dt) {
     if (cw !== null) {
       const waiting = G.peds.some(p => p.cross && p.cross.o === ln.end && !p.dash && (p.crossing || (p.wi === 1 && p.waitT > 0.4)));
       if (waiting && front > cw - 14 && front < cw && Math.abs(P.v) < 0.3) st.cwYield = ln.end;
+      // (how the stop was made: well short of the crosswalk, or late with a hard brake: each gets its own word)
+      else if (waiting && front > cw - 25 && front <= cw - 14 && Math.abs(P.v) < 0.3) st.cwEarly = ln.end;
+      if (waiting && front > cw - 10 && P.acc < -3.5) st.cwHard = ln.end;
       if (st.prevF < cw && front >= cw && P.v > 0.5) {
+        if (G.check && (waiting || st.cwYield === ln.end || st.cwEarly === ln.end)) G.check('横断歩道で歩行者に譲る', !waiting, waiting ? '止まらずに通過' : st.cwHard === ln.end ? '止まるのが遅め' : '');
         if (waiting) viol('ped', 6, L('횡단보도를 건너려는 사람이 있었어요 — 멈춰서 먼저 보내요', '横断歩道を渡ろうとする人がいました — 止まって先に渡ってもらいます'));
+        else if (st.cwYield === ln.end && st.cwHard === ln.end) warn('pedlate', '譲れましたが、止まるのが遅めでした。横断歩道が見えたら早めに、止まれる速さまで落とします', 8);
         else if (st.cwYield === ln.end) good('pedok', L('보행자에게 길을 양보했어요', '歩行者に道を譲れました'));
+        else if (st.cwEarly === ln.end) good('pedok', '譲れました。もう少し横断歩道の近くまで進んで止まると、渡る人にも分かりやすいです');
       }
     }
     if (s > ln.len - 2) st.inJ = { from: ln, blink: P.blink, blinkDist: st.blinkDist, travel: st.laneTravel, blinkFrom: st.laneTravel - st.blinkDist, lookL: G.time - G.looks.left < 6, lookR: G.time - G.looks.right < 6 };
@@ -484,7 +593,8 @@ function rules(dt) {
   if (m && m.free && tgt) {
     const rx = P.x - tgt.x, rz = P.z - tgt.z, al = rx * tgt.dx + rz * tgt.dz, [lx, lz] = G.leftOf(tgt.dx, tgt.dz), lat = rx * lx + rz * lz;
     if (Math.abs(al) < 3.8 && Math.abs(lat) < 1.3 && P.v === 0 && (P.gear === 'P' || P.pbrake) && fx * tgt.dx + fz * tgt.dz > 0.9) {
-      m.arrived++; G.toast(L(`도착! ${tgt.name} 정차 완료`, `到着！ ${tgt.name}に停車しました`), 'ok'); sfx('ok'); G.say(L(`${tgt.name}에 도착했어요`, `${tgt.name}に到着しました`)); newGoal();
+      m.arrived++; G.toast(L(`도착! ${tgt.name} 정차 완료`, `到着！ ${tgt.name}に停車しました`), 'ok'); sfx('ok'); G.say(L(`${tgt.name}에 도착했어요`, `${tgt.name}に到着しました`));
+      if (G.dev) newGoal(); else { const arr = tgt; tgt = null; setTimeout(() => { tgt = tgt || arr; arriveCard(); }, 900); }
     }
   }
 }
@@ -503,6 +613,8 @@ function checkTurn(j, to) {
     const fresh = sideMovers(want, fx, fz).filter(n => (n.bike || G.peds.includes(n)) && !seen.near.includes(n));
     if (fresh.length) warn('recheck', `確認のあとに${fresh.some(n => n.bike) ? '自転車' : '歩行者'}が来ています。曲がる直前にもう一度確認しましょう`, 8);
   }
+  { const m = mode(), sigOk = j.blink === want && !(j.blinkDist < need && !(j.blinkFrom <= 6 && j.travel < 40)), lookOk = want > 0 ? j.lookL : j.lookR;
+    if (m && G.check) G.check(`${want > 0 ? '左折' : '右折'}${to.e.name ? '（' + to.e.name + '）' : ''}`, sigOk && lookOk, [j.blink !== want ? '合図なし' : sigOk ? `合図 約${Math.round(j.blinkDist)}m手前` : `合図が遅い（約${Math.round(j.blinkDist)}m）`, lookOk ? '確認あり' : '確認なし'].join('・')); }
   if (want > 0 ? !j.lookL : !j.lookR) soft('turncheck', want > 0 ? L('좌회전 전에는 왼쪽 뒤(자전거)를 눈으로 봐요 (巻き込み確認)', '左折の前は左後方（自転車）を目で確認しましょう（巻き込み確認）') : L('우회전 전에는 오른쪽을 눈으로 봐요', '右折の前は右側を目で確認しましょう'));
 }
 // the bicycles, people and cars on one side (1: left), from a little ahead of the car to 25 m behind it
@@ -523,14 +635,16 @@ function laneChange(from, to) {
   if (st.blinkDir !== want) soft('lcsig', L('차선을 바꿀 때는 3초 전에 깜빡이를 켜요', '進路変更の3秒前に合図を出しましょう'));
   else if (st.blinkOnT < 2.6) soft('lclate', L(`깜빡이를 켜고 3초 뒤에 차선을 바꿔요 (이번엔 ${st.blinkOnT.toFixed(1)}초)`, `合図から3秒たってから進路変更しましょう（今回は${st.blinkOnT.toFixed(1)}秒）`));
   else good('lcok', L('진로 변경 OK', '進路変更OK'));
+  // (the sequence kept for the result: how long the indicator had been on, and the look over that shoulder)
+  const m = mode(); if (m) (m.lcLog = m.lcLog || []).push({ sigT: st.blinkDir === want ? st.blinkOnT : 0, looked: G.time - (want > 0 ? G.looks.left : G.looks.right) < 5, t: m.t });
 }
 
 // ---- hints: the next step of the start routine (or of the parking practice), named for the controls in
 // use right now; on a phone the buttons for that step glow
 const HINTS = {
-  brakeD: { key: L('S(브레이크)를 누른 채 4 → D', 'S（ブレーキ）を押したまま 4 → D'), touch: L('BRK를 누른 채 왼쪽 레버를 D로', 'ブレーキを押したまま、左のレバーをDへ'), pad: L('LT(브레이크)를 누른 채 A → D', 'LT（ブレーキ）を押したまま A → D'), btn: ['ArrowDown', 'Digit4'] },
+  brakeD: { key: L('S(브레이크)를 누른 채 4 → D', 'S（ブレーキ）を押したまま 4 → D'), touch: L('BRK를 누른 채 왼쪽 레버를 D로', `ブレーキを押したまま、${G.settings.lefty ? '右' : '左'}のレバーをDへ`), pad: L('LT(브레이크)를 누른 채 A → D', 'LT（ブレーキ）を押したまま A → D'), btn: ['ArrowDown', 'Digit4'] },
   nowD: { key: L('그대로 4를 눌러 D에 넣으세요', 'そのまま 4 でDに入れます'), touch: L('그대로 레버를 D로', 'そのままレバーをDへ'), pad: L('그대로 A → D', 'そのまま A → D'), btn: ['Digit4'] },
-  brakeR: { key: L('S(브레이크)를 누른 채 2 → R (후진)', 'S（ブレーキ）を押したまま 2 → R（バック）'), touch: L('BRK를 누른 채 왼쪽 레버를 R로', 'ブレーキを押したまま、左のレバーをRへ'), pad: L('LT를 누른 채 B → R', 'LTを押したまま B → R'), btn: ['ArrowDown', 'Digit2'] },
+  brakeR: { key: L('S(브레이크)를 누른 채 2 → R (후진)', 'S（ブレーキ）を押したまま 2 → R（バック）'), touch: L('BRK를 누른 채 왼쪽 레버를 R로', `ブレーキを押したまま、${G.settings.lefty ? '右' : '左'}のレバーをRへ`), pad: L('LT를 누른 채 B → R', 'LTを押したまま B → R'), btn: ['ArrowDown', 'Digit2'] },
   nowR: { key: L('그대로 2를 눌러 R에 넣으세요', 'そのまま 2 でRに入れます'), touch: L('그대로 레버를 R로', 'そのままレバーをRへ'), pad: L('그대로 B → R', 'そのまま B → R'), btn: ['Digit2'] },
   pb: { key: L('Space로 주차 브레이크를 풀어요', 'Spaceでパーキングブレーキを戻します'), touch: L('레버 옆 P를 탭해서 주차 브레이크를 풀어요', 'レバーの横のPをタップしてパーキングブレーキを戻します'), pad: L('X로 주차 브레이크를 풀어요', 'Xでパーキングブレーキを戻します'), btn: ['Space'] },
   go: { key: L('E로 오른쪽 깜빡이 → C로 오른쪽 뒤 확인 → 출발', 'Eで右の合図 → Cで右後方を確認 → 発進'), touch: L('▷ 오른쪽 깜빡이 → 화면 오른쪽 끝을 탭해서 확인 → 출발', '▷ 右の合図 → 画面の右端をタップして確認 → 発進'), pad: L('RB 오른쪽 깜빡이 → 오른쪽 스틱으로 확인 → 출발', 'RBで右の合図 → 右スティックで確認 → 発進'), btn: ['KeyE', 'KeyC'] },
@@ -636,6 +750,7 @@ function hud() {
   const ck = P.view === 0 && !G.camOverride;
   const ckChanged = document.body.classList.contains('cockpit') !== ck;
   if (ckChanged) document.body.classList.toggle('cockpit', ck);
+  { const chase = P.view === 1 && !G.camOverride; if (document.body.classList.contains('chase') !== chase) document.body.classList.toggle('chase', chase); }
   const sub = !m ? '' : lot ? L('초록색 빈 칸에 후진으로 넣고 P', '緑の空き枠にバックで入れてP') : m.free ? (tgt ? L(`목적지: ${tgt.name} — 왼쪽에 붙여 세우고 P 또는 주차 브레이크`, `目的地：${tgt.name} — 左に寄せて止め、Pかパーキングブレーキ`) : '') : (m.say || '');
   const saySeq = m ? (m.saySeq || 0) : -1;
   if (subEl.textContent !== sub || saySeq !== lastSaySeq) {
@@ -643,7 +758,8 @@ function hud() {
     subEl.classList.remove('fresh');
     if (sub) { void subEl.offsetWidth; subEl.classList.add('fresh'); flash(subEl, subDur(sub)); }
   } else if (ckChanged) placeHint();
-  retryBtn.hidden = !lot;
+  retryBtn.hidden = !(lot || (m && m.offerRetry && !m.finalizedAt));   // (a scene stuck for a while offers to start it again)
+  { const want = lot ? 'lot' : 'scene'; if (retryBtn.dataset.k !== want) { retryBtn.dataset.k = want; retryBtn.innerHTML = lot ? '↺ 同じ場所でやり直す<span class="kb">（Enter）</span>' : '↺ この場面をやり直す'; } }
   $('spd').textContent = Math.round(kmhOf(P.v));
   if ($('lim').textContent !== String(st.lastLimit)) $('lim').textContent = st.lastLimit;
   $('lim').style.visibility = lot ? 'hidden' : '';   // (no speed limit in the car park)
@@ -655,6 +771,8 @@ function hud() {
   $('pbl').classList.toggle('on', P.pbrake);
   if (G.mobile) { tabL.classList.toggle('on', on && (P.blink === 1 || P.hazard)); tabR.classList.toggle('on', on && (P.blink === -1 || P.hazard)); pbBtn.classList.toggle('on', P.pbrake); gearUI(); }
   $('pa').firstChild.style.height = P.thr * 100 + '%'; $('pk').firstChild.style.height = P.brk * 100 + '%';
+  // (let go at low speed, the wheel stays where it was: said once, with where straight is)
+  if (G.mobile && G.touchSteer === null && Math.abs(P.steer) > 0.3 && Math.abs(P.v) < 2 && running && !G.store.get('pd.wheelTip', false)) { G.store.set('pd.wheelTip', true); G.toast('ゆっくりのときは、指を離してもハンドルは戻りません。黄色の印を上の▼に合わせるとまっすぐです', 'info'); }
   if (wheelG && G.touchSteer === null) { wheelG.style.transform = `rotate(${-P.steer * 270}deg)`; wheelEl.setAttribute('aria-valuenow', Math.round(-P.steer * 100)); }
   const lkL = G.time - G.looks.left < 1, lkR = G.time - G.looks.right < 1;
   lookEls[0].classList.toggle('on', lkL); lookEls[1].classList.toggle('on', lkR); lookEls[2].classList.toggle('ok', lkL); lookEls[3].classList.toggle('ok', lkR);
@@ -672,7 +790,10 @@ function hud() {
       else if (nt.d <= 15 && !looked) { cue = want > 0 ? ' · 左後方確認' : ' · 右確認'; navCls = 'due'; }
       else { cue = looked && nt.d <= 18 ? ' · ✓合図・確認' : ' · ✓合図'; navCls = 'ok'; }
     }
-    nav = `${nt.turn === 'L' ? L('↰ 좌회전', '↰ 左折') : nt.turn === 'R' ? L('↱ 우회전', '↱ 右折') : L('⮌ 유턴', '⮌ Uターン')} ${dShow} m${nt.name ? ' · ' + nt.name : ''}${cue}`;
+    const lm = nt.c && (nt.turn === 'L' || nt.turn === 'R') ? landmark(nt.c) : '';
+    nav = `${nt.turn === 'L' ? L('↰ 좌회전', '↰ 左折') : nt.turn === 'R' ? L('↱ 우회전', '↱ 右折') : L('⮌ 유턴', '⮌ Uターン')} ${dShow} m${lm ? ' · ' + lm + 'の角' : nt.name ? ' · ' + nt.name : ''}${cue}`;
+    // (on the road, outside the exams: the turn named once by what stands at its corner)
+    if (lm && m && !m.exam && m.st.where === 'road' && nt.d < 80 && nt.d > 20 && st.lmSaid !== nt.c.id && !G.demo.on) { st.lmSaid = nt.c.id; const cid = nt.c.id; G.say(`${lm}の角を${nt.turn === 'L' ? '左' : '右'}に曲がります`, false, () => { const n2 = nextTurn(); return !!(n2 && n2.c && n2.c.id === cid); }); }
   }
   else if (m && m.free && tgt) nav = L(`↑ 목적지까지 ${Math.round(nt ? nt.d : hyp(tgt.x - P.x, tgt.z - P.z))} m`, `↑ 目的地まで ${Math.round(nt ? nt.d : hyp(tgt.x - P.x, tgt.z - P.z))} m`);
   else if (G.modeGoal()) { const g = G.modeGoal(); nav = `◎ ${g.name}まで 直線で約${Math.round(hyp(g.x - P.x, g.z - P.z) / 10) * 10} m`; }
@@ -702,8 +823,13 @@ function hud() {
             else if (d <= -2.3) scTxt = `止まれ 停止線まで ${rem} m`;
           } else { scTxt = '✓ 一時停止OK — 左右を確認して進行'; scCls = 'ok'; }
         }
+      } else if (st.app && st.appLane && st.appLane.ctrl === 'sig') {
+        const d = G.stopGap(st.app), sg = net.sigState(st.appLane.to, st.appLane.end.phase, G.time);
+        if (d > -35 && d < 0.5) { const rem = Math.max(0, -d).toFixed(0); scTxt = sg === 'R' ? `● 赤信号 — 停止線まで ${rem} m で止まる` : sg === 'Y' ? `● 黄信号 — 止まれるなら止まる（あと ${rem} m）` : `● 青信号 — そのまま進める（あと ${rem} m）`; scCls = sg === 'G' ? 'ok' : 'zone'; }
       }
     }
+    // (the car park's corner sensors shown too, with the side: the beeps alone do not say which corner)
+    if (lot && G.LOT.tr && G.LOT.tr.near < 0.6 && !G.LOT.tr.done) { const tr = G.LOT.tr; scTxt = `センサー：${{ left: '左', right: '右', front: '前', rear: '後ろ' }[tr.nearSide] || ''} ${Math.round(Math.max(0, tr.near) * 100)}cm`; scCls = tr.near < 0.25 ? 'zone' : ''; }
     if (stopCueEl.textContent !== scTxt) stopCueEl.textContent = scTxt;
     stopCueEl.className = 'panel' + (scCls ? ' ' + scCls : '');
   }
@@ -816,7 +942,7 @@ function beep(freq, dur, vol = 0.08, type = 'square', when = 0, to, world) {
 G.beep = beep;
 G.audioNodes = () => ({ ac, carBus, alertBus, master });   // (dev checks)
 const sfx = G.sfx = k => { if (k === 'bad') beep(220, 0.25, 0.06); else if (k === 'ok') { beep(880, 0.12, 0.05, 'sine'); beep(1320, 0.18, 0.05, 'sine', 0.11); } else if (k === 'tick') beep(1900, 0.02, 0.05, 'square', 0, null, true); else beep(140, 0.06, 0.08, 'square', 0, null, true); };
-let lastOn = false, bellT = 0, chirpT = 0;
+let lastOn = false, bellT = 0, chirpT = 0, wipeN = 0;
 function audio(dt) {
   if (!ac) return;
   master.gain.setTargetAtTime(G.muted ? 0 : SET.volume, ac.currentTime, 0.05);
@@ -829,6 +955,8 @@ function audio(dt) {
   engG.gain.setTargetAtTime(!running || P.engineOff ? 0 : 0.05 + P.thr * 0.06, t, 0.1);
   hornG.gain.setTargetAtTime(running && keys.KeyF ? 0.05 : 0, t, 0.02);
   rainG.gain.setTargetAtTime(running && G.env.weather === 'rain' ? 0.05 : 0, t, 0.3);
+  // the wipers: a soft sweep at each end of their travel (env.js moves them on the same beat)
+  if (running && G.env.weather === 'rain') { const w = Math.floor(G.time / 1.21); if (w !== wipeN) { wipeN = w; beep(300, 0.14, 0.012, 'triangle', 0, null, true); } }
   roadG.gain.setTargetAtTime(running ? Math.min(0.09, Math.abs(P.v) * 0.006) : 0, t, 0.2);
   if (!running) return;
   // 踏切 bell: カンカン, louder as you get closer
@@ -852,8 +980,12 @@ function audio(dt) {
 // ---- input
 const block = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'];
 const lotRetry = () => { const m = mode(); if (m && G.inLotStage() && !m.over) { G.LOT.retry(); for (const k in keys) keys[k] = false; } };
-addEventListener('keydown', e => {
+addEventListener('keydown', e0 => {
+  // (keys as the player has set them: settings.js G.mapKey; Escape and the arrows stay as they are)
+  const code = G.mapKey ? G.mapKey(e0.code) : e0.code, e = { code, repeat: e0.repeat, preventDefault: () => e0.preventDefault() };
+  if (!code) return;
   if (block.includes(e.code) && running) e.preventDefault();
+  if (e.code === 'KeyX' && running) { P.mlook = 0; P.look = 0; P.glanceT = 0; return; }   // (the view back to straight ahead)
   if (e.code === 'Escape') return back();
   if (!running) return;
   G.input = 'key';
@@ -862,11 +994,11 @@ addEventListener('keydown', e => {
   if (!e.repeat) G.press(e.code);
   keys[e.code] = true;
 });
-addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('keyup', e => { const code = G.mapKey ? G.mapKey(e.code) : e.code; if (code) keys[code] = false; });
 // the touch pedals are analogue: a press gives a middle depth (an everyday stop on the brake, a gentle pull on
 // the accelerator); sliding the finger up presses deeper, down lighter (a lighter brake lets the car inch along)
 const tp = G.touchPed = { thr: null, brk: null }, pedBtns = [];
-const letGo = () => { for (const k in keys) keys[k] = false; for (const b of pedBtns) b.release(); G.touchSteer = null; if (G.cancelGearDrag) G.cancelGearDrag(); };
+const letGo = G.letGo = () => { for (const k in keys) keys[k] = false; for (const b of pedBtns) b.release(); G.touchSteer = null; if (G.cancelGearDrag) G.cancelGearDrag(); };
 addEventListener('blur', letGo);
 // leaving the page (another app, a call, the screen off) pauses the drive and lets go of every pedal
 const away = () => { letGo(); if (running) pause(); if (ac && ac.state === 'running') ac.suspend().catch(() => {}); };
@@ -946,10 +1078,20 @@ $('mapBtn').addEventListener('click', () => { mapOpen = !mapOpen; $('mapBtn').cl
 
 // ---- menus: stages, the car picker, settings, pause and results
 const go = $('go'), startEl = $('start');
-const panels = { stages: $('stages'), settings: $('settings'), help: $('help'), zukan: $('zukan'), shop: $('shop'), about: $('about') }, stageList = $('stagelist');
+const panels = { stages: $('stages'), settings: $('settings'), help: $('help'), zukan: $('zukan'), growth: $('growth'), shop: $('shop'), about: $('about') }, stageList = $('stagelist');
+// the お手本 each car has (so no car is offered one that would not drive clean)
+function supportTable() {
+  const el = $('supportTbl'); if (!el || !G.demo.support) return;
+  const ids = G.PLAYABLE, yes = b => (b ? '○' : '—');
+  el.innerHTML = '<b>お手本が見られる車</b>';
+  const t = document.createElement('table'); t.className = 'sup';
+  t.innerHTML = '<tr><th></th><th>コース</th><th>クランク</th><th>路上（第二段階）</th><th>修了検定・外免</th></tr>' + ids.map(id => { const s = G.demo.support(id); return `<tr><td>${G.carName(id)}</td><td>${yes(s.course)}</td><td>${yes(s.crank)}</td><td>${yes(s.town)}</td><td>${yes(s.exam)}</td></tr>`; }).join('');
+  el.appendChild(t);
+}
 const showPanel = name => {
+  if (name === 'about') supportTable();
   for (const k in panels) panels[k].hidden = k !== name; for (const b of document.querySelectorAll('[data-panel]')) b.setAttribute('aria-pressed', b.dataset.panel === name);
-  if (name === 'zukan') G.zukan.render(); else if (name === 'shop') G.shop.render();
+  if (name === 'zukan') G.zukan.render(); else if (name === 'shop') G.shop.render(); else if (name === 'growth') G.renderGrowth($('growth'));
 };
 for (const b of document.querySelectorAll('[data-panel]')) b.addEventListener('click', () => showPanel(b.dataset.panel));
 if ($('sumZukan')) $('sumZukan').addEventListener('click', () => showPanel('zukan'));
@@ -959,22 +1101,50 @@ function resume() {
   if (restartPending) return begin(mode().st.id, mode().opts);   // another model was picked mid-stage
   // (a 危険予測 question still open: back to it, the drive stays stopped until it is answered)
   if (G.quiz && G.quiz.on) { startEl.style.display = 'none'; $('hud').classList.add('on'); preview.stop(); return; }
-  initAudio(); if (ac && ac.resume) ac.resume().catch(() => {}); G.sayPause(false);   // (speech paused with the game used to stay paused)
+  initAudio(); if (ac && ac.resume) ac.resume().catch(() => {}); G.sayPause(false);
+  if (pausedAt && performance.now() - pausedAt > 3000) G.sayClear(); pausedAt = 0;   // (speech paused with the game used to stay paused)
   running = G.running = true; startEl.style.display = 'none'; $('hud').classList.add('on'); cv.focus(); preview.stop(); portrait();
 }
+// ---- the home screen: 今日の練習 (G.recommend, modes.js), 駐車だけ, 自由に走る and the full menu. It is what the game
+// opens on and where a finished stage goes back to; a stage paused halfway shows the full menu (to go on with it)
+let homeList = [], homeI = 0;
+function showHome(on) {
+  startEl.classList.toggle('home', !!on);
+  if (!on) return;
+  homeList = G.recommend(); homeI = 0; renderHome();
+}
+function renderHome() {
+  const r = homeList[homeI % Math.max(1, homeList.length)]; if (!r) return;
+  $('todayName').textContent = r.opts && r.opts.aligned ? 'まっすぐバックで駐車' : r.st.name; $('todayWhy').textContent = r.why;
+  $('todayGo').onclick = () => begin(r.id, r.opts);
+  $('todayOther').hidden = homeList.length < 2;
+  $('todayOther').onclick = () => { G.passOver(r.id); homeI++; renderHome(); };
+  if (startEl.style.display !== 'none' && !mode()) $('todayGo').focus();
+}
+G.showHome = showHome;
+$('qPark').addEventListener('click', () => begin('p1'));
+$('qFree').addEventListener('click', () => begin('free'));
+$('qMenu').addEventListener('click', () => { showHome(false); showPanel('stages'); });
+$('homeSet').addEventListener('click', () => { showHome(false); showPanel('settings'); });
+$('homeBack').addEventListener('click', () => showHome(true));
+let pausedAt = 0;
 function pause() {
-  running = G.running = false; letGo(); G.sayPause(true);
+  running = G.running = false; letGo(); G.sayPause(true); showHome(false); pausedAt = performance.now();
+  $('homeBack').hidden = !!(mode() && !mode().finalizedAt);
+  $('redest').hidden = !(mode() && mode().free && !mode().finalizedAt);   // (a drive about town: another place, the road and car kept)   // (halfway through a stage the way back is 運転を続ける)
   go.hidden = false; go.textContent = goText(); $('quit').hidden = false; startEl.style.display = ''; G.renderStages(stageList, st2 => begin(st2.id)); preview.start();
   // (an exam paused where the free tries are counted: how many are left today, before choosing to leave it)
   const m = mode(), left = m && m.exam && !m.finalizedAt && G.shop.on && !G.shop.pack ? `今日の無料の検定 あと${G.shop.examsLeft()}回` : '';
-  const ps = $('pauseStat'); ps.textContent = m ? [stat1.textContent, stat2.textContent, left].filter(Boolean).join('・') : ''; ps.hidden = !ps.textContent;
+  // (the goal of the stage under way, to read again whenever it is paused)
+  const goalLine = m && !m.finalizedAt ? (m.goalText ? `目標：${m.goalText}${m.goalTask ? '。' + m.goalTask : ''}` : m.st.goal ? `目標：${m.st.goal}` : '') : '';
+  const ps = $('pauseStat'); ps.textContent = m ? [[stat1.textContent, stat2.textContent, left].filter(Boolean).join('・'), goalLine].filter(Boolean).join('\n') : ''; ps.hidden = !ps.textContent;
 }
 // one meaning for "back" (Esc, the pad's menu button): only the screen on top answers it. An offer is closed, a
 // lesson or exam card goes back to the list, a result stays (its buttons choose), a 危険予測 question waits for its
 // answer, the pause menu goes back to the drive and a drive pauses. (The title screen and a stage already over have
 // nothing to go back to: their buttons start the next one)
 function back() {
-  if ((G.replay && G.replay.on) || !$('adBox').hidden) return;   // (the replay has its own; an ad plays to its end)
+  if ((G.replay && G.replay.on) || !$('adBox').hidden || !destDlg.hidden) return;   // (the replay has its own; an ad plays to its end; where to drive waits for a choice)
   if (!$('shopDlg').hidden) return $('sdClose').click();
   if (!$('lesson').hidden) return $('lmenu').click();
   if (!$('report').hidden || (G.quiz && G.quiz.on)) return;
@@ -990,17 +1160,22 @@ function begin(id, opts) {
   if (!G.canStart(st2, opts, () => begin(id, opts))) return false;
   leaveTry();
   if (G.demo.on) G.demo.stop();   // a お手本 still under way ends with the stage it belonged to
-  if (st2.choose) opts = { time: $('ftime').value, weather: $('fweather').value };
+  if (st2.choose && !(opts && opts.time)) opts = { time: $('ftime').value, weather: $('fweather').value };
+  G.noGuide = false;
   G.sayClear(); G.sayPause(false);
   resetRules(); stageCar = carId; restartPending = false;
   const s = G.startStage(id, opts); s.opts = opts;
   goal.visible = flag.visible = s.free; if (s.free) newGoal();
-  G.spawnTraffic(st2.where === 'lot' ? 0 : SET.traffic); G.spawnPeds(); G.spawnBikes(); G.env.resetHeadlights();
+  G.spawnTraffic(st2.where === 'lot' || st2.quiet ? 0 : SET.traffic); G.spawnPeds(); G.spawnBikes(); G.env.resetHeadlights();
   $('report').hidden = true; $('lesson').hidden = true;
   // a lesson starts behind its card (goal, why, what is watched); the お手本 drives it once before the player does.
   // An exam has the same card: what it covers, how it goes, what stops it, the record so far
-  if ((st2.kind === 'lesson' || st2.exam) && !(opts && (opts.noIntro || opts.demo)) && !G.dev) { hold(); G.lessonIntro(s); return; }
+  if ((st2.kind === 'lesson' || st2.exam || st2.card) && !(opts && (opts.noIntro || opts.demo)) && !G.dev) { hold(); G.lessonIntro(s); return; }
   if (opts && opts.demo) G.demo.start(s);
+  // (the first three drives on a phone name the pedals in words)
+  if (G.mobile) { const n = G.store.get('pd.touchN', 0); $('touch').classList.toggle('named', n < 3); if (n < 3) G.store.set('pd.touchN', n + 1); }
+  // (a drive about town begins by choosing where to)
+  if (s.free && !G.dev) { chooseDest(true); return true; }
   resume();
   return true;
 }
@@ -1010,7 +1185,7 @@ function leaveTry() {
   if (G.replay && G.replay.on) G.replay.stop(true);
   if (G.quiz) G.quiz.close();
   G.LOT.leave(); fadeN++; $('fade').classList.remove('on');
-  $('report').hidden = true; $('lesson').hidden = true; $('shopDlg').hidden = true;
+  $('report').hidden = true; $('lesson').hidden = true; $('shopDlg').hidden = true; destDlg.hidden = true;
   const rp = $('rreplay'); rp.hidden = true; rp.onclick = null; $('rnext').onclick = $('rretry').onclick = null;
   G.sayClear(); letGo();
 }
@@ -1021,7 +1196,7 @@ G.canStart = (st2, opts, cont) => {
 };
 // a stage waiting behind a card: drawn, standing still, its first words held back
 function hold() { running = G.running = false; letGo(); G.sayPause(true); startEl.style.display = 'none'; $('hud').classList.add('on'); preview.stop(); }
-G.ui = { begin, hold, resume, back, menu: () => { leaveTry(); pause(); go.hidden = true; $('quit').hidden = true; }, paused: b => { running = G.running = !b; if (b) { letGo(); startEl.style.display = 'none'; } } };
+G.ui = { begin, hold, resume, back, menu: () => { leaveTry(); pause(); go.hidden = true; $('quit').hidden = true; $('homeBack').hidden = false; showHome(true); }, paused: b => { running = G.running = !b; if (b) { letGo(); startEl.style.display = 'none'; } } };
 go.addEventListener('click', resume);
 // phones: fullscreen in landscape where the browser allows it (Android); held upright, a short suggestion to turn it
 // ---- offline play (PWA), where the game has its own address: not inside the Claude viewer (it allows no service
@@ -1062,15 +1237,15 @@ const appMode = matchMedia('(display-mode: standalone), (display-mode: fullscree
   }
   // Android / Chrome offer the install; on an iPhone it is Share → Add to Home Screen
   const btn = $('installBtn'); let ask = null;
-  addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; btn.textContent = G.mobile ? L('홈 화면에 추가', 'ホーム画面に追加') : L('앱으로 설치', 'アプリとしてインストール'); btn.hidden = false; });
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); if (window.PD_STORE) return; ask = e; btn.textContent = G.mobile ? L('홈 화면에 추가', 'ホーム画面に追加') : L('앱으로 설치', 'アプリとしてインストール'); btn.hidden = false; });
   btn.addEventListener('click', async () => { if (!ask) return; const a = ask; ask = null; btn.hidden = true; a.prompt(); try { await a.userChoice; } catch (er) { /* dismissed */ } });
   addEventListener('appinstalled', () => { btn.hidden = true; G.toast(L('설치했어요. 오프라인에서도 열 수 있어요', 'インストールしました。オフラインでも開けます'), 'ok'); });
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  $('installNote').hidden = !(ios && !appMode && !framed && location.protocol === 'https:');
+  $('installNote').hidden = !(ios && !appMode && !framed && location.protocol === 'https:' && !window.PD_STORE);
 }
 const fsBtn = $('fsBtn');
-if (fsBtn && G.mobile && document.fullscreenEnabled && !appMode) {   // (an installed game opens full screen already)
-  fsBtn.hidden = false;
+if (fsBtn && G.mobile && document.fullscreenEnabled && !appMode && !window.PD_STORE) {   // (an installed game opens full screen already)
+  fsBtn.hidden = false; $('homeFs').hidden = false; $('homeFs').addEventListener('click', () => fsBtn.click());
   fsBtn.addEventListener('click', () => {
     const lock = () => { try { const o = screen.orientation; if (o && o.lock) o.lock('landscape').catch(() => {}); } catch (e) { /* not allowed here */ } };
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -1087,8 +1262,12 @@ addEventListener('resize', portrait);
 // (what it adds up to, an arrival or a car parked or nothing yet, is worked out from the try itself: modes.js)
 $('quit').addEventListener('click', () => { const m = mode(); if (!m || m.finalizedAt) return; startEl.style.display = 'none'; G.finishStage('quit'); });
 $('helpBtn').addEventListener('click', pause);
-retryBtn.addEventListener('click', () => { G.input = matchMedia('(pointer: coarse)').matches ? 'touch' : G.input; lotRetry(); });
+$('redest').addEventListener('click', () => { startEl.style.display = 'none'; chooseDest(false); });
+retryBtn.addEventListener('click', () => { G.input = matchMedia('(pointer: coarse)').matches ? 'touch' : G.input; const m = mode(); if (m && m.offerRetry && !G.inLotStage()) begin(m.st.id, Object.assign({}, m.opts, { noIntro: true })); else lotRetry(); });
+const layoutClasses = () => { document.body.classList.toggle('hudMin', SET.hud === 'minimal'); document.body.classList.toggle('lefty', !!SET.lefty); document.body.classList.toggle('steerBtns', SET.steerUI === 'buttons'); };
+layoutClasses();
 G.buildSettings($('setform'), key => {
+  if (key === 'hud' || key === 'lefty' || key === 'steerUI') layoutClasses();
   if (key === 'lang') { location.reload(); return; }
   if (key === 'quality') applyQuality(); else if (key === 'fov') resize();
   else if (key === 'brands') renderPicker(); else if (key === 'allOpen') G.renderStages(stageList, s => begin(s.id));
@@ -1152,6 +1331,7 @@ function choose(id, color) {
   swatches.innerHTML = '';
   for (const c of s.colors) { const b = document.createElement('button'); b.className = 'sw'; b.style.background = '#' + c.toString(16).padStart(6, '0'); b.setAttribute('aria-label', L('색상', '色')); b.setAttribute('aria-pressed', c === carColor); b.onclick = () => choose(id, c); swatches.appendChild(b); }
 }
+G.chooseCar = id => choose(id);
 function renderPicker() {
   picker.innerHTML = '';
   for (const id of G.PLAYABLE) {
@@ -1170,7 +1350,7 @@ function step(dt) {
   G.time += dt;
   if (G.demo.on) G.demo.step(dt);   // お手本: the game holds the controls
   G.updateLamps(); G.updatePlayer(dt); G.trains.update(dt); G.updateTraffic(dt); G.updatePeds(dt); G.updateBikes(dt);
-  rules(dt); G.examiner(dt); G.updateHazard(dt, r => r === 'wait' ? good('hz', L('위험 예측 OK — 멈춰서 아이가 다 건널 때까지 기다렸어요', '危険予測OK — 止まって、子どもが渡り終えるまで待てました'))
+  rules(dt); G.examiner(dt); G.updateHazard(dt, r => (G.check && G.check('飛び出しへの対応', r === 'wait' || r === 'stop', { wait: '止まって待てた', stop: '止まれたが早く動いた', slow: '速度を落としただけ', bad: '止まれなかった' }[r] || ''), 0) || r === 'wait' ? good('hz', L('위험 예측 OK — 멈춰서 아이가 다 건널 때까지 기다렸어요', '危険予測OK — 止まって、子どもが渡り終えるまで待てました'))
     : r === 'stop' ? good('hz', L('잘 멈췄어요. 아이가 다 건널 때까지 기다리면 더 좋아요', 'よく止まれました。子どもが渡り終えるまで待つとさらに良いです'))
     : r === 'slow' ? warn('hzslow', L('속도는 줄였어요. 공 뒤에는 아이가 와요 — 멈춰서 기다려요', '速度は落とせました。ボールのあとには子どもが来ます — 止まって待ちましょう'))
     : soft('hazard', L('공이 굴러오면 아이가 따라 나와요. 미리 멈춰요', 'ボールが出てきたら子どもが続きます。手前で止まりましょう')));
@@ -1227,7 +1407,8 @@ function loop(now) {
   { const sn = G.sun, px = Math.round(focus.x / 4) * 4, pz = Math.round(focus.z / 4) * 4, sd = G.env.sunDir || G.sunDir; sn.target.position.set(px, 0, pz); sn.position.set(px + sd.x * 300, sd.y * 300, pz + sd.z * 300); sn.target.updateMatrixWorld(); }
   if (frame % 2 === 0) G.lodUpdate(cam.position);
   if (frame % prof.sEvery === 0) renderer.shadowMap.needsUpdate = true;
-  if (P.view === 0 && running && G.mirrors.length && frame % prof.mEvery === 0) { const mi = G.mirrors[frame % G.mirrors.length]; renderer.setRenderTarget(mi.rt); renderer.render(G.scene, mi.cam); renderer.setRenderTarget(null); }
+  // (the mirrors one a frame in turn; the one on the side the car is turning or signalling to gets every other turn)
+  if (P.view === 0 && running && G.mirrors.length && frame % prof.mEvery === 0) { const side = P.blink || (P.steer > 0.3 ? 1 : P.steer < -0.3 ? -1 : 0), pri = side && G.mirrors.find(m => m.side === -side), k = frame / prof.mEvery | 0, mi = pri && k % 2 ? pri : G.mirrors[k % G.mirrors.length]; renderer.setRenderTarget(mi.rt); renderer.render(G.scene, mi.cam); renderer.setRenderTarget(null); }
   // back monitor in R (not in the exams, where you look for yourself)
   const bc = G.backCam, mon = !!bc && P.view === 0 && P.gear === 'R' && SET.backcam && !(mode() && mode().exam) && !G.camOverride;
   G.guideUpdate(mon); drawNavi(dt, mon); if (mon && (!monWas || frame % 15 === 0)) placeMonitor(); monWas = mon;
@@ -1247,6 +1428,10 @@ function loop(now) {
     }
   } else { dynT = 0; dynN = 0; }
 }
+// (the version this page is, from the offline file list: kept with each exam's record)
+if (/^https?:$/.test(location.protocol)) fetch('sw.js', { cache: 'no-store' }).then(r => r.text()).then(t => { const v = t.match(/VERSION = '([^']+)'/); if (v) G.VERSION = v[1]; }).catch(() => {});
+cv.addEventListener('webglcontextlost', e => { e.preventDefault(); if (running) pause(); G.toast('画面の描画が止まりました。元に戻ると、自動でやり直します', 'warn'); });
+cv.addEventListener('webglcontextrestored', () => { location.reload(); });   // (what is kept is kept at each result: nothing more is lost)
 const boot = () => {
   if (G.dev) G.noDyn = true;   // headless checks: a fixed resolution
   applyQuality(); syncMuteUI(); G.lodUpdate(cam.position); G.bootT = performance.now();
@@ -1255,6 +1440,7 @@ const boot = () => {
   for (const mi of G.mirrors) { renderer.setRenderTarget(mi.rt); renderer.render(G.scene, mi.cam); } renderer.setRenderTarget(null);
   preview.start();
   requestAnimationFrame(loop);
+  showHome(true);
 };
 G.debug = { get score() { return mode() ? mode().score : 100; }, rules, st, newGoal, get route() { return activeRoute(); }, get tgt() { return tgt; }, cam, renderer, begin };
 boot();

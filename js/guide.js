@@ -83,14 +83,18 @@ G.guideUpdate = (mon) => {
   const slow = kmh < (shown ? 22 : 18);
   const where = m && m.st ? m.st.where : '', kind = m && m.st ? m.st.kind : '';
   const wants = set === 'on' || (set === 'auto' && (G.inLotStage() || where === 'course' || kind === 'scene'));
-  const main = !!m && !m.exam && set !== 'off' && dir !== 0 && slow && wants;
+  // (the S字 and the crank fade the lines out over the tries: the corners and the inner rear wheel first, then the
+  // corners' tracks alone, then nothing, so the feel for the car's corners is the driver's own; m.guideLevel 2/1/0)
+  const lvl = m && m.guideLevel;
+  const main = !!m && !m.exam && set !== 'off' && dir !== 0 && slow && wants && lvl !== 0;
   const back = !!mon && set !== 'off' && dir < 0;
   shown = main;
   const mask = (main ? 1 << 3 : 0) | (back ? 1 << 1 : 0);
   group.visible = mask !== 0;
   if (!mask) return;
   // the orange line beside the car would only confuse the back monitor, so it stays in the main view
-  fill.layers.mask = sides.layers.mask = mask; warn.layers.mask = dir < 0 ? mask & (1 << 3) : mask; warn.visible = warn.layers.mask !== 0;
+  fill.layers.mask = sides.layers.mask = mask; warn.layers.mask = dir < 0 ? mask & (1 << 3) : mask; warn.visible = warn.layers.mask !== 0 && lvl !== 1;
+  fill.visible = !(lvl >= 1);
   group.position.set(P.x, 0, P.z); group.rotation.y = P.yaw;
   const delta = P.steer * P.maxSteer, vb = Math.min(7, Math.round(Math.abs(P.v)));
   const k2 = `${dir}|${Math.round(delta * 300)}|${P.id}|${vb}|${G.env.grip}`;

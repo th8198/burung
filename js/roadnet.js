@@ -498,7 +498,7 @@ G.buildNet = function (M) {
       for (const c of ln.next) {
         // (the narrowest back streets, where two cars can hardly pass, only when there is no other good way; a turn
         // sharper than a right angle at a tangled junction hardly ever, one doubling back not at all)
-        const e2 = c.to.e, tight = !e2.course && e2.W < 4.8 ? (big ? 80 : 25) : 0, sharp = c.turn === 'S' || e2.course ? 0 : c.dot < -0.6 ? 90 : c.dot < -0.15 ? 15 : 0;
+        const e2 = c.to.e, tight = !e2.course && e2.W < 4.8 ? (big ? 80 : 25) : 0, sharp = c.turn === 'S' || e2.course ? 0 : c.dot < -0.6 ? 400 : c.dot < -0.15 ? 15 : 0;
         // (and a turn whose line passes so close to a wall or a pole that a car following it would touch it with its
         // inside rear corner: found the first time it is asked for, once the town's solid things exist)
         // (the room either side of the line, to a kerb, a sidewalk or a wall, at its tightest: c.room [left, right]. A car

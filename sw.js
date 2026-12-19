@@ -3,7 +3,7 @@
 // the fonts are kept the first time they load. On localhost (development) the network comes first, so edits
 // show at once and the cache is only the offline copy. Not used inside the Claude viewer (it allows no service
 // workers) nor from a file:// page.
-const VERSION = 'd63102f95d7a';
+const VERSION = '2c8fe8c7769d';
 const FILES = [
   'index.html',
   'manifest.json',
@@ -45,6 +45,7 @@ const FILES = [
   'textures/ground_gravel.jpg',
   'textures/ground_vacant.jpg',
   'textures/gutter.jpg',
+  'textures/home_real.jpg',
   'textures/house_wall.jpg',
   'textures/house_wall_2.jpg',
   'textures/int_dash.jpg',

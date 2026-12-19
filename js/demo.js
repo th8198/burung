@@ -15,7 +15,9 @@ const crankIn = st => st.plan === 'crank' || st.plan === 'exam' || st.plan === '
 const town = st => !!(st && st.no2 && st.where === 'road'), bigForTown = () => !!(G.carSpec && G.carSpec.turn > 4.85);
 const D = G.demo = { on: false, trails: {}, quiet: false,
   can: st => !!(st && (st.no || (town(st) && !bigForTown()) || st.id === 'x1' || st.id === 'g1')) && !(crankIn(st) && NO_CRANK.has(P.id)),
-  tooBig: st => !!(st && ((crankIn(st) && NO_CRANK.has(P.id)) || (town(st) && bigForTown()))) };
+  tooBig: st => !!(st && ((crankIn(st) && NO_CRANK.has(P.id)) || (town(st) && bigForTown()))),
+  // which お手本 a car has, by group (the support table on the このゲームについて tab): only what drives clean
+  support: id => { const c = G.CARS[id] || {}; return { course: true, crank: !NO_CRANK.has(id), town: !(c.turn > 4.85), exam: !NO_CRANK.has(id) }; } };
 let S = null, st = null, view = 0, did = 0;
 const idOf = o => o.__did || (o.__did = ++did);
 const cap = text => { if (S) S.say = 'お手本：' + text; G.say(text); };

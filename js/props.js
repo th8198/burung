@@ -643,4 +643,52 @@ for (const p of M.pois) if (p[0] === 'station') {
   G.station = { x, z, name: p[3] };
 }
 for (const pts of infillPolys) G.solidPoly(pts);
+// ---- the three kinds of place on the way to the supermarket, told apart at a glance: in front of the houses a
+// mailbox on a post or a bicycle left by the gate (residential streets); along the shopping streets an awning over
+// each shop's front (the supermarket's car park has its own guide lines and cart shelter: lot.js)
+{
+  const mail = [], mailRed = [], bike = [], bikeCol = [], awn = [];
+  const box = (w, h, d, x, y, z, yaw, list) => { const g = new T.BoxGeometry(w, h, d); g.rotateY(yaw); g.translate(x, y, z); list.push(G.prep(g)); };
+  for (const ln of net.lanes) {
+    const e = ln.e; if (e.course || e.rank > 3 || ln.k !== ln.n - 1 || ln.len < 30) continue;
+    for (let s = 8 + vary(ln.id, 1, 3) * 20; s < ln.len - 8; s += 26 + vary(ln.id, s, 4) * 18) {
+      const p = G.polyAt(ln.pts, ln.cum, s), [lx, lz] = G.leftOf(p.dx, p.dz), side = (ln.dir > 0 ? e.sw[0] : e.sw[1]) || 0, off = e.lw / 2 + side + 0.55 + (e.W / 2 - Math.abs(ln.u) - e.lw / 2);
+      const x = p.x + lx * off, z = p.z + lz * off, yaw = G.face(p.dx, p.dz), r = vary(x, z, 9);
+      if (r > 0.75 || G.inCourse(x, z, 3)) continue;
+      const loc = net.locate(x, z); if (loc.kind === 'road' || loc.kind === 'junc' || net.nearDrive(x, z, 0.9) || G.hitSolid(x, z, 0.45) || !nearBuilding(x, z, 3.5)) continue;
+      if (r < 0.42) {
+        // a mailbox on its post, by the gate (dark red, grey or white)
+        box(0.06, 1.0, 0.06, x, 0.5, z, yaw, mail); box(0.38, 0.32, 0.24, x, 1.12, z, yaw, r < 0.16 ? mailRed : mail);
+        G.solidCircle(x, z, 0.22);
+      } else {
+        // a bicycle left standing by the gate, along the street
+        const c = Math.cos(yaw), sn = Math.sin(yaw), at = (a, h) => [x - sn * a, h, z - c * a];
+        for (const a of [-0.52, 0.52]) { const g = new T.TorusGeometry(0.32, 0.028, 6, 18); g.rotateY(yaw + PI / 2); g.translate(...at(a, 0.33)); bike.push(G.prep(g)); }
+        const bar = (a0, h0, a1, h1) => { const [x0, y0, z0] = at(a0, h0), [x1, y1, z1] = at(a1, h1), L = Math.hypot(x1 - x0, y1 - y0, z1 - z0), g = new T.CylinderGeometry(0.022, 0.022, L, 5); const m4 = new T.Matrix4().lookAt(new T.Vector3(x0, y0, z0), new T.Vector3(x1, y1, z1), new T.Vector3(0, 1, 0)); g.rotateX(PI / 2); g.applyMatrix4(m4); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); bikeCol.push(G.prep(g)); };
+        bar(-0.52, 0.33, 0, 0.36); bar(0, 0.36, 0.45, 0.8); bar(-0.52, 0.33, -0.15, 0.82); bar(-0.15, 0.82, 0.45, 0.8); bar(0.52, 0.33, 0.45, 0.8); bar(-0.15, 0.82, -0.1, 0.95); bar(0.45, 0.8, 0.42, 1.0);
+        G.solidCircle(x, z, 0.35);
+      }
+    }
+  }
+  // shop fronts: an awning over the side of each shop that faces a street
+  for (const b of blds) {
+    if (b.type !== 'c' || b.skip || b.pts.length < 3) continue;
+    let best = null;
+    for (let i = 0; i < b.pts.length; i++) {
+      const a = b.pts[i], c = b.pts[(i + 1) % b.pts.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 3) continue;
+      const mx = (a[0] + c[0]) / 2, mz = (a[1] + c[1]) / 2; let nx = -(c[1] - a[1]) / L, nz = (c[0] - a[0]) / L;
+      if ((mx - b.c[0]) * nx + (mz - b.c[1]) * nz < 0) { nx = -nx; nz = -nz; }
+      const k = net.locate(mx + nx * 2.5, mz + nz * 2.5).kind; if ((k === 'road' || k === 'walk') && (!best || L > best.L)) best = { mx, mz, nx, nz, L, yaw: Math.atan2(c[0] - a[0], c[1] - a[1]) };
+    }
+    if (!best) continue;
+    const w = Math.min(best.L - 0.6, 9), g = new T.BoxGeometry(w, 0.06, 1.1); g.rotateX(-0.28); g.rotateY(best.yaw + PI / 2); g.translate(best.mx + best.nx * 0.55, 2.75, best.mz + best.nz * 0.55);
+    awn.push(G.prep(g, [0x2f7a52, 0xa8322b, 0x2d4f8f, 0xd2902a][Math.floor(vary(best.mx, best.mz, 7) * 4)]));
+  }
+  if (mail.length) G.chunked(mail, G.std(0x5b5d60, { roughness: 0.55, metalness: 0.3 }), { cast: true });
+  if (mailRed.length) G.chunked(mailRed, G.std(0x8e2a26, { roughness: 0.5, metalness: 0.2 }), { cast: true });
+  if (bike.length) G.chunked(bike, G.std(0x1d1f22, { roughness: 0.7 }), { cast: true });
+  if (bikeCol.length) G.chunked(bikeCol, G.std(0xb9bcc0, { roughness: 0.4, metalness: 0.6 }), { cast: true });
+  if (awn.length) G.chunked(awn, G.std(0xffffff, { vertexColors: true, roughness: 0.8, side: T.DoubleSide }), { cast: true });
+  G.decorCount = { mail: mail.length / 2 + mailRed.length, bike: bike.length / 2, awn: awn.length };
+}
 }

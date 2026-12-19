@@ -16,6 +16,18 @@ const fwd = () => [-Math.sin(P.yaw), -Math.cos(P.yaw)];
 const laneS = ln => { const [fx, fz] = fwd(), la = net.laneAt(P.x, P.z, fx, fz); return la && la.lane === ln ? la.s : null; };
 // the street's left edge from the car's left side (positive: room left)
 const leftRoom = () => { const [fx, fz] = fwd(), la = net.laneAt(P.x, P.z, fx, fz); if (!la || !la.lane) return null; const e = la.lane.e, u = la.loc.u * (la.lane.dir > 0 ? 1 : -1); return e.W / 2 - u - P.W / 2; };
+// what the driver had to look for: where it first came into view (within 30 m of the car), and the last point the car
+// could still stop with room (stopping distance at about 0.3 G, plus 2 m); told on the result
+function watch(S, sc, who, dist, what, where) {
+  if (!who || dist <= 0) return;
+  const d = Math.hypot(who.x - P.x, who.z - P.z);
+  if (!sc.seen && d < 30) sc.seen = { d: dist, t: S.t };
+  if (sc.seen && dist > P.v * P.v / 6 + 2) sc.safe = dist;
+  if (sc.seen && !sc.noted && dist < 1) { sc.noted = true; (S.notes = S.notes || []).push({ t: `${what}が見えた位置`, tip: `${what}が見え始めたのは${where}の約${Math.round(sc.seen.d)}m手前。余裕をもって止まれたのは約${Math.round(sc.safe || 0)}m手前まででした` }); }
+}
+// the faint mark where there is room to wait (m1, first variant): hidden until a scene shows it
+const mark = new THREE.Mesh(G.flat(1.0, 7), new THREE.MeshBasicMaterial({ color: 0x22e08a, transparent: true, opacity: 0.28, depthWrite: false })); mark.visible = false; mark.renderOrder = 2; G.scene.add(mark);
+G.sceneReset = () => { mark.visible = false; };
 // other traffic near a place is sent elsewhere so the scene is not crowded out
 const clearNear = (x, z, r, keep) => { for (const n of G.npcs) if (n !== keep && hyp(n.x - x, n.z - z) < r) G.npcAway(n); };
 
@@ -33,10 +45,14 @@ const SCENES = G.SCENES = {
       const ln = nearest(ok(4.6).filter(hasHouses)) || nearest(ok(5.2).filter(hasHouses)) || nearest(ok(4.6)) || nearest(ok(5.2));
       if (!ln) return null;
       startOn(ln, 7);
-      S.sc = { ln, opp: ln.dir > 0 ? ln.e.lanesB[0] : ln.e.lanesF[0], car: null, phase: 0, maxKmh: 0, minGap: 9, waited: false, done: false };
+      S.sc = { ln, opp: ln.dir > 0 ? ln.e.lanesB[0] : ln.e.lanesF[0], car: null, phase: 0, maxKmh: 0, minGap: 9, waited: false, done: false, still: 0 };
+      // a different situation each time: first a faint mark where there is room to wait, then none, then the other
+      // car giving way first (so that stopping every time is not the only thing learnt)
+      const v = S.sc.variant = ['mark', 'none', 'they'][G.runsOf ? G.runsOf('m1') % 3 : 0];
+      if (v === 'mark') { const p = G.polyAt(ln.pts, ln.cum, 34), [lx, lz] = G.leftOf(p.dx, p.dz), off = ln.e.lw / 2 - 0.5; mark.position.set(p.x + lx * off, 0.03, p.z + lz * off); mark.rotation.y = G.face(p.dx, p.dz); mark.visible = true; }
       return [{ t: 'start' }, { t: 'scene', say: L('좁은 길이에요. 맞은편에서 차가 와요. 왼쪽으로 붙고, 천천히 지나가거나 멈춰서 먼저 보내요', '狭い道です。向こうから車が来ます。左に寄せて、ゆっくりすれ違うか、止まって先に通しましょう') }, { t: 'curbstop' }];
     },
-    update(S) {
+    update(S, dt = 1 / 30) {
       const sc = S.sc, [fx, fz] = fwd();
       if (!sc.car) {
         // the oncoming car waits at the far end until we are on our way (on a sub-4.3 m lane, pick a compact/kei traffic car so two cars can physically pass)
@@ -47,6 +63,19 @@ const SCENES = G.SCENES = {
         G.npcPlace(n, sc.opp, Math.max(2, sc.opp.len - 7 - 62), 0); n.cap = 0; sc.car = n; return;
       }
       const o = sc.car; if (sc.phase === 0 && P.v > 1) { o.cap = 5; sc.phase = 1; }
+      if (sc.phase === 1) {
+        const rx0 = o.x - P.x, rz0 = o.z - P.z, al0 = rx0 * fx + rz0 * fz;
+        // the other car gives way: it keeps to its edge and stops while the player comes by
+        if (sc.variant === 'they' && al0 > 0 && al0 < 36 && !sc.theyStop) { sc.theyStop = true; o.cap = 0; G.modeSay('対向車が左に寄せて止まってくれました。ゆっくりすれ違いましょう', true); }
+        if (sc.theyStop && Math.abs(P.v) < 0.1 && al0 > 0) { sc.still += dt; if (sc.still > 4 && !sc.nudged) { sc.nudged = true; G.modeSay('対向車は止まって待っています。左に寄せたまま、ゆっくり進みましょう', true); } }
+        // both standing: the one that can go safely goes (the other car if the player is at the edge, else a flash of its
+        // lights to say "after you"); still stuck after 10 s, the scene can be started again. Waiting is never a fault
+        if (al0 > 0 && al0 < 30 && Math.abs(P.v) < 0.1 && Math.abs(o.v) < 0.1 && !sc.theyStop) {
+          sc.still += dt;
+          if (sc.still > 4 && !sc.nudged) { sc.nudged = true; const r = leftRoom(); if (r !== null && r < 0.7) { o.cap = 2; G.modeSay('左に寄せて待っているので、対向車が先に動きます', true); } else G.modeSay('対向車がパッシングしました。「お先にどうぞ」の合図です。左に寄せて、ゆっくり進みましょう', true); }
+          if (sc.still > 10 && !S.offerRetry) { S.offerRetry = true; G.modeSay('動けないときは、右上のボタンでこの場面をやり直せます'); }
+        } else sc.still = 0;
+      }
       if (sc.phase !== 1 && sc.phase !== 2) return;
       const rx = o.x - P.x, rz = o.z - P.z, al = rx * fx + rz * fz, lat = Math.abs(rx * fz - rz * fx), half = (o.len + P.len) / 2;
       // stopping close to the left edge while it comes on is the textbook way to give way
@@ -61,7 +90,7 @@ const SCENES = G.SCENES = {
       if (Math.abs(al) < half + 0.5) { sc.maxKmh = Math.max(sc.maxKmh, Math.abs(P.v) * 3.6); const g = lat - (o.W + P.W) / 2; if (g < sc.minGap) { sc.minGap = g; sc.dbg = { npcLat: +o.lat.toFixed(2), npcLatT: +o.latT.toFixed(2), myLeftRoom: +(leftRoom() || 0).toFixed(2), npcW: o.W, al: +al.toFixed(1) }; } }
       if (hyp(rx, rz) < half + 1 && P.hitV > 0) sc.hit = true;
       if (sc.phase === 1 && (al < -half - 1 || hyp(rx, rz) > 140)) {
-        sc.phase = 3; sc.done = true; o.cap = undefined;
+        sc.phase = 3; sc.done = true; o.cap = undefined; mark.visible = false;
         if (sc.minGap > 8) return;   // it went elsewhere: nothing to judge
         const bad = [o.gaveWay === P && 'passleft', sc.maxKmh > 15 && 'passfast', sc.minGap < 0.3 && 'passgap'].filter(Boolean);
         for (const k of bad) G.pen(k);
@@ -80,11 +109,29 @@ const SCENES = G.SCENES = {
       const ln = nearest(cands); if (!ln) return null;
       startOn(ln, ln.len - 64);
       const turn = ln.next.find(c => c.turn === 'L' && c.to.len >= 30);
+      if (S.st.scene === 'bike') { const e = G.polyAt(ln.pts, ln.cum, ln.len); clearNear(e.x, e.z, 70); }
       S.sc = { ln, turn, bike: null, phase: 0, done: false };
+      // by tries: the bicycle coming up from behind, no bicycle at all, a bicycle already beside the car
+      S.sc.variant = S.st.scene === 'bike' ? ['behind', 'none', 'beside'][G.runsOf ? G.runsOf(S.st.id) % 3 : 0] : 'behind';
       return [{ t: 'start' }, { t: 'drive', to: turn.to, say: L('다음 교차로를 좌회전해요. 왼쪽 뒤에서 자전거가 올 수 있어요. 거울과 눈으로 확인해요', '次の交差点を左折します。左後ろから自転車が来るかもしれません。ミラーと目で確かめましょう') }, { t: 'curbstop' }];
     },
     update(S) {
       const sc = S.sc, ln = sc.ln;
+      if (sc.variant === 'none') {
+        // nobody coming: the look is still the thing (and nothing is said about someone missed)
+        const s0 = laneS(ln), out = s0 === null ? P.loc && P.loc.kind === 'junc' : s0 + P.len / 2 > ln.len + 0.5;
+        if (!sc.done && out) { sc.done = true; if (G.time - G.looks.left < 6) G.good('makiok', '自転車はいませんでしたが、左後ろを確かめてから左折できました'); }
+        return;
+      }
+      if (sc.bike) watch(S, sc, sc.bike, ln.len - ((laneS(ln) ?? ln.len) + P.len / 2), '自転車', '曲がり角');
+      if (!sc.bike && sc.variant === 'beside') {
+        // already beside the car: it sets off with it and keeps level
+        if (P.v < 0.5) return;
+        const b = G.bikes[0], s0 = laneS(ln); if (!b || s0 === null) return;
+        G.bikePlace(b, ln, Math.max(0, s0 - 1.5), P.v); b.go = 'S'; sc.phase = 1;
+        b.pace = bb => (bb.el === ln && laneS(ln) !== null ? Math.max(2.2, P.v + 0.15) : 4.6);
+        sc.bike = b; return;
+      }
       if (!sc.bike) {
         const b = G.bikes[0]; if (!b) return;
         G.bikePlace(b, ln, Math.max(0, ln.len - 64 - 12), 0); b.go = 'S';
@@ -127,6 +174,8 @@ const SCENES = G.SCENES = {
       startOn(ln, ln.len - 56);
       const go = ln.next.find(c => c.turn === 'S');
       S.sc = { ln, go, ped: null, done: false };
+      // by tries: someone waiting at the kerb, someone already crossing, someone stepping out from behind the corner
+      S.sc.variant = ['wait', 'crossing', 'hidden'][G.runsOf ? G.runsOf(S.st.id) % 3 : 0];
       return [{ t: 'start' }, { t: 'drive', to: go.to, say: L('이 앞에 신호 없는 횡단보도가 있어요. 건너려는 사람이 있으면 멈춰서 먼저 보내요', 'この先に信号のない横断歩道があります。渡ろうとしている人がいたら止まって先に渡ってもらいます') }, { t: 'curbstop' }];
     },
     update(S) {
@@ -134,9 +183,16 @@ const SCENES = G.SCENES = {
       if (!sc.ped) {
         // an adult on the left kerb (the side the car comes along), not a child
         const p = G.peds.find(q => !q.kid && !q.dash); if (!p) return;
-        G.pedWaitAt(p, ln.e, ln.dir > 0 ? 1 : -1, ln.to, ln.end); p.hold = true; sc.ped = p; return;
+        G.pedWaitAt(p, ln.e, ln.dir > 0 ? 1 : -1, ln.to, ln.end); p.hold = true; sc.ped = p;
+        // (hidden: kept back behind the building line until the car is near)
+        if (sc.variant === 'hidden') { const a = p.wps[0], b = p.wps[1], dx = a[0] - b[0], dz = a[1] - b[1], d = Math.hypot(dx, dz) || 1; sc.kerb = [p.x, p.z]; p.x += dx / d * 4; p.z += dz / d * 4; }
+        return;
       }
-      const s0 = laneS(ln); if (sc.ped.hold && s0 !== null && ln.len - s0 < 22) sc.ped.hold = false;
+      const s0 = laneS(ln), toCw = s0 === null ? 0 : ln.e.mlen - 4.6 - (s0 + P.len / 2);
+      if (sc.variant === 'crossing' && sc.ped.hold && s0 !== null && ln.len - s0 < 48) { sc.ped.hold = false; sc.ped.waitT = 16; }
+      if (sc.variant === 'hidden' && sc.kerb && s0 !== null && ln.len - s0 < 27) { [sc.ped.x, sc.ped.z] = sc.kerb; sc.kerb = null; sc.ped.hold = false; sc.ped.waitT = 16; }
+      if (!sc.kerb) watch(S, sc, sc.ped, toCw, '歩行者', '横断歩道');
+      if (sc.ped.hold && s0 !== null && ln.len - s0 < 22) sc.ped.hold = false;
       // the car has stopped for them: they go (instead of waiting for every other car round the junction too)
       if (!sc.ped.hold && sc.ped.wi === 1 && !sc.ped.crossing && s0 !== null && ln.len - s0 < 22 && Math.abs(P.v) < 0.3) sc.ped.waitT = 16;
       // the rules judge it (横断歩行者妨害, or "let them cross"); the scene is over once the car is past
@@ -147,16 +203,67 @@ const SCENES = G.SCENES = {
   // ---- スーパーまで: from home to the supermarket, then back into a bay in its car park
   market: {
     setup(S) {
-      // the street that leaves the map on the east, nearest the car park
-      const O = G.LOT.origin, exits = net.lanes.filter(l => l.exit && !l.e.course && l.len > 30 && l.pts[l.pts.length - 1][0] > G.HX - 40 && G.polyAt(l.pts, l.cum, l.len).dx > 0.5);
-      const ln = exits.map(l => [Math.abs(l.pts[l.pts.length - 1][1] - O.z), l]).sort((a, b) => a[0] - b[0]).map(x => x[1])[0]; if (!ln) return null;
+      const ln = marketExit(); if (!ln) return null;
       G.spawn();
       S.sc = { ln, done: false };
+      // the way there, for the card (how far) and for the one task on it: the first time a crosswalk without signals
+      // with someone waiting, then by turns a bicycle coming up on the left before a left turn (never both at once)
+      const la = net.laneAt(P.x, P.z, ...fwd()), route = la && la.lane && net.route(la.lane, ln);
+      S.sc.km = route ? route.reduce((a, l) => a + l.len, 0) / 1000 : 0;
+      const runs = G.tripRuns ? G.tripRuns('m4') : 0;
+      // the people on the way, one kind at a time and told beforehand: a crosswalk without signals where someone
+      // waits, or else on the longest quiet street (no signal or stop, 120 m or more, past the first 100 m) a ball and
+      // a child the first time, then by turns a bicycle riding ahead to pass with room
+      const at = i => route.slice(0, i).reduce((a, q) => a + q.len, 0);
+      const cw = route && route.find((l, i) => i > 0 && l.end && l.end.cross && !l.to.sig && !l.e.course && at(i) > 80);
+      const quiet = route && route.filter((l, i) => !l.ctrl && l.len >= 120 && at(i) > 100 && !l.e.course).sort((a, b) => b.len - a.len)[0];
+      if (cw && runs % 2 === 0) { S.xlanes = [cw]; S.goalTask = '途中の信号のない横断歩道で、渡ろうとする人に先を譲ります'; }
+      else if (quiet && runs % 2 === 0) { S.sc.people = { ln: quiet, k: 'ball' }; S.goalTask = '住宅街の道で、子どもが飛び出してきても止まれる速さで走ります'; }
+      else if (quiet) { S.sc.people = { ln: quiet, k: 'bike' }; S.goalTask = '前を走る自転車は、横を1m以上あけて追い越すか、後ろについて待ちます'; }
+      else S.goalTask = '曲がる30m手前で合図を出し、スーパーまで安全に走ります';
+      S.goalText = `スーパーまで約${S.sc.km.toFixed(1)}km。駐車場ではバックで枠に入れます`;
       return [{ t: 'start' }, { t: 'drive', to: ln, say: L('집에서 마트까지 운전해요. 안내를 따라가요', '家からスーパーまで運転します。案内に従って走りましょう') }, { t: 'market' }];
+    },
+    update(S) {
+      const pp = S.sc.people; if (!pp || S.inLot || pp.done) return;
+      const s = laneS(pp.ln); if (s === null) return;
+      const front = s + P.len / 2;
+      if (!pp.told) { pp.told = true; G.modeSay(pp.k === 'ball' ? 'この先は住宅街です。子どもが出てくるかもしれません。すぐ止まれる速さで走りましょう' : 'この先、前を自転車が走っています。横を1m以上あけるか、後ろについて待ちましょう', true); }
+      if (pp.k === 'ball' && front > 18 && P.v > 2) { pp.done = true; G.hazardAt(pp.ln, Math.min(pp.ln.len - 8, front + 28)); }
+      if (pp.k === 'bike' && front > 6) {
+        pp.done = true; const b = G.bikes[0];
+        if (b) { G.bikePlace(b, pp.ln, Math.min(pp.ln.len - 30, front + 35), 0); b.go = 'S'; b.pace = bb => (bb.el === pp.ln ? 3.6 : bb.sp); }
+      }
+    }
+  },
+  // ---- the way home at dusk: from the supermarket's street back to the street the drive to it began on, as long as
+  // the map has a way back (checked before it is offered: G.SCENES.home.ok())
+  home: {
+    ok() { if (this.ok_ === undefined) { const w = homeWay(); this.ok_ = !!(w && w.route); } return this.ok_; },
+    setup(S) {
+      const w = homeWay(); if (!w || !w.route) return null;
+      startOn(w.from, 6);
+      S.sc = { done: false, home: w.home };
+      S.goalText = `家まで約${(w.route.reduce((a, l) => a + l.len, 0) / 1000).toFixed(1)}km。夕方は早めにライトを確かめ、家の前の道で左に寄せて止めます`;
+      return [{ t: 'start' }, { t: 'drive', to: w.home, say: '夕方の道を家まで帰ります。まぶしさと、暗くなりかけた歩道の人に気をつけましょう' }, { t: 'curbstop' }];
     },
     update() {}
   }
 };
+// the street that leaves the map on the east, nearest the car park (the drive to the supermarket ends there)
+function marketExit() {
+  const O = G.LOT.origin, exits = net.lanes.filter(l => l.exit && !l.e.course && l.len > 30 && l.pts[l.pts.length - 1][0] > G.HX - 40 && G.polyAt(l.pts, l.cum, l.len).dx > 0.5);
+  return exits.map(l => [Math.abs(l.pts[l.pts.length - 1][1] - O.z), l]).sort((a, b) => a[0] - b[0]).map(x => x[1])[0] || null;
+}
+// the way back: the same street the other way, to the home street (where G.spawn parks the car)
+function homeWay() {
+  const ex = marketExit(); if (!ex) return null;
+  const from = ex.dir > 0 ? ex.e.lanesB[0] : ex.e.lanesF[0]; if (!from) return null;
+  // (G.spawn finds the home street by placing the car there: put everything back as it was)
+  const keep = {}; for (const k of ['x', 'z', 'yaw', 'v', 'steer', 'thr', 'brk', 'brkHold', 'emerg', 'glanceT', 'gear', 'pbrake', 'blink', 'hazard', 'spawnLane']) keep[k] = P[k];
+  G.spawn(); const home = P.spawnLane; Object.assign(P, keep);
+  return { from, home, route: home && net.route(from, home) };
+}
 
 // ---- 危険予測 (the second-stage lesson): three short scenes one after another, each stopped just before its
 // dangerous moment with a question (quiz.js), then driven: a ball and then a child on a narrow street, someone waiting
@@ -231,6 +338,7 @@ const HZT = G.HZT = {
         sc.judged = true; const b = sc.bike; b.pace = null;
         const fxp = P.x + fx * P.len / 2, fzp = P.z + fz * P.len / 2, alB = (b.x - fxp) * fx + (b.z - fzp) * fz;
         const stillComing = (b.el === sc.ln && b.s < sc.ln.len - 0.5) || (b.el && b.el.conn && b.el.from === sc.ln && b.s < 3);
+        if (G.check && alB > -9) G.check('左折の巻き込み確認（自転車）', !stillComing, stillComing ? '自転車より先に曲がった' : '先に行かせた');
         if (stillComing && alB > -9) G.pen('makikomi'); else if (alB > -9) G.good('makiok', '自転車を先に行かせてから左折できました');
       }
     }

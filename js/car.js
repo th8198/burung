@@ -477,7 +477,7 @@ G.updatePlayer = dt => {
   P.glanceT = Math.max(0, P.glanceT - dt);
   const side = k.KeyZ && !k.KeyC ? 1 : k.KeyC && !k.KeyZ ? -1 : (k.KeyZ && k.KeyC) || P.glanceT > 0 ? P.glanceDir : 0;
   const tgt = side * 1.25 + P.mlook + (pad && pad.look ? pad.look * 1.6 : 0);
-  P.look += (tgt - P.look) * Math.min(1, dt * 8);
+  P.look += (tgt - P.look) * (set.inertia === false ? 1 : Math.min(1, dt * 8));   // (視点をなめらかに off: at once)
   const calm = 1 - (set.shake ?? 0.7);   // the part of the body's bounce the eye is spared
   G.eye.rotation.set(-0.04 + (set.pitch || 0) - calm * B.p, P.look, calm * B.r, 'YXZ');
   if (G.eyeBase) G.eye.position.set(G.eyeBase[0], G.eyeBase[1] + (set.seatY || 0) - calm * B.y, G.eyeBase[2] + (set.seatZ || 0));

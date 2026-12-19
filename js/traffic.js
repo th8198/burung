@@ -118,8 +118,8 @@ function spawnOne(n, near) {
     return !npcs.some(o => o !== n && hyp(o.x - p.x, o.z - p.z) < 16);
   });
   if (!spot) return false;
-  if (n.m) G.scene.remove(n.m.g);
-  const id = pickType(); n.m = G.buildCar(id, colorFor(id)); n.len = n.m.len; n.W = n.m.W;
+  dropModel(n.m);
+  const id = pickType(); n.m = takeModel(id, colorFor(id)); n.len = n.m.len; n.W = n.m.W;
   n.vf = 0.85 + R() * 0.2; n.v = 0; n.ghost = 0; n.stuck = 0; n.pri = R(); n.cap = undefined; n.gaveWay = null;
   place(n, spot.ln, spot.s); n.v = Math.min(8, spot.ln.limit / 3.6 * 0.6);
   return true;
@@ -127,8 +127,13 @@ function spawnOne(n, near) {
 // scenes put a car where they need it (and send the others in the way elsewhere)
 G.npcPlace = (n, ln, s, v = 0) => { place(n, ln, s); n.v = v; n.ghost = 0; n.stuck = 0; n.gaveWay = null; pose(n); };
 G.npcAway = n => spawnOne(n, false);
+// car models kept for reuse: building one makes new geometry, so a model taken off the street waits here for the
+// next car of the same kind and colour (a few of each), instead of new ones piling up over a long session
+const modelPool = new Map();
+function takeModel(id, col) { const k = id + '|' + col, list = modelPool.get(k); if (list && list.length) { const m = list.pop(); G.scene.add(m.g); return m; } const m = G.buildCar(id, col); m.poolKey = k; return m; }
+function dropModel(m) { if (!m) return; G.scene.remove(m.g); const l = modelPool.get(m.poolKey) || []; if (m.poolKey && l.length < 6) { l.push(m); modelPool.set(m.poolKey, l); } }
 G.spawnTraffic = count => {
-  for (const n of npcs) G.scene.remove(n.m.g);
+  for (const n of npcs) dropModel(n.m);
   npcs.length = 0;
   for (let k = 0; k < count; k++) { const n = { npc: true }; if (spawnOne(n, true)) npcs.push(n); }
 };
@@ -257,6 +262,7 @@ G.updateTraffic = dt => {
     const sc = scan(n);
     const a0 = 1.6, b0 = 3;
     let acc = a0 * (1 - Math.pow(n.v / Math.max(0.5, v0), 4));
+    if (v0 < 0.05) acc = Math.min(acc, -3 * Math.min(1, n.v / 0.5));   // (told to stop: it stops, rather than creeping at 0.5 m/s)
     if (sc.gap < 1e8) { const ss = 1.8 + Math.max(0, n.v * 1.2 + n.v * (n.v - sc.vl) / (2 * Math.sqrt(a0 * b0))); acc -= a0 * (ss / Math.max(0.1, sc.gap)) ** 2; }
     acc = Math.max(-8, acc); n.acc = acc;
     // the player in the way made this car brake: main.js decides whether the player should have given way

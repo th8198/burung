@@ -487,8 +487,14 @@ function geoms(id) {
 G.carGeoms = geoms;
 G.smoothNormals = smoothNormals;
 
+// the glass: dark, but never a flat black hole: the sky shows in the glass that faces up (the windscreen, the rear
+// window) and fades toward the bottom of the side windows, as a real car's glass reflects the sky above it
+const glassMat = new T.MeshPhysicalMaterial({ color: G.C(0x0c151e), roughness: 0.06, metalness: 0.08, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 2.3 });
+glassMat.onBeforeCompile = sh => {
+  sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  { float up = clamp(normal.y * 0.85 + 0.3, 0.0, 1.0); totalEmissiveRadiance += vec3(0.085, 0.11, 0.145) * up * up; }');
+};
 const M = {
-  glass: new T.MeshPhysicalMaterial({ color: G.C(0x0c151e), roughness: 0.06, metalness: 0.08, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.85 }),
+  glass: glassMat,
   trim: G.std(0x181a1d, { roughness: 0.68, envMapIntensity: 0.6 }),
   tyre: G.std(0x191a1c, { roughness: 0.88, envMapIntensity: 0.45 }), rim: G.std(0xd4d8dc, { metalness: 0.88, roughness: 0.22, envMapIntensity: 1.45 }), hub: G.std(0x3a3e42, { metalness: 0.6, roughness: 0.42 }),
   head: new T.MeshPhysicalMaterial({ color: G.C(0xf8f6ef), emissive: G.C(0x6a6658), roughness: 0.06, metalness: 0.25, clearcoat: 1, envMapIntensity: 1.8 }),

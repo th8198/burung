@@ -1,6 +1,7 @@
 // リプレイ: after a drive the car goes round again, seen from above at double speed, stopping at each mistake with
 // what it was and what the exam would take off. The お手本's line, when it was watched, lies in blue beside the
-// player's own in orange. Only the car moves: the recording (modes.js, ten poses a second) holds nothing else.
+// player's own in orange. The recording (modes.js) holds the car's poses; around each mistake it holds the people,
+// bicycles and cars near it too, which show as markers while that part plays.
 {
 const T = THREE, P = G.player, $ = id => document.getElementById(id);
 const R = G.replay = { on: false, speed: 2 };
@@ -29,7 +30,18 @@ function pin(x, z, color) {
 }
 function clear() { for (const o of [...group.children]) { group.remove(o); o.geometry.dispose(); o.material.dispose(); } }
 // the car at the recording's time t
+// the people, bicycles and cars recorded around a mistake (modes.js clips), as markers while it plays
+const who = [];
+const whoMat = { p: new T.MeshBasicMaterial({ color: 0xffd400 }), b: new T.MeshBasicMaterial({ color: 0x22e08a }), c: new T.MeshBasicMaterial({ color: 0xff6b5b }) };
+function showWho() {
+  let fr = null;
+  for (const c of (s && s.clips) || []) if (t >= c.t0 && t <= c.t1) for (const f of c.frames) if (!fr || Math.abs(f[0] - t) < Math.abs(fr[0] - t)) fr = f;
+  const list = fr && Math.abs(fr[0] - t) < 0.8 ? fr[1] : [];
+  while (who.length < list.length) { const mk = new T.Mesh(new T.CylinderGeometry(0.45, 0.45, 1.6, 10), whoMat.p); G.scene.add(mk); who.push(mk); }
+  who.forEach((mk, k) => { const w = list[k]; mk.visible = !!w && R.on; if (!w) return; mk.material = whoMat[w[0]] || whoMat.p; mk.position.set(w[1], 0.8, w[2]); mk.scale.set(w[0] === 'c' ? 2.2 : 1, 1, w[0] === 'c' ? 2.2 : 1); });
+}
 function place() {
+  showWho();
   const a = rec[i], b = rec[Math.min(i + 1, rec.length - 1)], f = b[0] > a[0] ? Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0]))) : 0;
   P.x = a[1] + (b[1] - a[1]) * f; P.z = a[2] + (b[2] - a[2]) * f;
   const dy = Math.atan2(Math.sin(b[3] - a[3]), Math.cos(b[3] - a[3])); P.yaw = a[3] + dy * f;
@@ -83,7 +95,7 @@ R.tick = real => {
 // (quiet: a new stage or the menu takes over, so no way back to the results it came from)
 R.stop = quiet => {
   if (!R.on) return;
-  R.on = false; G.camOverride = null; clear(); $('rpbar').hidden = true; document.body.classList.remove('replaying');
+  R.on = false; G.camOverride = null; clear(); for (const mk of who) mk.visible = false; $('rpbar').hidden = true; document.body.classList.remove('replaying');
   Object.assign(P, { x: saved.x, z: saved.z, yaw: saved.yaw, v: saved.v, blink: saved.blink, steer: saved.steer, view: saved.view });
   G.car.position.set(P.x, 0, P.z); G.car.rotation.set(0, P.yaw, 0, 'YXZ'); s.say = saved.say;
   G.ui.paused(true);
