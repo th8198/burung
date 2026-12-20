@@ -100,6 +100,9 @@ G.setPlayerCar = (id, color) => {
   const shared = new Set(); model.g.traverse(o => { if (o.geometry) shared.add(o.geometry); });   // body parts are cached for traffic too
   const car = G.car = model.g; G.carSpec = s; G.carModel = model;
   P.id = id; P.len = s.L; P.W = s.W;
+  // (the Jimny's spare wheel stands 22 cm behind its back door: what touches walls, the sensors and the bay lines
+  // reach that far too, as one sees it)
+  P.rearX = s.spare ? 0.22 : 0;
   // physics from the spec, power and mass for acceleration, and the steering lock from the turning circle: the
   // catalogue's minimum turning radius is the circle of the outer front wheel at full lock, and the turn is
   // about a centre in line with the rear axle, whose middle runs wheelbase / tan(lock) from it
@@ -434,10 +437,10 @@ G.updatePlayer = dt => {
   // where and with what is kept for the feedback, then the car is put back
   P.hitV = 0; P.wall = false;
   if (Math.abs(P.v) > 0.01 || Math.abs(yr) > 0) {
-    const hw = P.W / 2, hl = P.len / 2, c = G.carContact(P.x, P.z, P.yaw, hw, hl);
+    const c = G.carContact(...G.carBox()), rx = (P.rearX || 0) / 2;
     if (c && c.d <= 0) {
-      const was = G.carContact(ox, oz, oy, hw, hl);   // already touching before this step: only moving further in counts
-      if (!was || was.d > 0 || c.d < was.d - 1e-4) { P.wall = true; P.contact = { x: c.x, z: c.z, lx: c.lx, lz: c.lz, olx: c.olx, olz: c.olz, kind: c.kind, it: c.it, pose: [P.x, P.z, P.yaw], v: P.v, t: G.time }; }
+      const was = G.carContact(...G.carBox(ox, oz, oy));   // already touching before this step: only moving further in counts
+      if (!was || was.d > 0 || c.d < was.d - 1e-4) { P.wall = true; P.contact = { x: c.x, z: c.z, lx: c.lx, lz: c.lz + rx, olx: c.olx, olz: c.olz + rx, kind: c.kind, it: c.it, pose: [P.x, P.z, P.yaw], v: P.v, t: G.time }; }
     }
   }
   if (P.wall) { P.hitV = Math.abs(P.v); P.x = ox; P.z = oz; P.yaw = oy; P.v = -P.v * 0.2; }

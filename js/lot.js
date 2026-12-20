@@ -275,10 +275,11 @@ const sideName = (side, kind) => {
 };
 lot.sideName = sideName;
 const sideOf = g => { const ex = Math.abs(g.olx) - P.W / 2, ez = Math.abs(g.olz) - P.len / 2; return ex > ez ? (g.olx < 0 ? 'left' : 'right') : (g.olz < 0 ? 'front' : 'rear'); };
-function gapTo(poly) { const g = G.boxGap(P.x, P.z, P.yaw, P.W / 2, P.len / 2, poly); if (g) g.side = sideOf(g); return g; }
+function gapTo(poly) { const g = G.boxGap(...G.carBox(), poly); if (g) { g.lz += (P.rearX || 0) / 2; g.olz += (P.rearX || 0) / 2; g.side = sideOf(g); } return g; }
 // the part of the car at a point of its outline (lx to the right, lz to the back)
 const partName = (lx, lz) => {
   const hw = P.W / 2, hl = P.len / 2, lr = lx < 0 ? L('왼쪽', '左') : L('오른쪽', '右'), fb = lz < 0 ? L('앞', '前') : L('뒤', '後ろ');
+  if (P.rearX && lz > hl + 0.02) return L('뒤 스페어타이어', '背面のスペアタイヤ');
   if (Math.abs(lx) > hw - 0.3 && Math.abs(lz) > hl - 0.45) return L(`${lr} ${fb} 모서리`, `${lr}${fb}の角`);
   if (Math.abs(lz) > hl - 0.45) return L(`${fb} 범퍼`, `${fb}バンパー`);
   if (Math.abs(lz) > hl * 0.45) return L(`${lr} ${fb} 펜더`, `${lr}${fb}フェンダー`);

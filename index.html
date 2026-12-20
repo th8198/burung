@@ -483,7 +483,7 @@ body.chase #hint{bottom:auto;top:96px}body.hudMin #hint .kb{display:none}
     <div class="hhead"><span class="hlogo"><i class="wakaba-ico"></i>ペーパードライバー練習</span><span class="hsub">府中の実際の道</span><button type="button" class="hicon" id="homeFs" hidden aria-label="全画面で遊ぶ">⛶</button><button type="button" class="hicon" id="homeSet" aria-label="設定">⚙</button></div>
     <section class="today"><p class="lstep">今日の練習</p><h2 id="todayName"></h2><p id="todayWhy"></p><div class="trow"><button class="go" id="todayGo">はじめる</button><button type="button" class="tlink" id="todayOther">ほかの練習にする</button></div></section>
     <div class="quick"><button type="button" class="qbtn" id="qPark"><b>駐車だけ</b><small>スーパーでバック駐車</small></button><button type="button" class="qbtn" id="qFree"><b>自由に走る</b><small>府中の道を好きに</small></button><button type="button" class="qbtn" id="qMenu"><b>メニュー</b><small>車・教習・検定・図鑑</small></button></div>
-    <p class="hnote">練習用のゲームです。合格を保証するものではありません。地図 © OpenStreetMap contributors (ODbL)</p>
+    <p class="hnote">練習用のゲームです。合格を保証するものではありません。運転中は使用しないでください。地図 © OpenStreetMap contributors (ODbL)</p>
   </div>
   <div class="card">
     <div class="garage">
@@ -533,6 +533,8 @@ body.chase #hint{bottom:auto;top:96px}body.hudMin #hint .kb{display:none}
       <!-- what the game is and is not, what the scoring follows, the map data and its licence, the cars, what it uses -->
       <div id="about" hidden>
         <div class="steps" id="supportTbl"></div>
+        <div class="steps"><b>使うときの注意</b> 本作は運転練習用のシミュレーションです。実際の道路や試験内容とは異なる場合があります。運転中は使用しないでください。</div>
+        <div class="steps"><b>お問い合わせのとき</b> 不具合をお知らせいただくときは、このボタンでコピーした情報を添えてください。版・端末・ステージと直前の操作の流れだけで、記録や個人の情報は含みません。<br><button class="go alt" id="supportCopy" type="button" style="margin-top:8px">問い合わせ用の情報をコピー</button></div>
         <div class="steps"><b>このゲームについて</b> 運転の練習のためのゲームです。実際の教習や検定の代わりにはならず、合格を保証するものでもありません。警察、運転免許試験場、自動車教習所とは関係ありません。実際に運転するときは、交通ルールと、教習所の指導員や試験官の指示に従ってください。</div>
         <div class="steps"><b>採点の根拠</b> 検定の減点と検定中止は、警察庁が公開している基準に沿っています：<a href="https://www.npa.go.jp/laws/notification/koutuu/menkyo/menkyo20241022_023.pdf" target="_blank" rel="noopener">運転免許技能試験実施基準（2024年10月22日）</a>、<a href="https://www.npa.go.jp/laws/notification/menkyo20260204_21.pdf" target="_blank" rel="noopener">採点基準の運用の標準（2026年2月4日）</a>。ゲームでは再現していない項目もあります（坂道発進、障害物の通過など）。基準が変わったときは、ゲームの更新で合わせます。</div>
         <div class="steps"><b>地図データ</b> 地図 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>。This game contains information from OpenStreetMap, made available under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database License (ODbL) 1.0</a>. 道路や建物のデータ（<a href="maps/fuchu.js" target="_blank" rel="noopener">maps/fuchu.js</a>）はOpenStreetMapから作った派生データベースで、同じODbL 1.0で公開しています。作り方は変換プログラム（<a href="tools/osm2game.mjs" target="_blank" rel="noopener">tools/osm2game.mjs</a>）のとおりです。</div>
@@ -571,12 +573,12 @@ body.chase #hint{bottom:auto;top:96px}body.hudMin #hint .kb{display:none}
 <div id="rpbar" hidden><span>リプレイ</span><button id="rpfast" aria-label="速さ">×2</button><button id="rpend">結果に戻る</button></div>
 <div id="proc" class="panel" role="group" aria-labelledby="ptitle" hidden><p id="ptitle">乗車</p><p id="pline"></p><div id="pbtns"></div></div>
 <div id="destDlg" hidden><div class="lcard" role="dialog" aria-labelledby="ddTitle"><p class="lstep" id="ddStep"></p><h2 id="ddTitle"></h2><p class="sdtext" id="ddText"></p><div id="ddSet" hidden></div><canvas id="ddMap" width="440" height="190" aria-label="地図"></canvas><div class="rbtns" id="ddBtns"></div></div></div>
-<div id="shopDlg" hidden><div class="lcard" role="dialog" aria-labelledby="sdWhy"><p class="lstep">合格パック</p><h2 id="sdWhy"></h2><p id="sdText" class="sdtext"></p><div class="rbtns"><button class="go" id="sdAd">広告を見てもう1回</button><button class="go alt" id="sdPack">合格パック</button><button class="go alt" id="sdClose">閉じる</button></div></div></div>
+<div id="shopDlg" hidden><div class="lcard" role="dialog" aria-labelledby="sdWhy"><p class="lstep">合格パック</p><h2 id="sdWhy"></h2><p id="sdText" class="sdtext"></p><div class="rbtns"><button class="go alt" id="sdWeak" hidden>無料で苦手な場面を練習</button><button class="go" id="sdAd">広告を見て検定を1回追加</button><button class="go alt" id="sdPack">合格パック</button><button class="go alt" id="sdClose">閉じる</button></div></div></div>
 <div id="adBox" hidden><div class="adcard"><p>広告（テスト）</p><b id="adN">5</b><small>テスト用のストアでは、本物の広告は流れません</small></div></div>
 <div id="quiz" hidden><div class="qcard" role="dialog" aria-labelledby="qtext"><p class="lstep" id="qhead">危険予測</p><h2 id="qtext"></h2><div id="qopts"></div><p id="qfeed" hidden></p><div class="rbtns"><button class="go" id="qgo" hidden>運転にもどる</button></div></div></div>
 <script>addEventListener('error', e => { const d = document.documentElement; d.dataset.err = ((d.dataset.err || '') + ' | ' + e.message + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno).slice(-900); });</script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/BufferGeometryUtils.js"></script>
+<script src="lib/three.min.js"></script>
+<script src="lib/BufferGeometryUtils.js"></script>
 <script src="maps/fuchu.js"></script>
 <script src="js/core.js"></script>
 <script src="js/i18n.js"></script>

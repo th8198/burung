@@ -145,6 +145,13 @@ const WIN = {
   office2: mask([[0.0, 0.33, 1.0, 0.57, 0.75, '235,242,255']]),
   shop2: mask([[0.78, 0.32, 0.94, 0.96, 0.8, '255,244,214']])
 };
+// homes and offices at night: not every window lit alike. Each window tile of a wall (its texture repeat, a storey
+// high) is lit or not, and brighter or dimmer (a curtain drawn, nobody home), steadily from where it is; shops stay lit
+for (const k of ['house', 'apt', 'office', 'house2', 'office2']) {
+  const m = G.mats[k]; if (!m) continue;
+  m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  { float h = fract(sin(dot(floor(vUv), vec2(12.9898, 78.233))) * 43758.5453); totalEmissiveRadiance *= step(0.3, h) * (0.6 + 0.55 * fract(h * 13.7)); }`); };
+}
 // player's headlights: one pair per car. They are rebuilt only for a new car (a stage start used to add a pair
 // each time, so lamps piled up, burnt people out to white at night and stayed lit, unseen but drawn, by day).
 // Low beams light the road far more than anything upright, and a spotlight cannot cut off above the horizon,

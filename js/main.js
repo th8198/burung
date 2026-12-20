@@ -183,6 +183,7 @@ const mode = () => G.mode.s;
 let actorN = 0;
 const contact = (key, who) => {
   const m = mode(); if (!m) return;
+  if (who.hitRun !== m.runId && navigator.vibrate) try { navigator.vibrate(40); } catch (e) { /* no vibration here */ }   // (a phone that can: a short buzz at the touch)
   who.uid = who.uid || ++actorN;
   if (who.hitRun === m.runId) { if (who.hitLog) who.hitLog.until = +m.t.toFixed(1); return; }
   who.hitRun = m.runId; cool[key] = 0;
@@ -203,7 +204,11 @@ const good = G.good = (key, msg) => { if (cool[key] > G.time) return; cool[key] 
 const warn = (key, msg, cd = 5) => { if (cool[key] > G.time) return; cool[key] = G.time + cd; G.toast(msg, 'warn'); };
 // a shift made standing still with neither brake on (car.js): 安全措置不適 [Ａ変速] (not minded in the car park)
 G.shiftNoBrake = () => { const m = mode(); if (m && !G.inLotStage() && running) soft('shiftnb', '止まっているときは、ブレーキを踏んだままシフトを動かします'); };
-G.footprint = () => { const w = P.W / 2, l = P.len / 2, c = Math.cos(P.yaw), s = Math.sin(P.yaw); return [[-w, -l], [w, -l], [w, l], [-w, l]].map(([lx, lz]) => [P.x + lx * c + lz * s, P.z - lx * s + lz * c]); };
+G.footprint = () => { const w = P.W / 2, l = P.len / 2, r = l + (P.rearX || 0), c = Math.cos(P.yaw), s = Math.sin(P.yaw); return [[-w, -l], [w, -l], [w, r], [-w, r]].map(([lx, lz]) => [P.x + lx * c + lz * s, P.z - lx * s + lz * c]); };
+// the car's outline for measuring (centre, heading, half width, half length): the body, and behind it what is fixed to
+// its back (P.rearX: the Jimny's spare wheel), so the box's middle moves back by half of that. Local lz from it is
+// the body's lz less P.rearX / 2
+G.carBox = (x = P.x, z = P.z, yaw = P.yaw) => { const r = P.rearX || 0; return [x + Math.sin(yaw) * r / 2, z + Math.cos(yaw) * r / 2, yaw, P.W / 2, P.len / 2 + r / 2]; };
 
 // ---- stop lines and level crossings, judged where they are painted: the front corners of the car against the line
 // (G.stopGap). An approach is taken up from a little ahead of the front, so short lanes count too, and kept while
@@ -1306,6 +1311,16 @@ const appMode = matchMedia('(display-mode: standalone), (display-mode: fullscree
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   $('installNote').hidden = !(ios && !appMode && !framed && location.protocol === 'https:' && !window.PD_STORE);
 }
+// the information for telling of a problem (このゲームについて): the version, the device, the stage and what happened
+// just before (G.events); nothing of the records or of the player
+$('supportCopy').onclick = () => {
+  const s = mode(), ev = (G.events || []).slice(-25).map(e => `${e.t}s ${e.name}` + Object.entries(e).filter(([k]) => k !== 't' && k !== 'name').map(([k, v]) => ` ${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join('')).join('\n');
+  const text = [`版：${G.VERSION || '?'}`, `端末：${navigator.userAgent}`, `画面：${innerWidth}×${innerHeight}（×${devicePixelRatio}）・画質 ${SET.quality}`, `ステージ：${s ? s.st.id + '（' + s.st.name + '）' : 'なし'}`,
+    `エラー：${((document.documentElement.dataset.err || '').trim() || 'なし').slice(0, 300)}`, '直前の流れ：', ev || 'なし'].join('\n');
+  const done = () => G.toast('問い合わせ用の情報をコピーしました', 'ok');
+  const fallback = () => { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); done(); } catch (e) { /* no clipboard at all */ } t.remove(); };
+  try { navigator.clipboard.writeText(text).then(done, fallback); } catch (e) { fallback(); }
+};
 const fsBtn = $('fsBtn');
 if (fsBtn && G.mobile && document.fullscreenEnabled && !appMode && !window.PD_STORE) {   // (an installed game opens full screen already)
   fsBtn.hidden = false; $('homeFs').hidden = false; $('homeFs').addEventListener('click', () => fsBtn.click());
@@ -1335,6 +1350,7 @@ G.buildSettings($('setform'), key => {
   if (key === 'quality') applyQuality(); else if (key === 'fov') resize();
   else if (key === 'brands') renderPicker(); else if (key === 'allOpen') G.renderStages(stageList, s => begin(s.id));
   else if (key === 'volume') { if (master) master.gain.value = SET.volume; syncMuteUI(); }
+  else if (key === 'uiScale') applyUiScale();
 });
 
 // ---- car picker with a studio turntable showroom preview (starts at 3/4 front hero angle)
@@ -1433,9 +1449,14 @@ G.fade = fn => {
 // ---- loop
 let last = performance.now(), frame = 0, fpsT = 0, fpsN = 0;
 const v = new T.Vector3(), q = new T.Quaternion();
-let menuFrames = 0, dynT = 0, dynN = 0;
+let menuFrames = 0, dynT = 0, dynN = 0, capT = 0;
+// the words and buttons larger (設定 → 表示): everything on the page but the 3D view
+const applyUiScale = () => { const z = SET.uiScale && SET.uiScale !== '1' ? SET.uiScale : ''; for (const el of document.body.children) if (el.id !== 'gl' && !/^(SCRIPT|STYLE)$/.test(el.tagName)) el.style.zoom = z; };
+applyUiScale();
 function loop(now) {
   requestAnimationFrame(loop);
+  // a frame-rate limit (設定 → グラフィック): frames come no closer than that; the time step stays real time
+  const cap = +SET.fpsCap || 0; if (cap && now - capT < 1000 / cap - 1.5) return; capT = now;
   const real = Math.min(0.25, (now - last) / 1000), dt = Math.min(0.05, real); last = now;   // (a longer gap: the tab was away)
   fpsT += real; fpsN++; if (fpsT > 1) { G.fps = Math.round(fpsN / fpsT); fpsT = 0; fpsN = 0; }
   G.pollPad(dt, togglePause);

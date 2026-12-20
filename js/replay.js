@@ -52,6 +52,7 @@ function place() {
 // opt.at: only the moment around one mistake (from a few seconds before it), then back to the results; opt.n its
 // number on an exam's score sheet
 R.play = (stage, onEnd, opt = {}) => {
+  G.track('replay_open', { id: stage && stage.st && stage.st.id });
   s = stage; rec = s.rec; done = onEnd;
   if (!rec || rec.length < 2) { if (done) done(); return; }
   saved = { x: P.x, z: P.z, yaw: P.yaw, v: P.v, blink: P.blink, steer: P.steer, view: P.view, say: s.say };

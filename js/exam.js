@@ -167,7 +167,7 @@ G.examiner = dt => {
   let x = P.x, z = P.z, yaw = P.yaw;
   for (let d = 0.5; d <= reach; d += 0.5) {
     yaw += k * 0.5; x -= Math.sin(yaw) * 0.5; z -= Math.cos(yaw) * 0.5;
-    const c = G.carContact(x, z, yaw, P.W / 2, P.len / 2);
+    const c = G.carContact(...G.carBox(x, z, yaw));
     if (c && c.d <= 0) { need = Math.max(need, P.v * P.v / (2 * Math.max(0.3, d - 0.3))); break; }
   }
   if (need > 4.5 && braking < need * 0.75) {

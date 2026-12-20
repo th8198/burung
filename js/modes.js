@@ -589,13 +589,14 @@ const placeOf = (x, z) => {
 G.mode = { get s() { return S; } };
 // each task of a stage as it is done (or not): what it was, done or not (null: not counted, through no fault), and
 // the measure that goes with it. The result lists them; an exam keeps them with its record
-const check = G.check = (name, ok, note = '') => { if (S && !S.finalizedAt) (S.checks = S.checks || []).push({ name, ok, note, t: +S.t.toFixed(1) }); };
+const check = G.check = (name, ok, note = '') => { if (S && !S.finalizedAt) { (S.checks = S.checks || []).push({ name, ok, note, t: +S.t.toFixed(1) }); G.track('objective', { id: S.st.id, name, ok }); } };
 let runSeq = 0;   // (each try its own number: a late timer or a fade from an earlier one can tell it is not its own)
 // headless checks drive stages by themselves (#shot=): nothing they do is kept, unless &save=1 asks for it
 G.devRun = G.dev && !/[#&]save=1/.test(location.hash);
 G.stageById = id => STAGES.find(s => s.id === id);
 G.startStage = (id, opts = {}) => {
   const st = G.stageById(id);
+  if (st) G.track('stage_start', { id, car: P.id, demo: !!opts.demo, drill: !!opts.drill, guide: G.settings.guide, quality: G.settings.quality });
   G.LOT.leave();   // a parking result still to come belongs to the stage being left
   if (G.proc) G.proc.stop();   // (getting in or out of a stage left halfway)
   P.engineOff = false; P.exBrake = false;
@@ -697,6 +698,7 @@ G.finishStage = (result, why) => {
   if (G.proc && G.proc.on) G.proc.stop();
   if (G.demo && G.demo.on) { G.demo.done(S, result); return; }   // お手本 ends: back to the lesson card (nothing kept)
   const r = S.outcome = G.sessionResult(S, result), id = S.st.id, keep = !G.devRun && !S.drill;
+  G.track('result', { id, result, outcome: r.outcome, score: S.score, stars: S.stars, why: S.why, first: (S.log.find(l => l.p || l.big) || {}).key || '' });
   // a drive about town left before it ever moved: back to the menu quietly, no result to read
   if (S.st.kind === 'free' && r.outcome === 'interrupted' && !S.rec.some(q => Math.abs(q[4]) > 0.5)) { G.ui.menu(); return; }
   // (a test with a result, even one stopped in its first seconds, has used its ticket; a result, even a test left
@@ -1437,7 +1439,7 @@ G.showReport = (s, passed) => {
   $('rnext').onclick = () => G.ui.begin(next.id, nextOpts);
   $('rretry').textContent = L('다시 하기', 'もう一度'); $('rmenu').textContent = L('메뉴로', 'メニューへ');
   $('rretry').className = canNext ? 'go alt' : 'go';
-  $('rretry').onclick = () => G.ui.begin(s.st.id, Object.assign({}, s.opts, { demo: false, noIntro: true }));
+  $('rretry').onclick = () => { G.track('retry', { id: s.st.id }); G.ui.begin(s.st.id, Object.assign({}, s.opts, { demo: false, noIntro: true })); };
   // the replay: the drive again from above, stopping at each mistake (and the お手本's line, if it was watched)
   const rp = $('rreplay'); rp.hidden = !canReplay;
   rp.onclick = () => { box.hidden = true; G.replay.play(s, () => { box.hidden = false; }); };

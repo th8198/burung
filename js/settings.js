@@ -10,6 +10,8 @@
 //   ad           showAd(), adReady() (an app's rewarded ads, through the store contract; the web has none)
 //   achievement  unlock(id): an achievement just earned (an app: Game Center or Play Games; the web keeps its own)
 //   pause        onPause(fn): fn when the game must stop at once (web: the page hidden or left; an app: its lifecycle)
+//   analytics    track(name, props), optional: an app's own analytics, given each event of G.track (the web has none
+//                and sends nothing anywhere)
 // The game's own steps (input, simulation, judging, the result, drawing) do not reach past this layer, and without a
 // store everything is open: the game is tested in a browser with nothing of the stores.
 const EXT = window.PD_PLATFORM || {};
@@ -29,7 +31,7 @@ const store = G.store = EXT.save || {
       if (was === s) return true;   // (unchanged: nothing to write)
       if (was !== null) { try { JSON.parse(was); localStorage.setItem(k + '.bak', was); } catch (e) { /* the old one was damaged: no copy of it */ } }
       localStorage.setItem(k, s); return true;
-    } catch (e) { G.storeIssue = 'unsaved'; return false; }   // (storage full or off: kept for this visit only)
+    } catch (e) { G.storeIssue = 'unsaved'; if (G.track) G.track('save_error', { key: k }); return false; }   // (storage full or off: kept for this visit only)
   }
 };
 G.platform = {
@@ -40,9 +42,19 @@ G.platform = {
   achievement: EXT.achievement || { unlock() {} },
   onPause: EXT.onPause || (fn => { document.addEventListener('visibilitychange', () => { if (document.hidden) fn(); }); addEventListener('pagehide', fn); })
 };
+// what happened, in order (the launch review's V04: first_open, stage_start, objective, result, retry, replay_open,
+// offer_view, purchase_result, ad_reward, save_error): the last 60 are kept on this device, for the information a
+// player copies when telling of a problem (お問い合わせ用の情報); an app may hand each to its own analytics
+const LOG = G.events = [];
+G.track = (name, props = {}) => {
+  const e = Object.assign({ t: Math.round(performance.now() / 100) / 10, name }, props);
+  LOG.push(e); if (LOG.length > 60) LOG.shift();
+  try { if (EXT.analytics && EXT.analytics.track) EXT.analytics.track(name, Object.assign({ platform: EXT.name || 'web', v: G.VERSION || '' }, e)); } catch (err) { /* the app's own */ }
+};
+if (!store.get('pd.opened', 0)) { store.set('pd.opened', Date.now()); G.track('first_open'); }
 const DEF = { lang: G.lang, quality: 'auto', qv: 2, fov: 0, seatY: 0, seatZ: 0, pitch: 0, steerSens: 1, steerReturn: 1, shake: 0.7, traffic: 42, volume: 0.8, vVoice: 1, vCar: 0.8, vAlert: 1, voice: true, hints: true, minimap: true, sonar: true, backcam: true, guide: 'auto', brands: false, allOpen: false, padDead: 0.06, steerUI: 'wheel', lefty: false, hud: 'full', viewPreset: 'standard', bloom: true, inertia: true, keymap: {} };
 const kept = store.get('pd.settings', {}) || {};
-const S = G.settings = Object.assign({}, DEF, kept);
+const S = G.settings = Object.assign({ uiScale: '1', fpsCap: '0' }, DEF, kept);
 // 'high' was the default before there was 'auto': a phone that kept it gets 'auto' once
 if (!(S.qv >= 2)) { if (S.quality === 'high') S.quality = 'auto'; S.qv = 2; }
 // a language saved before lv 2 came from the browser, not from a choice: the page is Japanese until one is made here
@@ -129,17 +141,18 @@ function padMenu(i) {
   else if (i === 0) { if (at >= 0) els[at].click(); else els[0].focus(); }
   else if (i === 1 && G.ui) G.ui.back();
 }
-addEventListener('gamepaddisconnected', () => { if (G.running && G.ui) G.ui.back(); });   // (the pad gone: the drive pauses; plugged in again, it starts from neutral)
+addEventListener('gamepaddisconnected', () => { if (G.running && G.ui) G.ui.back(); if (G.toast) G.toast('コントローラーが外れました。運転は一時停止しています', 'warn'); });   // (the pad gone: the drive pauses; plugged in again, it starts from neutral)
+addEventListener('gamepadconnected', e => { if (G.toast) G.toast(`コントローラーを認識しました：${(e.gamepad.id || '').replace(/\(.*\)/, '').trim().slice(0, 32)}`, 'ok'); });
 // ---- settings panel
 const pct = v => Math.round(v * 100) + '%';
 const ROWS = [
-  [L('그래픽', 'グラフィック'), [['quality', L('화질', '画質'), 'select', [['auto', L('자동 (기기에 맞춤)', '自動（端末に合わせる）')], ['high', L('높음', '高')], ['medium', L('보통', '中')], ['low', L('낮음 (그림자 끔)', '低（影なし）')]]], ['traffic', L('다른 차 수', 'ほかの車の数'), 'range', 15, 60, 1, v => L(`${v}대`, `${v}台`)]]],
+  [L('그래픽', 'グラフィック'), [['fpsCap', 'フレームレートの上限', 'select', [['0', '制限なし'], ['60', '60'], ['30', '30（電池を節約）']]], ['quality', L('화질', '画質'), 'select', [['auto', L('자동 (기기에 맞춤)', '自動（端末に合わせる）')], ['high', L('높음', '高')], ['medium', L('보통', '中')], ['low', L('낮음 (그림자 끔)', '低（影なし）')]]], ['traffic', L('다른 차 수', 'ほかの車の数'), 'range', 15, 60, 1, v => L(`${v}대`, `${v}台`)]]],
   [L('시점', '視点'), [['viewPreset', 'まとめて選ぶ', 'select', [['standard', 'ふつう'], ['wide', '広く見る（視野を広げる）'], ['calm', '酔いにくい（揺れ・光のにじみ・視点のなめらかさを切る）']]],
     ['bloom', '光のにじみ（ブルーム）', 'check'], ['inertia', '視点をなめらかに動かす', 'check'], ['fov', L('시야각', '視野角'), 'range', -10, 15, 1, v => (v > 0 ? '+' : '') + v + '°'], ['seatY', L('시트 높이', 'シートの高さ'), 'range', -0.1, 0.12, 0.01, v => Math.round(v * 100) + 'cm'], ['seatZ', L('시트 앞뒤', 'シートの前後'), 'range', -0.15, 0.15, 0.01, v => Math.round(v * 100) + 'cm'], ['pitch', L('시선 위아래', '目線の上下'), 'range', -0.15, 0.1, 0.01, v => Math.round(v * 57) + '°'], ['shake', L('흔들림 (연석·노면)', '揺れ（縁石・路面）'), 'range', 0, 1, 0.05, v => Math.round(v * 100) + '%']]],
   [L('조작', '操作'), [['steerSens', L('핸들 감도 (키보드)', 'ハンドル感度（キーボード）'), 'range', 0.5, 1.8, 0.05, v => '×' + v.toFixed(2)], ['steerReturn', L('핸들 자동 복귀', 'ハンドルの戻り'), 'range', 0.3, 1.6, 0.05, v => '×' + v.toFixed(2)], ['padDead', L('패드 데드존', 'パッドの遊び'), 'range', 0, 0.2, 0.01, v => Math.round(v * 100) + '%'],
     ['steerUI', 'スマホのハンドル', 'select', [['wheel', '指で回すハンドル'], ['buttons', '左右のボタン']]], ['lefty', 'スマホで左右を入れかえる（ペダルを左に）', 'check']]],
   [L('소리', '音'), [['volume', L('전체 음량', '全体の音量'), 'range', 0, 1, 0.05, pct], ['voice', L('음성 안내', '音声案内'), 'check'], ['vVoice', L('음성 안내 음량', '音声案内の音量'), 'range', 0, 1, 0.05, pct], ['vCar', L('차·주변 소리 (엔진, 노면, 비, 건널목)', '車・まわりの音（エンジン、路面、雨、踏切）'), 'range', 0, 1, 0.05, pct], ['vAlert', L('알림음 (주차 센서, 차임)', '合図音（コーナーセンサー、チャイム）'), 'range', 0, 1, 0.05, pct], ['sonar', L('주차 센서 소리', 'コーナーセンサー音'), 'check']]],
-  [L('표시', '表示'), [['hud', '運転席の表示', 'select', [['full', 'すべて表示'], ['minimal', '少なく（運転席では計器を車のメーターだけに）']]], ['hints', L('초보 도움말', '初心者ヘルプ'), 'check'], ['minimap', L('미니맵', 'ミニマップ'), 'check'], ['backcam', L('후방 카메라 (검정 때는 꺼짐)', 'バックモニター（検定ではオフ）'), 'check'], ['guide', L('예상 진로선', '予想進路線'), 'select', [['auto', L('자동 (주차·코스·장면 연습)', '自動（駐車・コース・場面練習）')], ['on', L('항상 (검정 제외)', '常に（検定以外）')], ['off', L('끄기', 'オフ')]]], ['brands', L('실제 차 이름과 디자인', '実在の車名とデザインにする'), 'check'], ['allOpen', L('모든 단계 열기', 'すべてのステージを開く'), 'check']]]
+  [L('표시', '表示'), [['uiScale', '文字とボタンの大きさ', 'select', [['1', 'ふつう'], ['1.15', '大きめ'], ['1.3', '大きく']]], ['hud', '運転席の表示', 'select', [['full', 'すべて表示'], ['minimal', '少なく（運転席では計器を車のメーターだけに）']]], ['hints', L('초보 도움말', '初心者ヘルプ'), 'check'], ['minimap', L('미니맵', 'ミニマップ'), 'check'], ['backcam', L('후방 카메라 (검정 때는 꺼짐)', 'バックモニター（検定ではオフ）'), 'check'], ['guide', L('예상 진로선', '予想進路線'), 'select', [['auto', L('자동 (주차·코스·장면 연습)', '自動（駐車・コース・場面練習）')], ['on', L('항상 (검정 제외)', '常に（検定以外）')], ['off', L('끄기', 'オフ')]]], ['brands', L('실제 차 이름과 디자인', '実在の車名とデザインにする'), 'check'], ['allOpen', L('모든 단계 열기', 'すべてのステージを開く'), 'check']]]
 ];
 G.buildSettings = (root, onChange) => {
   root.innerHTML = '';

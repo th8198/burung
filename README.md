@@ -22,5 +22,5 @@ Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributor
 
 ## ライブラリ / Libraries
 
-- [three.js](https://threejs.org/) r128 — MIT License
+- [three.js](https://threejs.org/) r128 — MIT License (`lib/`, see `lib/LICENSE.txt`)
 - M PLUS 1p, Noto Sans JP — SIL Open Font License (Google Fonts)

@@ -70,6 +70,7 @@ async function buyOnce() {
   if (!SH.adapter.price) { G.toast('価格を読み込んでいます。少し待ってからもう一度お試しください', 'warn'); return false; }
   let r; try { r = await SH.adapter.buy(PACK); } catch (e) { r = { state: 'failed' }; }
   if (r === true) r = { state: 'purchased' }; else if (!r || r === false) r = { state: 'failed' };
+  G.track('purchase_result', { state: r.state, test: !!SH.adapter.test });
   if (r.state === 'purchased') {
     const tx = r.tx || 'tx-' + Date.now();
     if (!st.tx.includes(tx)) { st.tx.push(tx); if (SH.adapter.test) st.testPack = true; else st.pack = true; save(); }
@@ -104,6 +105,7 @@ async function watchAd(cont, back) {
   let r; try { r = await SH.adapter.showAd(); } catch (e) { r = false; }
   adBusy = false;
   if (r === true) r = { rewarded: true }; if (!r) r = { rewarded: false };
+  G.track('ad_reward', { rewarded: !!r.rewarded });
   if (r.rewarded) grant(r.id || 'ad-' + day());
   // the reward is kept first; the test starts only when the player says so
   if ((st.extra || 0) > 0) confirm(cont, back); else { G.toast('広告を最後まで見られなかったので、回数は増えていません', 'warn'); back(); }
@@ -112,18 +114,23 @@ async function watchAd(cont, back) {
 // card it came from (a result, a lesson's card, the list), which stays: closing it, an ad not watched to the end, a
 // purchase cancelled or failed all come back there, with the focus where it was
 function offer(why, cont, exam) {
+  G.track('offer_view', { exam: !!exam, why });
   const box = $('shopDlg'), from = document.activeElement; $('sdWhy').textContent = why;
   const back = () => { box.hidden = true; if (from && from.focus && document.contains(from)) from.focus(); };
   const ad = $('sdAd'), showAd = exam && canAd();
   $('sdText').textContent = !exam ? '合格パックで、第一段階と第二段階のすべてのレッスンと、検定が何度でも使えます。'
-    : showAd ? '広告を1本見ると、今日もう1回受けられます。合格パックなら何度でも受けられます。'
+    : showAd ? '広告（動画）を1本最後まで見ると、今日もう1回受けられます。途中でやめた場合、回数は増えません。合格パックなら何度でも受けられます。'
     : '明日になると、また無料で1回受けられます。それまでは無料のレッスンや練習で準備しましょう。合格パックなら何度でも受けられます。';
-  ad.hidden = !showAd; ad.textContent = '広告を見てもう1回';
+  ad.hidden = !showAd; ad.textContent = '広告を見て検定を1回追加';
+  // (an exam used up: the way on that costs nothing, the free practice the game would suggest next, a weak point first)
+  const wk = $('sdWeak'), next = exam && G.recommend ? G.recommend().find(o => !o.st.exam && SH.free(o.st)) : null;
+  wk.hidden = !next; wk.textContent = next && G.progressRaw && G.progressRaw().weak[next.id] ? '無料で苦手な場面を練習' : '無料の練習をする';
+  wk.onclick = () => { box.hidden = true; if (next) G.ui.begin(next.id, next.opts); };
   ad.onclick = () => { box.hidden = true; watchAd(cont, back); };
   const pk = $('sdPack'); pk.hidden = false; pk.disabled = !SH.adapter.price;
   pk.textContent = SH.adapter.price ? `合格パック ${SH.adapter.price}` : '合格パック（価格を読み込み中）';
   pk.onclick = async () => { box.hidden = true; if (await buy()) cont && cont(); else back(); };
-  $('sdClose').textContent = exam && !showAd ? '無料の練習に戻る' : '閉じる';
+  $('sdClose').textContent = exam ? '戻る' : '閉じる';
   $('sdClose').onclick = back;
   box.hidden = false; (showAd ? ad : $('sdClose')).focus();
 }
@@ -132,7 +139,7 @@ function confirm(cont, back) {
   const box = $('shopDlg'); $('sdWhy').textContent = '検定をもう1回受けられます';
   $('sdText').textContent = '今日のうちに使わなくても、1回分は明日以降に持ち越せます。';
   const ad = $('sdAd'); ad.hidden = false; ad.textContent = '検定をはじめる'; ad.onclick = () => { box.hidden = true; cont && cont(); };
-  $('sdPack').hidden = true; $('sdClose').textContent = 'あとで'; $('sdClose').onclick = back;
+  $('sdPack').hidden = true; $('sdWeak').hidden = true; $('sdClose').textContent = 'あとで'; $('sdClose').onclick = back;
   box.hidden = false; ad.focus();
 }
 function render() {

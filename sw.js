@@ -1,13 +1,16 @@
 // Offline play (PWA). The game's own files are kept as one set per version (node tools/swlist.mjs writes the
-// list and the version below whenever files change), so a phone never mixes old and new files; three.js and
-// the fonts are kept the first time they load. On localhost (development) the network comes first, so edits
+// list and the version below whenever files change), so a phone never mixes old and new files. three.js is one
+// of them (lib/, so the game starts with no network at all once it has been opened); the fonts are kept the
+// first time they load, and without them the device's own fonts are used. On localhost (development) the network comes first, so edits
 // show at once and the cache is only the offline copy. Not used inside the Claude viewer (it allows no service
 // workers) nor from a file:// page.
-const VERSION = '4cd0c3d07efe';
+const VERSION = '5150bf990954';
 const FILES = [
   'index.html',
   'manifest.json',
   'manifest.ko.json',
+  'lib/BufferGeometryUtils.js',
+  'lib/three.min.js',
   'js/bikes.js',
   'js/car.js',
   'js/cars.js',
@@ -73,8 +76,7 @@ const FILES = [
   'icons/icon-512.png',
   'icons/icon-maskable-512.png'
 ];
-const LIBS = ['https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js', 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/BufferGeometryUtils.js'];
-const SHELL = 'pd-shell-' + VERSION, LIB = 'pd-libs-r128', FONT = 'pd-fonts-1';
+const SHELL = 'pd-shell-' + VERSION, FONT = 'pd-fonts-1';
 const DEV = ['localhost', '127.0.0.1', '[::1]'].includes(self.location.hostname);
 
 self.addEventListener('install', e => e.waitUntil((async () => {
@@ -82,16 +84,12 @@ self.addEventListener('install', e => e.waitUntil((async () => {
   // 'no-cache' asks the server whether each file changed (GitHub Pages lets browsers keep files for 10 minutes):
   // files that came with the page a moment ago, or did not change since the last version, are not downloaded again
   await c.addAll(FILES.map(f => new Request(f, { cache: 'no-cache' })));
-  const l = await caches.open(LIB);
-  for (const u of LIBS) {
-    if (await l.match(u)) continue;
-    try { const r = await fetch(u, { mode: 'cors', credentials: 'omit' }); if (r.ok) await l.put(u, r); } catch (er) { /* kept when the page loads it */ }
-  }
   await self.skipWaiting();
 })()));
 
 self.addEventListener('activate', e => e.waitUntil((async () => {
-  for (const k of await caches.keys()) if (k.startsWith('pd-shell-') && k !== SHELL) await caches.delete(k);
+  // (and the copies of three.js taken from the CDN before it came with the game)
+  for (const k of await caches.keys()) if ((k.startsWith('pd-shell-') && k !== SHELL) || k.startsWith('pd-libs-')) await caches.delete(k);
   await self.clients.claim();
 })()));
 
@@ -112,10 +110,9 @@ self.addEventListener('fetch', e => {
     })());
     return;
   }
-  const lib = LIBS.includes(req.url), font = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
-  if (!lib && !font) return;
+  if (url.hostname !== 'fonts.googleapis.com' && url.hostname !== 'fonts.gstatic.com') return;
   e.respondWith((async () => {
-    const c = await caches.open(lib ? LIB : FONT), hit = await c.match(req.url);
+    const c = await caches.open(FONT), hit = await c.match(req.url);
     if (hit) return hit;
     try { const r = await fetch(req.url, { mode: 'cors', credentials: 'omit' }); if (r.ok) c.put(req.url, r.clone()); return r; }
     catch (er) { return Response.error(); }
