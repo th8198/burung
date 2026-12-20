@@ -62,18 +62,21 @@ for (const J of net.juncs) if (!J.sig && J.ends.length >= 3) for (const o of J.e
     const x = J.x + h[0] * far + lx * sd * (o.h + 1.4), z = J.z + h[1] * far + lz * sd * (o.h + 1.4);
     if (!free(x, z)) continue;
     const th = Math.atan2(-h[0], -h[1]) + PI + sd * 0.45;
-    orangeG.push(G.prep(new T.CylinderGeometry(0.05, 0.05, 3.2, 8).translate(x, 1.6, z)), place(new T.TorusGeometry(0.42, 0.05, 8, 24), th, x, 3.05, z));
-    mirrorG.push(place(new T.SphereGeometry(0.42, 18, 10, 0, PI * 2, 0, 0.5).rotateX(PI / 2), th, x, 3.05, z));
+    // (about 330 triangles a mirror: they stand at hundreds of corners)
+    orangeG.push(G.prep(new T.CylinderGeometry(0.05, 0.05, 3.2, 6).translate(x, 1.6, z)), place(new T.TorusGeometry(0.42, 0.045, 5, 18), th, x, 3.05, z));
+    mirrorG.push(place(new T.SphereGeometry(0.42, 16, 4, 0, PI * 2, 0, 0.5).rotateX(PI / 2), th, x, 3.05, z));
     G.solidCircle(x, z, 0.1); G.curveMirrors.push([x, z]); break;
   }
 }
 const metal = G.std(0x9ca1a5, { metalness: 0.6, roughness: 0.4 });
 const tr = m => Object.assign(m, { transparent: true, alphaTest: 0.5 });
-G.merged(postG, metal, { cast: true });
-G.merged(backG, metal);
-for (const [tex, list] of faces) G.merged(list, tr(G.std(0xffffff, { map: tex, roughness: 0.5 })), { cast: true });
-G.merged(orangeG, G.std(0xe4762b, { roughness: 0.5 }), { cast: true });
-G.merged(mirrorG, G.std(0xdfe6ea, { metalness: 1, roughness: 0.08, envMapIntensity: 1.3 }));
+// in 150 m tiles drawn as far as the small things are (not each one mesh across the whole map, always drawn)
+const near = { tile: 150, kind: 'small' };
+G.chunked(postG, metal, { ...near, cast: true });
+G.chunked(backG, metal, near);
+for (const [tex, list] of faces) G.chunked(list, tr(G.std(0xffffff, { map: tex, roughness: 0.5 })), { ...near, cast: true });
+G.chunked(orangeG, G.std(0xe4762b, { roughness: 0.5 }), { ...near, kind: 'prop', cast: true });
+G.chunked(mirrorG, G.std(0xdfe6ea, { metalness: 1, roughness: 0.08, envMapIntensity: 1.3 }), { ...near, kind: 'prop' });
 
 // ---- traffic signals: one horizontal head per approach, hung over its lanes from the far-left corner
 const groups = new Map(), grp = k => groups.get(k) || (groups.set(k, { lamp: [], glow: [], red: [], blue: [] }), groups.get(k));
@@ -152,7 +155,7 @@ for (const c of net.crossings) if (c.sig) {
   }
   for (const sd of [1, -1]) { const sw = sd > 0 ? e.sw[0] : e.sw[1], u = sd * (e.W / 2 + (sw ? 0.6 : 0.5)), x = c.x + lx * u - c.dx * 2, z = c.z + lz * u - c.dx * 0 - c.dz * 2; if (free(x, z)) pedHead(c, 0, x, z, Math.atan2(-lx * sd, -lz * sd)); }
 }
-G.merged(bodyG, G.std(0x62676c, { metalness: 0.5, roughness: 0.5, side: T.DoubleSide }), { cast: true });
+G.chunked(bodyG, G.std(0x62676c, { metalness: 0.5, roughness: 0.5, side: T.DoubleSide }), { ...near, cast: true });   // (as far as their lamps are drawn)
 const BRIGHT = { G: 0x22f0c8, Y: 0xffc41f, R: 0xff3b24 }, DIM = { G: 0x17302c, Y: 0x3a311c, R: 0x3a1d1b };
 const lit = {}, dim = {}, glowM = {};
 for (const c of ['G', 'Y', 'R']) {

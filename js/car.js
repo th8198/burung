@@ -263,7 +263,7 @@ G.setPlayerCar = (id, color) => {
   if (G.backCam) { G.eye.remove(G.backCam.screen); G.eye.remove(G.backCam.frame); }
   {
     const rt = new T.WebGLRenderTarget(448, 280); rt.texture.encoding = T.sRGBEncoding; rt.texture.repeat.set(-1, 1); rt.texture.offset.set(1, 0);
-    const cam = new T.PerspectiveCamera(100, 1.6, 0.05, 80); cam.rotation.order = 'YXZ'; cam.rotation.set(-0.62, PI, 0); cam.position.set(0, Math.min(1.15, s.H * 0.6), HL + 0.02); cam.layers.enable(1); car.add(cam);
+    const cam = new T.PerspectiveCamera(100, 1.6, 0.05, 80); cam.rotation.order = 'YXZ'; cam.rotation.set(-0.62, PI, 0); cam.position.set(0, Math.min(1.15, s.H * 0.6), HL + 0.02); cam.layers.enable(1); cam.layers.enable(4); car.add(cam);
     const hw = s.W / 2 + 0.05, gm = c => { const m = new T.MeshBasicMaterial({ color: G.C(c), depthWrite: false }); own.push(m); return m; };
     const gl = (w, d, x, zz, m) => { const o = new T.Mesh(G.flat(w, d), m); o.position.set(x, 0.03, zz); o.layers.set(1); car.add(o); };
     // fixed lines (car width and distance, red at 0.5 m) in teal; the moving path lines are yellow (guide.js)
@@ -286,10 +286,11 @@ G.setPlayerCar = (id, color) => {
   P.model = model;
 };
 
-// ---- spawn: parked at the kerb on a quiet two-sided residential/town street near the test centre
-G.spawn = () => {
+// ---- spawn: parked at the kerb on a quiet two-sided residential/town street near the test centre (nth > 0: the
+// nth next best street, for a lesson that could not lay out its tasks from the first)
+G.spawn = (nth = 0) => {
   const tgt = G.testCenter ? G.testCenter.gate : [0, 0];
-  let best = null, bd = 1e9;
+  let best = null, bd = 1e9; const all = [];
   for (const ln of net.lanes) {
     const e = ln.e; if (ln.k !== ln.n - 1 || e.rank < 2 || e.rank > 4 || ln.len < 55 || e.oneway || e.course || e.limit < 20) continue;
     const p = G.polyAt(ln.pts, ln.cum, ln.len * 0.45), d = Math.hypot(p.x - tgt[0], p.z - tgt[1]);
@@ -297,7 +298,9 @@ G.spawn = () => {
     const sideBld = sd => (G.solidsNear(p.x + lx * sd * 11, p.z + lz * sd * 11) || []).some(it => it.poly);
     const score = d - (sideBld(1) && sideBld(-1) ? 260 : 0);
     if (score < bd) { bd = score; best = { ln, p }; }
+    if (nth) all.push({ ln, p, score });
   }
+  if (nth) { const seen = new Set(), byStreet = all.sort((a, b) => a.score - b.score).filter(c => !seen.has(c.ln.e) && seen.add(c.ln.e)); best = byStreet[Math.min(nth, byStreet.length - 1)] || best; }
   const { ln, p } = best, [lx, lz] = G.leftOf(p.dx, p.dz), off = Math.max(0, ln.e.lw / 2 - P.W / 2 - 0.3);
   Object.assign(P, { x: p.x + lx * off, z: p.z + lz * off, yaw: G.face(p.dx, p.dz), v: 0, steer: 0, thr: 0, brk: 0, brkHold: 0, emerg: false, glanceT: 0, gear: 'P', pbrake: true, blink: 0, hazard: false });
   P.spawnLane = ln;

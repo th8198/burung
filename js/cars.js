@@ -1,6 +1,9 @@
 // Real Japanese cars, each modelled from its own side profile: a lower body and a glasshouse are extruded,
 // then warped for plan-view rounding, tumblehome and crown. Lamps, grilles, mirrors, plates and wheels follow
 // each car's real proportions. Specs drive the physics (power, weight, turning circle) and the cockpit.
+// One builder and one set of materials for every class (kei, compact, large): paint per colour, rubber, glass,
+// matte trim and cabin, chrome and reflectors; the cars differ by proportions, pillars, turning circle and eye point.
+// Moving cars are full models; parked ones are merged into static batches (traffic.js, lot.js).
 {
 const T = THREE, X = G.T, U = T.BufferGeometryUtils, PI = Math.PI;
 // f: metres from the front bumper; y: metres above the road. prof runs front-bottom, over the roof, to rear-bottom.
@@ -179,10 +182,13 @@ function geoms(id) {
   const lower = clipHalf(sil, b0, b1, false), upper = clipHalf(sil, b0, b1, true);
   const beltY = f => lerp(b0[1], b1[1], (f - b0[0]) / (b1[0] - b0[0]));
   const zone = 0.25 * L;
+  // the rounded edges (bevels) push the outline out by their size; pull the nose and the tail back in by as much over
+  // their last 25 cm, so the car is as long as its spec (and its collision box) and the wheel arches stay round
+  const ends = (f, bev) => bev * (Math.max(0, Math.min(1, 1 - f / 0.25)) - Math.max(0, Math.min(1, 1 - (L - f) / 0.25)));
   // warp: profile (f,y) + lateral x -> car space (x, y, z) with z = f - L/2 (front at -z)
   const warpLow = (x, y, f) => {
     const t = Math.min(1, Math.abs(x) / (W / 2));
-    let ws = 1, dz = 0;
+    let ws = 1, dz = ends(f, 0.075 * 0.85);
     if (f < zone) { const k = 1 - f / zone; ws -= s.taperF * k * k; dz += s.noseC * t * t * k * k; }
     if (f > L - zone) { const k = 1 - (L - f) / zone; ws -= s.taperR * k * k; dz -= s.tailC * t * t * k * k; }
     const yt = s.sill + 0.14; if (y < yt) ws *= 1 - 0.06 * (1 - y / yt);
@@ -190,9 +196,10 @@ function geoms(id) {
     return [x * ws, yy, f + dz - HL];
   };
   const Wg = W - 0.1 - 2 * s.tumble * 0.25;
+  // (the roof's crown and bevel would stand 5 cm over the spec's height: the top comes down by as much)
   const warpUp = (x, y, f) => {
     const t = Math.min(1, Math.abs(x) / (Wg / 2)), b = beltY(f), k = Math.max(0, (y - b) / Math.max(0.2, s.H - b));
-    return [x * (1 - s.tumble * k), y + (y > s.H - 0.25 ? 0.03 * (1 - t * t) : 0), f - HL];
+    return [x * (1 - s.tumble * k), y + (y > s.H - 0.25 ? 0.03 * (1 - t * t) : 0) - 0.054 * Math.min(1, k) ** 2, f + ends(f, 0.028 * 0.85) - HL];
   };
   const apply = (g, fn, width) => {
     const p = g.attributes.position;
@@ -222,7 +229,9 @@ function geoms(id) {
   });
   const classify = (sx, sy, sz, nx, ny, nz, minY) => {
     if (Math.abs(nz) > 0.75) return 'paint';
-    if (arch(sx, sy, nx, ny) && sy < 2 * s.tr + 0.15) return 'trim';
+    // the arch's rolled lip keeps the body colour, so the fender reads as a panel with a thickness; only the liner
+    // deeper in, facing the tyre, is black
+    if (arch(sx, sy, nx, ny) && sy < 2 * s.tr + 0.15) return Math.abs(nz) > 0.3 ? 'paint' : 'trim';
     if (ny < -0.5) return 'trim';
     if (Math.abs(nx) > 0.5 && minY < 0.3) return 'trim';   // lower bumper, decided per strip so the edge is clean
     return 'paint';
@@ -253,20 +262,26 @@ function geoms(id) {
     o.trim.push(new T.BoxGeometry(W + 0.03, 0.19, 0.16).toNonIndexed().translate(0, s.sill + 0.05, -HL + 0.05));
     o.trim.push(new T.BoxGeometry(W + 0.03, 0.21, 0.15).toNonIndexed().translate(0, s.sill + 0.06, HL - 0.04));
   }
-  // the body is a solid extrusion; for the driver's own car, open the cabin so the floor is not at window height
+  // the body is a solid extrusion: open its top inside the glasshouse (the driver's own car gets its cockpit there,
+  // the others the dark cabin below, seen through the glass)
+  o.cabin = [];
   {
-    const src = o.paint[0], p = src.attributes.position.array, nrm = src.attributes.normal.array, keep = [], keepN = [], fEnd = Math.min(b1[0], L - 0.22) - 0.04;
+    const src = o.paint[0], p = src.attributes.position.array, nrm = src.attributes.normal.array, keep = [], keepN = [], cut = [], cutN = [], fEnd = Math.min(b1[0], L - 0.22) - 0.04;
     for (let i = 0; i < p.length; i += 9) {
       const cx = (p[i] + p[i + 3] + p[i + 6]) / 3, cy = (p[i + 1] + p[i + 4] + p[i + 7]) / 3, cz = (p[i + 2] + p[i + 5] + p[i + 8]) / 3, f = cz + HL;
       const ux = p[i + 3] - p[i], uy = p[i + 4] - p[i + 1], uz = p[i + 5] - p[i + 2], vx = p[i + 6] - p[i], vy = p[i + 7] - p[i + 1], vz = p[i + 8] - p[i + 2];
       const ny = uz * vx - ux * vz, nl = Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx) || 1;
       const inCabin = f > b0[0] - 0.03 && f < fEnd && Math.abs(cx) < W / 2 - 0.085 && cy > beltY(f) - 0.1 && ny / nl > 0.45;
-      if (!inCabin) for (let k = 0; k < 9; k++) { keep.push(p[i + k]); keepN.push(nrm[i + k]); }
+      for (let k = 0; k < 9; k++) (inCabin ? cut : keep).push(p[i + k]), (inCabin ? cutN : keepN).push(nrm[i + k]);
     }
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(keep, 3));
     g.setAttribute('normal', new T.Float32BufferAttribute(keepN, 3));
-    o.paintOpenLow = g;
+    o.paint[0] = o.paintOpenLow = g;
+    const c = new T.BufferGeometry();
+    c.setAttribute('position', new T.Float32BufferAttribute(cut, 3));
+    c.setAttribute('normal', new T.Float32BufferAttribute(cutN, 3));
+    o.cabin.push(c);
   }
   // glasshouse: glass, with the roof panel in body colour
   const upG = extrude(upper, Wg, 0.028, 6);
@@ -299,6 +314,21 @@ function geoms(id) {
   // the window frame shares the body paint; pillars behind doors are black
   o.paint.push(fr);
   const pg = new T.BufferGeometry(); pg.setAttribute('position', new T.Float32BufferAttribute(pilPos, 3)); pg.computeVertexNormals(); o.trim.push(pg);
+  // the cabin of the other cars, seen through the glass: dashboard, steering wheel (right-hand drive), and the seats
+  // with their headrests, front row at the driver's eye and the rows behind while the glasshouse lasts
+  {
+    const roofAt = f => topY(upper, f) - 0.07, ef = s.eye ? s.eye[2] : b0[0] + 1.13, ex = s.eye ? s.eye[0] : W * 0.22;
+    const ey = s.eye ? s.eye[1] : Math.min(beltY(ef) + 0.4, roofAt(ef) - 0.1);
+    const bx = (w, h, d, x, y, f, rx = 0) => { const g = new T.BoxGeometry(w, h, d).toNonIndexed(); if (rx) g.rotateX(rx); g.translate(x, y, f - HL); o.cabin.push(g); };
+    bx(Wg - 0.14, 0.14, 0.42, 0, beltY(b0[0]) - 0.05, b0[0] + 0.12 + 0.21);
+    const rows = [[ef, ey]];
+    if (s.pillars.length && !s.bed && !s.box) for (let k = 1; k <= 2; k++) { const rf = ef + 0.9 * k; if (rf + 0.47 < b1[0] - 0.1) rows.push([rf, ey]); }
+    for (const [rf, ry] of rows) {
+      const hy = Math.min(ry + 0.06, roofAt(rf + 0.42) - 0.1);
+      for (const sx of [-ex, ex]) { bx(0.46, 0.55, 0.11, sx, hy - 0.42, rf + 0.36, 0.16); bx(0.25, 0.17, 0.1, sx, hy, rf + 0.42); }
+    }
+    const sw = new T.TorusGeometry(0.17, 0.02, 5, 14).toNonIndexed(); sw.rotateX(-0.35); sw.translate(ex, ey - 0.345, ef - 0.44 - HL); o.cabin.push(sw);
+  }
   // surface helpers for placing lamps, grilles and plates flush on the outer beveled nose and tail
   const bev = 0.075 * 0.85;
   const frontF = y => contourF(lower, y, true) - bev, rearF = y => contourF(lower, y, false) + bev;
@@ -313,7 +343,7 @@ function geoms(id) {
     return sh;
   };
   const decal = (l, x, front, depth = 0.028, mirror = false, outOff = 0.012) => {
-    const sh = lampShape(l), g = new T.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 10 }).toNonIndexed();
+    const sh = lampShape(l), g = new T.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 5 }).toNonIndexed();   // (5 a corner: lamps a few cm round)
     if (mirror) g.scale(-1, 1, 1);
     const { p, ang } = onFace(x, l.y, front);
     // embed rear face slightly inside the curved panel so edges never gap, with front face standing proud by outOff
@@ -416,7 +446,7 @@ function geoms(id) {
       const fin = new T.ExtrudeGeometry(finS, { depth: 0.026, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 2 }).toNonIndexed();
       fin.translate(0, 0, -0.013); fin.rotateY(-PI / 2);
       const rf = Math.max(s.roof[0] + 0.2, s.roof[1] - 0.24);
-      fin.translate(0, topY(upper, rf) + 0.015, rf - HL);
+      fin.translate(0, topY(upper, rf) - 0.04, rf - HL);
       o.paint.push(smoothNormals(fin, 45));
     }
   }
@@ -452,13 +482,13 @@ function geoms(id) {
     const b = s.bed, len = b.f1 - b.f0, zc = (b.f0 + b.f1) / 2 - HL;
     o.bed = [G.box(W - 0.02, 0.06, len, 0, b.y, zc, 1, 1), G.box(0.03, b.h, len, -(W / 2 - 0.02), b.y + b.h / 2, zc, 1, 1), G.box(0.03, b.h, len, W / 2 - 0.02, b.y + b.h / 2, zc, 1, 1), G.box(W - 0.02, b.h, 0.03, 0, b.y + b.h / 2, b.f1 - HL - 0.02, 1, 1), G.box(W - 0.02, 0.5, 0.04, 0, b.y + 0.25 + 0.3, b.f0 - HL + 0.03, 1, 1)];
     o.trim.push(G.box(0.8, 0.2, len, 0, b.y - 0.15, zc, 1, 1));
-    for (const sd of [-1, 1]) o.tail.push(new T.BoxGeometry(0.16, 0.08, 0.03).toNonIndexed().translate(sd * 0.55, b.y - 0.1, b.f1 - HL + 0.03));
+    for (const sd of [-1, 1]) o.tail.push(new T.BoxGeometry(0.16, 0.08, 0.03).toNonIndexed().translate(sd * 0.55, b.y - 0.1, b.f1 - HL - 0.015));
   }
   if (s.box) {
     const b = s.box, len = b.f1 - b.f0, zc = (b.f0 + b.f1) / 2 - HL;
     o.cargo = [G.box(b.W, b.y1 - b.y0, len, 0, (b.y0 + b.y1) / 2, zc, 1, 1)];
-    o.trim.push(G.box(0.9, 0.25, len + 0.4, 0, b.y0 - 0.2, zc, 1, 1));
-    for (const sd of [-1, 1]) o.tail.push(new T.BoxGeometry(0.2, 0.1, 0.03).toNonIndexed().translate(sd * 0.75, b.y0 - 0.15, b.f1 - HL + 0.03));
+    o.trim.push(G.box(0.9, 0.25, len, 0, b.y0 - 0.2, zc, 1, 1));
+    for (const sd of [-1, 1]) o.tail.push(new T.BoxGeometry(0.2, 0.1, 0.03).toNonIndexed().translate(sd * 0.75, b.y0 - 0.15, b.f1 - HL - 0.015));
   }
   if (s.spare) {
     const g = smoothNormals(new T.CylinderGeometry(0.33, 0.33, 0.19, 28).rotateX(PI / 2).toNonIndexed(), 50); g.translate(0, 0.98, HL + 0.115); o.trim.push(g);
@@ -470,7 +500,8 @@ function geoms(id) {
   const rimS = new T.Shape(); rimS.absarc(0, 0, s.tr * 0.63, 0, PI * 2);
   const hole = (a) => { const h = new T.Path(), r0 = s.tr * 0.21, r1 = s.tr * 0.52; h.absarc(0, 0, r1, a, a + 0.72); h.lineTo(Math.cos(a + 0.72) * r0 * 1.38, Math.sin(a + 0.72) * r0 * 1.38); h.absarc(0, 0, r0 * 1.38, a + 0.72, a, true); return h; };
   for (let k = 0; k < 5; k++) rimS.holes.push(hole(k * PI * 2 / 5 + 0.2));
-  const rimFace = smoothNormals(new T.ExtrudeGeometry(rimS, { depth: 0.032, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 2, curveSegments: 10 }).toNonIndexed(), 42);
+  // (about 1500 triangles, not 2800: four on every car in town, parked ones included; a 16-sided rim still reads round)
+  const rimFace = smoothNormals(new T.ExtrudeGeometry(rimS, { depth: 0.032, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 1, curveSegments: 8 }).toNonIndexed(), 42);
   const hub = smoothNormals(new T.CylinderGeometry(s.tr * 0.52, s.tr * 0.52, s.tw * 0.78, 18).rotateZ(PI / 2).toNonIndexed(), 50);
   o.tyre = tyre; o.rimFace = rimFace; o.hub = hub;
   o.wheelPos = [];
@@ -481,7 +512,9 @@ function geoms(id) {
   o.cockpit = { wsTop: ws, gBelt: Wg / 2, gRoof: Wg / 2 * (1 - s.tumble) };
   // paintOpen omits the flat side-frame overlay & blocky exterior mirror so the cockpit has clean single A-pillars & clear mirrors
   o.paintOpen = [o.paintOpenLow]; delete o.paintOpenLow;
-  for (const k of ['paint', 'paintOpen', 'trim', 'glass', 'roof', 'head', 'tail', 'blL', 'blR', 'grille', 'chrome', 'plate', 'bed', 'cargo']) if (o[k]) o[k] = o[k].length ? U.mergeBufferGeometries(o[k].map(g => { const n = g.index ? g.toNonIndexed() : g; for (const a of Object.keys(n.attributes)) if (a !== 'position' && a !== 'normal') n.deleteAttribute(a); if (!n.attributes.normal) n.computeVertexNormals(); return n; })) : null;
+  for (const k of ['paint', 'paintOpen', 'trim', 'cabin', 'glass', 'roof', 'head', 'tail', 'blL', 'blR', 'grille', 'chrome', 'plate', 'bed', 'cargo']) if (o[k]) o[k] = o[k].length ? U.mergeBufferGeometries(o[k].map(g => { const n = g.index ? g.toNonIndexed() : g; for (const a of Object.keys(n.attributes)) if (a !== 'position' && a !== 'normal') n.deleteAttribute(a); if (!n.attributes.normal) n.computeVertexNormals(); return n; })) : null;
+  // the black parts with the cabin, for every car but the driver's own (one draw, the same material)
+  o.trimCab = U.mergeBufferGeometries([o.trim, o.cabin]); delete o.cabin;
   return (cache[ck] = o);
 }
 G.carGeoms = geoms;
@@ -491,10 +524,16 @@ G.smoothNormals = smoothNormals;
 // window) and fades toward the bottom of the side windows, as a real car's glass reflects the sky above it
 const glassMat = new T.MeshPhysicalMaterial({ color: G.C(0x0c151e), roughness: 0.06, metalness: 0.08, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 2.3 });
 glassMat.onBeforeCompile = sh => {
-  sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  { float up = clamp(normal.y * 0.85 + 0.3, 0.0, 1.0); totalEmissiveRadiance += vec3(0.085, 0.11, 0.145) * up * up; }');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  { float up = clamp(normal.y * 0.85 + 0.3, 0.0, 1.0); totalEmissiveRadiance += vec3(0.085, 0.11, 0.145) * up * up; }')
+    // tinted, not opaque: the seats and headrests show through, as through real glass; what it reflects (and the
+    // glass seen at a grazing angle) stays solid, the way three's transmission stub keeps reflections
+    .replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', 'float gRef = linearToRelativeLuminance( reflectedLight.directSpecular + reflectedLight.indirectSpecular ), gFr = pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 3.0 );\n  gl_FragColor = vec4( outgoingLight, saturate( 0.6 + 0.4 * gFr + 1.6 * gRef ) );');
 };
+glassMat.transparent = true;
 const M = {
   glass: glassMat,
+  // the same dark glass, opaque, for a shop's door (nothing is built behind it)
+  glassSolid: new T.MeshPhysicalMaterial({ color: G.C(0x0c151e), roughness: 0.06, metalness: 0.08, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 2.3 }),
   trim: G.std(0x181a1d, { roughness: 0.68, envMapIntensity: 0.6 }),
   tyre: G.std(0x191a1c, { roughness: 0.88, envMapIntensity: 0.45 }), rim: G.std(0xd4d8dc, { metalness: 0.88, roughness: 0.22, envMapIntensity: 1.45 }), hub: G.std(0x3a3e42, { metalness: 0.6, roughness: 0.42 }),
   head: new T.MeshPhysicalMaterial({ color: G.C(0xf8f6ef), emissive: G.C(0x6a6658), roughness: 0.06, metalness: 0.25, clearcoat: 1, envMapIntensity: 1.8 }),
@@ -523,7 +562,7 @@ G.buildCar = (id, color, opt = {}) => {
   const mesh = (geo, mat, cast) => { if (!geo) return null; const m = new T.Mesh(geo, mat); m.castShadow = !!cast; m.receiveShadow = !!cast; g.add(m); return m; };
   const paint = paintOf(color ?? s.colors[0]);
   mesh(opt.interior ? o.paintOpen : o.paint, paint, true); mesh(o.roof, s.roofCol ? G.std(s.roofCol, { roughness: 0.8 }) : paint, true);
-  mesh(o.trim, M.trim, true); mesh(o.glass, M.glass, true); mesh(o.grille, M.grille); mesh(o.chrome, M.chrome);
+  mesh(opt.interior ? o.trim : o.trimCab, M.trim, true); mesh(o.glass, M.glass, true); mesh(o.grille, M.grille); mesh(o.chrome, M.chrome);
   mesh(o.head, M.head); mesh(o.plate, M.plates[s.kei ? 'yellow' : s.taxi || id === 'elf' ? 'green' : 'white']);
   mesh(o.bed, M.bed, true); mesh(o.cargo, M.cargo, true);
   if (s.taxi) { const sign = new T.Mesh(new T.BoxGeometry(0.5, 0.2, 0.22).translate(0, s.H + 0.1, 0.1 - s.L / 2 + s.roof[0] + 0.4), [M.trim, M.trim, M.trim, M.trim, G.std(0xffffff, { map: taxiSign, emissive: G.C(0x403a20) }), G.std(0xffffff, { map: taxiSign, emissive: G.C(0x403a20) })]); sign.castShadow = true; g.add(sign); }

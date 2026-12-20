@@ -2,7 +2,18 @@
 {
 // Each save keeps the one before it (key.bak): a record that cannot be read (cut short, damaged) comes back from
 // there, and a save that fails (no room, storage off) leaves the last good one in place and says so (G.storeIssue)
-const store = G.store = {
+// the platform layer: what the game asks of where it runs, and only these six things. The web build fills them from
+// the browser; an app build sets window.PD_PLATFORM (any of them) before the game loads, the rest staying the web's:
+//   save         get(key, default), set(key, value) → true / false    web: localStorage, each key with a copy (below)
+//   purchase     the store, its contract in shop.js (buy, restore, price; window.PD_STORE is the same)
+//   entitlement  owned() → the ids owned now (an app: asked at each start; the web owns nothing to sell)
+//   ad           showAd(), adReady() (an app's rewarded ads, through the store contract; the web has none)
+//   achievement  unlock(id): an achievement just earned (an app: Game Center or Play Games; the web keeps its own)
+//   pause        onPause(fn): fn when the game must stop at once (web: the page hidden or left; an app: its lifecycle)
+// The game's own steps (input, simulation, judging, the result, drawing) do not reach past this layer, and without a
+// store everything is open: the game is tested in a browser with nothing of the stores.
+const EXT = window.PD_PLATFORM || {};
+const store = G.store = EXT.save || {
   get(k, d) {
     let v = null; try { v = localStorage.getItem(k); } catch (e) { return d; }
     if (v === null) return d;
@@ -15,10 +26,19 @@ const store = G.store = {
   set(k, v) {
     try {
       const s = JSON.stringify(v), was = localStorage.getItem(k);
-      if (was !== null && was !== s) { try { JSON.parse(was); localStorage.setItem(k + '.bak', was); } catch (e) { /* the old one was damaged: no copy of it */ } }
+      if (was === s) return true;   // (unchanged: nothing to write)
+      if (was !== null) { try { JSON.parse(was); localStorage.setItem(k + '.bak', was); } catch (e) { /* the old one was damaged: no copy of it */ } }
       localStorage.setItem(k, s); return true;
     } catch (e) { G.storeIssue = 'unsaved'; return false; }   // (storage full or off: kept for this visit only)
   }
+};
+G.platform = {
+  save: store,
+  get purchase() { return EXT.purchase || window.PD_STORE || null; },
+  entitlement: EXT.entitlement || { owned: () => { const p = window.PD_STORE; return p && p.entitlements ? p.entitlements() : []; } },
+  ad: EXT.ad || { showAd: () => { const p = window.PD_STORE; return p && p.showAd ? p.showAd() : false; }, adReady: () => { const p = window.PD_STORE; return !!(p && p.showAd && (!p.adReady || p.adReady())); } },
+  achievement: EXT.achievement || { unlock() {} },
+  onPause: EXT.onPause || (fn => { document.addEventListener('visibilitychange', () => { if (document.hidden) fn(); }); addEventListener('pagehide', fn); })
 };
 const DEF = { lang: G.lang, quality: 'auto', qv: 2, fov: 0, seatY: 0, seatZ: 0, pitch: 0, steerSens: 1, steerReturn: 1, shake: 0.7, traffic: 42, volume: 0.8, vVoice: 1, vCar: 0.8, vAlert: 1, voice: true, hints: true, minimap: true, sonar: true, backcam: true, guide: 'auto', brands: false, allOpen: false, padDead: 0.06, steerUI: 'wheel', lefty: false, hud: 'full', viewPreset: 'standard', bloom: true, inertia: true, keymap: {} };
 const kept = store.get('pd.settings', {}) || {};

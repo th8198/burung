@@ -50,7 +50,7 @@ G.merged = (geos, mat, opt = {}) => {
   (opt.parent || G.scene).add(m);
   // static and local (not one mesh across the whole map): skipped when far away
   m.geometry.computeBoundingSphere(); const r = m.geometry.boundingSphere.radius;
-  if (r < 400) G.lodAdd(m, r < 60 ? 'small' : 'chunk');
+  if (r < 400) G.lodAdd(m, opt.kind || (r < 60 ? 'small' : 'chunk'));
   return m;
 };
 
@@ -78,11 +78,14 @@ G.lodAdd = (m, kind, lods) => {
   m.updateMatrixWorld(true); m.userData.lodKind = kind;
   lodItems.push({ m, kind, c: g.boundingSphere.center.clone().applyMatrix4(m.matrixWorld), r: g.boundingSphere.radius, lods, cur: 0, off: false });
 };
+// small decorations seen by the main view (and the back monitor) only, not by the mirrors (layer 4): a mirror draws
+// the road, the buildings, the people, bicycles and cars, at less cost
+G.noMirror = ms => { for (const m of [].concat(ms || [])) if (m) { m.userData.layer = 4; m.layers.set(4); } return ms; };
 G.lodUpdate = pos => {
   const p = G.profile();
   for (const it of lodItems) {
     const d = Math.max(0, it.c.distanceTo(pos) - it.r), off = d > (it.kind === 'chunk' ? p.view + 60 : p.draw[it.kind] || 1e9);
-    if (off !== it.off) { it.off = off; it.m.layers.set(off ? 2 : 0); }
+    if (off !== it.off) { it.off = off; it.m.layers.set(off ? 2 : it.m.userData.layer || 0); }
     if (it.lods && !off) { const k = d < p.lod[0] ? 0 : d < p.lod[1] ? 1 : 2; if (k !== it.cur) { it.cur = k; it.m.geometry = it.lods[k]; } }
   }
 };
@@ -166,10 +169,11 @@ G.soup = (pos, uv, col) => {
   g.setAttribute('uv', new T.Float32BufferAttribute(uv || new Array(pos.length / 3 * 2).fill(0), 2));
   g.computeVertexNormals(); return G.paint(g, col);
 };
-// chunked merge: one mesh per 300 m tile so frustum culling keeps the draw cheap
+// chunked merge: one mesh per 300 m tile (opt.tile) so frustum culling keeps the draw cheap; opt.kind: the draw
+// distance its tiles keep (G.lodAdd), for small things that need not be drawn as far as the buildings
 G.chunked = (list, mat, opt = {}) => {
-  const tiles = new Map();
-  for (const g of list) { if (!g) continue; g.computeBoundingSphere(); const c = g.boundingSphere.center, k = `${Math.floor(c.x / 300)}|${Math.floor(c.z / 300)}`; if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(g); }
+  const tiles = new Map(), size = opt.tile || 300;
+  for (const g of list) { if (!g) continue; g.computeBoundingSphere(); const c = g.boundingSphere.center, k = `${Math.floor(c.x / size)}|${Math.floor(c.z / size)}`; if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(g); }
   const out = []; for (const geos of tiles.values()) out.push(G.merged(geos, mat, opt)); return out;
 };
 

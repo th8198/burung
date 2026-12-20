@@ -222,7 +222,7 @@ const SCENES = G.SCENES = {
       else if (quiet) { S.sc.people = { ln: quiet, k: 'bike' }; S.goalTask = '前を走る自転車は、横を1m以上あけて追い越すか、後ろについて待ちます'; }
       else S.goalTask = '曲がる30m手前で合図を出し、スーパーまで安全に走ります';
       S.goalText = `スーパーまで約${S.sc.km.toFixed(1)}km。駐車場ではバックで枠に入れます`;
-      return [{ t: 'start' }, { t: 'drive', to: ln, say: L('집에서 마트까지 운전해요. 안내를 따라가요', '家からスーパーまで運転します。案内に従って走りましょう') }, { t: 'market' }];
+      return [{ t: 'start' }, { t: 'drive', to: ln, east: true, say: L('집에서 마트까지 운전해요. 안내를 따라가요', '家からスーパーまで運転します。案内に従って走りましょう') }, { t: 'market' }];
     },
     update(S) {
       const pp = S.sc.people; if (!pp || S.inLot || pp.done) return;
@@ -295,11 +295,11 @@ const HZT = G.HZT = {
     const intro = () => {
       S.route = [sc.ln].concat(sc.go ? [sc.go] : []); S.routeTo = sc.go || sc.ln;
       G.modeSay(sc.k === 'ball' ? `場面${n}：住宅街の狭い道を進みます` : sc.k === 'cross' ? `場面${n}：この先の交差点をまっすぐ進みます` : `場面${n}：次の交差点を左折します`, true);
-      if (sc.k === 'cross') (S.xlanes = S.xlanes || []).push(sc.ln);
+      if (sc.k === 'cross' && !(S.xlanes = S.xlanes || []).includes(sc.ln)) S.xlanes.push(sc.ln);
     };
     if (!sc.started) {
       sc.started = true; sc.t = 0;
-      if (step.n === 0) { intro(); return; }
+      if (step.n === 0 && !sc.again) { intro(); return; }
       // on to this scene's street
       sc.moving = true; const s0 = S;
       G.fade(() => { if (G.mode.s !== s0 || s0.over) return; hzPlace(sc); Object.assign(s0, { depart: true, waitAtKerb: true, startSigSeen: false, needStartSig: true }); sc.moving = false; intro(); });
@@ -310,7 +310,12 @@ const HZT = G.HZT = {
     const s = laneS(sc.ln), front = s === null ? null : s + P.len / 2;
     const done = () => { S.i++; S.task = null; if (S.i === list.length + 1) G.modeSay('このまま進んで、左に寄せて止まりましょう'); };
     // (a scene that ran out of time before it was played through is not done)
-    const timeout = () => { S.missed.push({ t: `危険予測 場面${n}`, tip: '場面の終わりまで走ると判定されます。もう一度はじめると、また出てきます' }); done(); };
+    // (once: the same scene again from its start, the car moved back to it, the question not asked twice; only a
+    // second run that also runs out is not done)
+    const timeout = () => {
+      if (!sc.again) { const keep = { k: sc.k, ln: sc.ln, go: sc.go, asked: sc.asked, again: true }; for (const key of Object.keys(sc)) delete sc[key]; Object.assign(sc, keep); G.modeSay(`場面${n}を、もう一度はじめから走ります`, true); return; }
+      S.missed.push({ t: `危険予測 場面${n}`, tip: '場面の終わりまで走ると判定されます。もう一度はじめると、また出てきます' }); done();
+    };
     if (sc.k === 'ball') {
       // the ball comes out about 26 m ahead of the car once it is under way; the question while it rolls
       if (!sc.hz && front !== null && P.v > 2 && front > 18) sc.hz = G.hazardAt(sc.ln, Math.min(sc.ln.len - 8, front + 26));

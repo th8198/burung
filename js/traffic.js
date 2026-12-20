@@ -21,7 +21,7 @@ const colorFor = id => { const s = G.CARS[id]; return s.npc || R() < 0.45 ? s.co
     const strip = g => { for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a); return g; };
     const add = (list, g, c) => { if (!g) return; const k = g.clone().applyMatrix4(m4); if (c) G.paint(k, c.getHex ? '#' + c.clone().convertLinearToSRGB().getHexString() : c); else strip(k); list.push(k); };
     add(parts.paint, o.paint, col); add(parts.paint, o.roof, s.roofCol ? G.C(s.roofCol) : col);
-    add(parts.dark, o.trim); add(parts.dark, o.grille); add(parts.glass, o.glass); add(parts.light, o.head); add(parts.light, o.chrome); add(parts.tail, o.tail); add(parts.plate, o.plate);
+    add(parts.dark, o.trimCab); add(parts.dark, o.grille); add(parts.glass, o.glass); add(parts.light, o.head); add(parts.light, o.chrome); add(parts.tail, o.tail); add(parts.plate, o.plate);
     if (o.bed) add(parts.paint, o.bed, G.C(0xe9ebec)); if (o.cargo) add(parts.paint, o.cargo, G.C(0xdfe2e5));
     for (const [wx, wy, wz, sd] of o.wheelPos) {
       const w = new T.Matrix4().makeTranslation(wx, wy, wz);

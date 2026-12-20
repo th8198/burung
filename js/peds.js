@@ -13,7 +13,8 @@ const pointOn = (e, sd, s) => { const l = lineOf(e, sd), f = Math.max(0, Math.mi
 
 // ---- bodies (instanced parts, animated limbs + soft ground contact shadow)
 const cyl = new T.CylinderGeometry(1, 1, 1, 10), torsoG = new T.CylinderGeometry(1, 0.78, 1, 12), hipG = new T.CylinderGeometry(0.92, 1, 1, 12);
-const headG = new T.SphereGeometry(1, 16, 12), hairG = new T.SphereGeometry(1, 16, 10, 0, PI * 2, 0, PI * 0.55), boxG = new T.BoxGeometry(1, 1, 1);
+const headG = new T.SphereGeometry(1, 12, 8), hairG = new T.SphereGeometry(1, 12, 6, 0, PI * 2, 0, PI * 0.55),   // (a head is 20 cm: 12 sides are round enough)
+  boxG = new T.BoxGeometry(1, 1, 1);
 const im = (geo) => { const m = new T.InstancedMesh(geo, G.std(0xffffff, { roughness: 0.78 }), COUNT); m.castShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(T.DynamicDrawUsage); G.scene.add(m); return m; };
 const pedShadow = new T.InstancedMesh(new T.CircleGeometry(0.36, 14).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: G.T.shadow, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), COUNT);
 pedShadow.frustumCulled = false; pedShadow.instanceMatrix.setUsage(T.DynamicDrawUsage); G.scene.add(pedShadow);

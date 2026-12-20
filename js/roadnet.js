@@ -487,6 +487,11 @@ G.buildNet = function (M) {
     }
   }
   // ---- 13. route planning on the lane graph (Dijkstra by travel time)
+  // (corners a large car could not get round on any line in tools/narrow.js, 2026-12-20: following the middle of its
+  // lane, and swinging 0.5 or 0.9 m to either side of it before the corner. A large car is sent round them as round a
+  // walled corner; a small one takes them)
+  const NO_BIG = [[598, -683, 'L'], [-306, 867, 'L'], [-290, -693, 'R'], [645, -447, 'L']];
+  const noBig = c => c.noBig !== undefined ? c.noBig : (c.noBig = !!c.J && NO_BIG.some(([x, z, t]) => t === c.turn && Math.hypot(c.J.x - x, c.J.z - z) < 4));
   net.route = (fromLane, toLane) => {
     const dist = new Map(), prev = new Map(), heap = [[0, fromLane]], big = !!(G.carSpec && G.carSpec.turn > 4.85);
     dist.set(fromLane, 0);
@@ -497,7 +502,8 @@ G.buildNet = function (M) {
       if (ln.e === toLane.e && ln.dir === toLane.dir) { const path = [ln]; let c = ln; while (prev.has(c)) { c = prev.get(c); path.unshift(c); } path.cost = d; return path; }
       for (const c of ln.next) {
         // (the narrowest back streets, where two cars can hardly pass, only when there is no other good way; a turn
-        // sharper than a right angle at a tangled junction hardly ever, one doubling back not at all)
+        // sharper than a right angle at a tangled junction hardly ever, one doubling back not at all; a U-turn only
+        // where nothing else gets there within minutes, and on a main road, where many junctions forbid it, less still)
         const e2 = c.to.e, tight = !e2.course && e2.W < 4.8 ? (big ? 80 : 25) : 0, sharp = c.turn === 'S' || e2.course ? 0 : c.dot < -0.6 ? 400 : c.dot < -0.15 ? 15 : 0;
         // (and a turn whose line passes so close to a wall or a pole that a car following it would touch it with its
         // inside rear corner: found the first time it is asked for, once the town's solid things exist)
@@ -517,8 +523,8 @@ G.buildNet = function (M) {
         const tl = c.to; if (tl.blocked === undefined) { tl.blocked = false; if (!e2.course && G.hitSolid) for (let s = 1; s < tl.len - 1 && !tl.blocked; s += 1) { const p = at(tl.pts, tl.cum, s); tl.blocked = G.hitSolid(p.x, p.z, 0.95); } }
         // (a large car, one that needs more than 4.85 m to turn, sweeps wider and cuts in more: it is sent round the
         // tight corners and the narrowest streets where another way exists)
-        const walled = c.walled || (big && c.turn !== 'S' && c.room && (c.room[0] + c.room[1] < 3.6 || (c.turn === 'L' ? c.room[0] : c.room[1]) < 1.6));
-        const nd = d + (c.len + c.to.len) / Math.max(4, c.to.limit / 3.6) + (c.turn === 'S' ? 0 : 4) + (c.turn === 'U' ? (e2.W < 7 ? 300 : 60) : 0) + tight + sharp + (walled ? (big ? 200 : 120) : 0) + (tl.blocked ? 200 : 0);
+        const walled = c.walled || (big && c.turn !== 'S' && ((c.room && (c.room[0] + c.room[1] < 3.6 || (c.turn === 'L' ? c.room[0] : c.room[1]) < 1.6)) || noBig(c)));
+        const nd = d + (c.len + c.to.len) / Math.max(4, c.to.limit / 3.6) + (c.turn === 'S' ? 0 : 4) + (c.turn === 'U' ? 300 + (e2.rank >= 5 ? 300 : 0) : 0) + tight + sharp + (walled ? (big ? 200 : 120) : 0) + (tl.blocked ? 200 : 0);
         const tgt = c.to; if (!dist.has(tgt) || nd < dist.get(tgt)) { dist.set(tgt, nd); prev.set(tgt, ln); heap.push([nd, tgt]); }
       }
     }

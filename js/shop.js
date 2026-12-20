@@ -13,7 +13,7 @@
 // #shop=test in the address tries it all with a pretend store that takes no money and shows no ad: only on this
 // computer (localhost), never in a released build, and what it "sells" is kept apart from a real purchase.
 {
-const $ = id => document.getElementById(id);
+const $ = id => document.getElementById(id), esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 const KEY = 'pd.shop', st = G.store.get(KEY, {}), save = () => G.store.set(KEY, st);
 const PACK = 'goukaku_pack';
 const day = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
@@ -30,7 +30,7 @@ const TEST = {
     const t = setInterval(() => { left--; n.textContent = left; if (left <= 0) { clearInterval(t); box.hidden = true; r({ rewarded: true, id: 'test-ad-' + Date.now() }); } }, 1000);
   })
 };
-const adapter = window.PD_STORE || (devHost && /[#&]shop=test/.test(location.hash) ? TEST : null);
+const adapter = G.platform.purchase || (devHost && /[#&]shop=test/.test(location.hash) ? TEST : null);
 // (a session: one start of the game. The first one is for finding one's way about: no ad is offered in it)
 if (adapter) { st.sessions = (st.sessions || 0) + 1; save(); }
 const SH = G.shop = {
@@ -140,9 +140,14 @@ function render() {
   const root = $('shop'); if (!root || !SH.on) return;
   root.innerHTML = '';
   const add = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; root.appendChild(e); return e; };
+  // (what is free and what the pack opens, from the stage list itself: the page and the game cannot say different things)
+  // (a stage's group is the last one named above it in the list; a practice inside an exam's group goes by its own name)
+  const all = G.STAGES || [], paid = all.filter(s => s.kind === 'lesson' && !SH.free(s)), freeL = all.filter(s => s.kind === 'lesson' && SH.free(s)), exams = all.filter(s => s.exam);
+  let grp = ''; const grpOf = new Map(all.map(s => [s, grp = s.grp || grp])), examGrp = new Set(exams.map(s => grpOf.get(s)));
+  const freeOther = [...new Set(all.filter(s => !s.exam && s.kind !== 'lesson' && SH.free(s)).map(s => examGrp.has(grpOf.get(s)) ? s.name : grpOf.get(s) || s.name))];
   add('div', 'steps').innerHTML = SH.pack ? '<b>合格パック</b> 購入済みです。すべてのレッスンと検定を、広告なしで使えます。'
-    : '<b>合格パック</b> 一度の購入で、ずっと使えます。<br>・第一段階と第二段階のすべてのレッスン（お手本つき）<br>・修了検定、卒業検定、本免許、外免切替の検定が何度でも<br>・ミスの場面のリプレイ<br>・広告なし';
-  add('div', 'steps').innerHTML = `<b>無料</b> 発進と停止・外周のレッスン、スーパーでの駐車、場面練習、府中の道、自由運転。検定は1日1回（広告を見るともう1回）。今日あと<b>${SH.examsLeft()}</b>回。`;
+    : `<b>合格パック</b> 一度の購入で、ずっと使えます。<br>・第一段階と第二段階のレッスン${paid.length}本（お手本つき）<br>・${esc(exams.map(s => s.name.replace(/（.*）/, '')).join('、'))}が何度でも<br>・ミスの場面のリプレイ<br>・広告なし`;
+  add('div', 'steps').innerHTML = `<b>無料</b> ${esc(freeL.map(s => s.name).join('・'))}のレッスン、${esc(freeOther.join('、'))}。検定は1日1回（広告を見るともう1回）。今日あと<b>${SH.examsLeft()}</b>回。`;
   const row = add('div', 'row');
   if (!SH.pack) { const b = document.createElement('button'); b.className = 'go'; b.disabled = !SH.adapter.price || !!buying; b.textContent = buying ? '購入の処理中…' : SH.adapter.price ? `購入する ${SH.adapter.price}` : '価格を読み込み中'; b.onclick = buy; row.appendChild(b); }
   const r = document.createElement('button'); r.className = 'go alt'; r.textContent = '購入を復元'; r.onclick = restore; row.appendChild(r);

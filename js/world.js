@@ -13,6 +13,14 @@ G.flat = (w, d) => new T.PlaneGeometry(w, d).rotateX(-PI / 2);
 G.face = (dx, dz) => Math.atan2(-dx, -dz);       // yaw that looks along (dx,dz)
 scene.background = G.C(0xdfe8ec);
 scene.fog = new T.Fog(G.C(0xd5e0e6), 240, 1300);
+// aerial perspective: with distance colours lose their saturation and contrast before the haze covers them (from a
+// quarter of the fog's near distance; a red signal 150 m off keeps its colour)
+THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );',
+  `#ifndef FOG_EXP2
+		float aerial = smoothstep( fogNear * 0.25, fogFar, fogDepth ) * 0.55;
+		gl_FragColor.rgb = mix( gl_FragColor.rgb, mix( vec3( dot( gl_FragColor.rgb, vec3( 0.299, 0.587, 0.114 ) ) ), fogColor, 0.35 ), aerial );
+	#endif
+	gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );`);
 G.sky = new T.Mesh(new T.SphereGeometry(1900, 48, 24), new T.MeshBasicMaterial({ map: X.sky, side: T.BackSide, fog: false, depthWrite: false, toneMapped: false }));
 G.sky.renderOrder = -20; scene.add(G.sky);
 G.mats = {};
@@ -62,14 +70,30 @@ for (const k of ['ce', 'fa', 'ri', 'fo', 'sb', 'gr', 'pa', 'sc', 'sp', 'br', 'rw
 // ---- road surfaces: edge ribbons + junction polygons, all asphalt with world-scaled UVs
 const roadG = [], walkG = [], curbG = [];
 const AT = 6, WT = 2;   // asphalt / paving tile metres
-function ribbon(list, pts, u0, u1, y0, y1, tile, along, col) {
-  const L = G.polyOffset(pts, u0), Rr = G.polyOffset(pts, u1), cum = G.polyLen(pts), pos = [], uv = [];
+// (shade: [at u0, at u1], a darkening of the vertex colour from one side of the strip to the other)
+function ribbon(list, pts, u0, u1, y0, y1, tile, along, col, shade) {
+  const L = G.polyOffset(pts, u0), Rr = G.polyOffset(pts, u1), cum = G.polyLen(pts), pos = [], uv = [], sh = [];
   for (let i = 1; i < pts.length; i++) {
     const a = L[i - 1], b = Rr[i - 1], c = L[i], d = Rr[i], va = cum[i - 1] / tile, vb = cum[i] / tile;
     const q = [[a, y0, u0, va], [b, y1, u1, va], [c, y0, u0, vb], [d, y1, u1, vb]].map(([p, y, u, v]) => [p[0], y, p[1], along ? u / tile : p[0] / tile, along ? v : p[1] / tile]);
-    for (const k of (u0 > u1 ? [0, 1, 2, 2, 1, 3] : [0, 2, 1, 2, 3, 1])) { const o = q[k]; pos.push(o[0], o[1], o[2]); uv.push(o[3], o[4]); }
+    for (const k of (u0 > u1 ? [0, 1, 2, 2, 1, 3] : [0, 2, 1, 2, 3, 1])) { const o = q[k]; pos.push(o[0], o[1], o[2]); uv.push(o[3], o[4]); sh.push(shade ? shade[k & 1] : 1); }
   }
-  if (pos.length) list.push(G.soup(pos, uv, col));
+  if (!pos.length) return;
+  const g = G.soup(pos, uv, col);
+  if (shade) { const c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * sh[i], c.getY(i) * sh[i], c.getZ(i) * sh[i]); }
+  list.push(g);
+}
+// the asphalt darkens a little towards a kerb or a gutter's lids (dirt and shade where the road meets them), and a
+// sidewalk towards the walls and hedges at its back: thin bands, under the markings, in the surfaces' own colours
+const EDGE = 0.68, BACK = 0.74, BAND = 0.32;
+const gutterW = G.gutterW = e => (e.course || e.rank > 3 || e.W < 3.5 || e.cls === 'service') ? null : e.W < 5 ? 0.27 : 0.38;   // (main.js: the lids' clunk under a wheel)
+function roadStrip(e) {
+  const gw = gutterW(e), cut = [1, -1].map(side => (side > 0 ? e.sw[0] : e.sw[1]) ? 0 : gw);   // kerb: 0, gutter: its width, neither: null
+  const inL = cut[0] === null ? e.W / 2 : e.W / 2 - cut[0] - BAND, inR = cut[1] === null ? -e.W / 2 : -(e.W / 2 - cut[1] - BAND);
+  if (inL - inR < 1) { ribbon(roadG, e.mid, e.W / 2, -e.W / 2, 0, 0, AT, true); return; }
+  if (cut[0] !== null) { if (cut[0]) ribbon(roadG, e.mid, e.W / 2, e.W / 2 - cut[0], 0, 0, AT, true, undefined, [EDGE, EDGE]); ribbon(roadG, e.mid, e.W / 2 - cut[0], inL, 0, 0, AT, true, undefined, [EDGE, 1]); }
+  ribbon(roadG, e.mid, inL, inR, 0, 0, AT, true);
+  if (cut[1] !== null) { ribbon(roadG, e.mid, inR, -(e.W / 2 - cut[1]), 0, 0, AT, true, undefined, [1, EDGE]); if (cut[1]) ribbon(roadG, e.mid, -(e.W / 2 - cut[1]), -e.W / 2, 0, 0, AT, true, undefined, [EDGE, EDGE]); }
 }
 // vertical kerb face between two offsets; faces away from the side given by 'outSign'
 function wallStrip(list, pts, u, yb, yt, flip, tile = 1, col) {
@@ -83,13 +107,15 @@ function wallStrip(list, pts, u, yb, yt, flip, tile = 1, col) {
 const WY = 0.15;   // sidewalk top
 const medG = [];
 for (const e of net.edges) {
-  ribbon(roadG, e.mid, e.W / 2, -e.W / 2, 0, 0, AT, true);
+  roadStrip(e);
   // dual carriageways: a planted median strip on the inner (right) side
   if (e.median) { ribbon(medG, e.mid, -e.W / 2, -(e.W / 2 + 1.5), WY, WY, 3, true); wallStrip(curbG, e.mid, -e.W / 2, 0, WY + 0.01, true, 1); wallStrip(curbG, e.mid, -(e.W / 2 + 1.5), -0.02, WY, false, 1); }
   for (const side of [1, -1]) {
     const sw = side > 0 ? e.sw[0] : e.sw[1]; if (!sw) continue;
     const u0 = side * e.W / 2, u1 = side * (e.W / 2 + sw);
-    ribbon(walkG, e.mid, side > 0 ? u1 : u0, side > 0 ? u0 : u1, WY, WY, WT, true);
+    if (sw < 0.9) ribbon(walkG, e.mid, side > 0 ? u1 : u0, side > 0 ? u0 : u1, WY, WY, WT, true);
+    else if (side > 0) { ribbon(walkG, e.mid, u1, u1 - BAND, WY, WY, WT, true, undefined, [BACK, 1]); ribbon(walkG, e.mid, u1 - BAND, u0, WY, WY, WT, true); }
+    else { ribbon(walkG, e.mid, u0, u1 + BAND, WY, WY, WT, true); ribbon(walkG, e.mid, u1 + BAND, u1, WY, WY, WT, true, undefined, [1, BACK]); }
     wallStrip(curbG, e.mid, u0, 0, WY + 0.01, side < 0, 1);
     wallStrip(curbG, e.mid, u1, -0.02, WY, side > 0, 1);
   }
@@ -126,8 +152,7 @@ for (const J of net.juncs) {
 // inside the edge line; the photo about 2.1 m to a repeat along the street, its road side towards the middle
 const gutG = [];
 for (const e of net.edges) {
-  if (e.course || e.rank > 3 || e.W < 3.5 || e.cls === 'service') continue;
-  const gw = e.W < 5 ? 0.27 : 0.38, cum = G.polyLen(e.mid);
+  const gw = gutterW(e), cum = G.polyLen(e.mid); if (!gw) continue;
   for (const side of [1, -1]) {
     if (side > 0 ? e.sw[0] : e.sw[1]) continue;
     const I = G.polyOffset(e.mid, side * (e.W / 2 - gw)), O = G.polyOffset(e.mid, side * e.W / 2), pos = [], uv = [];
@@ -135,12 +160,26 @@ for (const e of net.edges) {
       const q = [[I[i - 1], cum[i - 1] / 2.1, 1], [O[i - 1], cum[i - 1] / 2.1, 0], [I[i], cum[i] / 2.1, 1], [O[i], cum[i] / 2.1, 0]];
       for (const k of (side > 0 ? [0, 2, 1, 2, 3, 1] : [0, 1, 2, 2, 1, 3])) { const [p, u, v] = q[k]; pos.push(p[0], 0.004, p[1]); uv.push(u, v); }
     }
-    if (pos.length) gutG.push(G.soup(pos, uv));
+    if (!pos.length) continue;
+    const g = G.soup(pos, uv), c = g.attributes.color, t = g.attributes.uv;
+    for (let i = 0; i < c.count; i++) { const k = 0.75 + 0.25 * t.getY(i); c.setXYZ(i, k, k, k); }
+    gutG.push(g);
   }
 }
-G.chunked(gutG, G.std(0xffffff, { map: X.gutter, bumpMap: X.gutter.bump, bumpScale: 0.02, roughness: 0.86, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), { order: 0, cast: false });
+G.chunked(gutG, G.std(0xffffff, { map: X.gutter, bumpMap: X.gutter.bump, bumpScale: 0.02, vertexColors: true, roughness: 0.86, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), { order: 0, cast: false });
 X.asphalt.repeat.set(1, 1);
 G.chunked(roadG, G.mats.road = G.std(0xffffff, { map: X.asphalt, bumpMap: X.asphalt.bump, bumpScale: 0.016, roughnessMap: X.asphalt.rough, vertexColors: true, roughness: 0.9, envMapIntensity: 0.65 }), { order: -1 });
+// the asphalt's roughness changes in patches some 15 m long (older and newer surface); in the rain (G.roadWet, set by
+// env.js) water stands where the road meets a kerb or a gutter's lids (the darker edge bands), while the middle drains
+G.roadWet = { value: 0 };
+G.mats.road.onBeforeCompile = sh => {
+  sh.uniforms.uWet = G.roadWet;
+  sh.fragmentShader = 'uniform float uWet;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  { vec2 q = vUv * 0.35, i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
+    vec4 h = fract(sin(vec4(dot(i, vec2(12.9898, 78.233)), dot(i + vec2(1.0, 0.0), vec2(12.9898, 78.233)), dot(i + vec2(0.0, 1.0), vec2(12.9898, 78.233)), dot(i + vec2(1.0, 1.0), vec2(12.9898, 78.233)))) * 43758.5453);
+    float patchN = mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y), edge = 1.0 - smoothstep(0.7, 0.98, vColor.r);
+    roughnessFactor = clamp(roughnessFactor * (0.88 + 0.24 * patchN) * mix(1.0, 0.3, edge * uWet), 0.03, 1.0); }`);
+};
 G.chunked(walkG, G.mats.walk = G.std(0xffffff, { map: X.walk, bumpMap: X.walk.bump, bumpScale: 0.02, vertexColors: true, roughness: 0.88 }));
 G.chunked(medG, G.std(0xc8d8b0, { map: X.grass, vertexColors: true, roughness: 0.95 }));
 G.chunked(curbG, G.std(0xd5d2ca, { map: X.concrete, vertexColors: true, roughness: 0.78 }));
@@ -192,16 +231,22 @@ for (const ln of net.lanes) {
   }
 }
 // crosswalk stripes: bars parallel to traffic, spread across the carriageway
+G.xwalkSpots = [];   // (their middles: env.js lights them at night)
 function zebra(e, s, len = 4) {
-  const c = G.polyAt(e.pts, e.cum, s), [lx, lz] = G.leftOf(c.dx, c.dz);
+  const c = G.polyAt(e.pts, e.cum, s), [lx, lz] = G.leftOf(c.dx, c.dz); G.xwalkSpots.push([c.x, c.z]);
   for (let u = -e.W / 2 + 0.5; u <= e.W / 2 - 0.35; u += 0.9) quad(wv, c.x + lx * u, c.z + lz * u, c.dx, c.dz, len, 0.45);
 }
 for (const J of net.juncs) for (const o of J.ends) if (o.cross) zebra(o.e, o.end === 'a' ? o.e.s0 + 2.6 : o.e.s1 - 2.6);
 for (const c of net.crossings) zebra(c.e, c.s);
+// (in 300 m tiles, each skipped beyond the view like the roads under it: not one mesh across the whole map)
 const mk = (arr, c) => {
   if (!arr.length) return;
-  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(arr, 3)); g.computeVertexNormals();
-  const m = new T.Mesh(g, G.std(c, { roughness: 0.7, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.receiveShadow = true; m.renderOrder = 1; scene.add(m);
+  const mat = G.std(c, { roughness: 0.7, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), tiles = new Map();
+  for (let i = 0; i < arr.length; i += 9) { const k = `${Math.floor(arr[i] / 300)}|${Math.floor(arr[i + 2] / 300)}`; if (!tiles.has(k)) tiles.set(k, []); const t = tiles.get(k); for (let j = 0; j < 9; j++) t.push(arr[i + j]); }
+  for (const t of tiles.values()) {
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(t, 3)); g.computeVertexNormals();
+    const m = new T.Mesh(g, mat); m.receiveShadow = true; m.renderOrder = 1; scene.add(m); G.lodAdd(m, 'chunk');
+  }
 };
 mk(wv, 0xe8e7e1); mk(yv, 0xe8ab00);
 const tomTex = G.tex(512, 256, (g, w, h) => { g.fillStyle = '#e8e7e1'; g.font = `900 150px ${G.JP}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('止まれ', w / 2, h / 2 + 6); }, false);

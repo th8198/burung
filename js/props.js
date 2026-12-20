@@ -202,7 +202,7 @@ function pitched(o, y, col, wallCol, hip) {
     const tp = [], tu = [];
     for (const s of [-1, 1]) {
       const a = P(s * o.hu, -o.hv, y), b = P(s * o.hu, o.hv, y), c = P(s * o.hu, 0, y + rise);
-      face([a, c, b], [[0, y / 3], [o.hv / 4, (y + rise) / 3], [o.hv / 2, y / 3]], [s * o.ax[0], 0, s * o.ax[1]], tp, tu);
+      face([a, c, b], [[0, (y - 0.3) / 2.9], [o.hv / 4, (y + rise - 0.3) / 2.9], [o.hv / 2, (y - 0.3) / 2.9]], [s * o.ax[0], 0, s * o.ax[1]], tp, tu);
       for (const sv of [-1, 1]) {
         const r0 = P(s * U, sv * V, ye), r1 = P(s * U, 0, y + rise), r0b = P(s * U, sv * V, ye - th), r1b = P(s * U, 0, y + rise - th);
         face([r0b, r1b, r1, r0], [[0, 0], [sw / 2, 0], [sw / 2, th], [0, th]], [s * o.ax[0], 0, s * o.ax[1]], fPos, fUv);
@@ -353,7 +353,7 @@ const infillPolys = [], infillYards = [];
 }
 const vc = { vertexColors: true };
 const convTex = G.tex(512, 64, (g, w, h) => { g.fillStyle = '#f8f8f5'; g.fillRect(0, 0, w, h); g.fillStyle = '#188c48'; g.fillRect(0, 0, w, 17); g.fillStyle = '#e5432e'; g.fillRect(0, 17, w, 6); g.fillStyle = '#1b62a6'; g.fillRect(0, h - 11, w, 11); g.fillStyle = '#1d242b'; g.font = `900 24px ${G.JP}`; g.textBaseline = 'middle'; g.fillText('コンビニ  24H', 22, 37); g.fillText('コンビニ  24H', 278, 37); });
-G.chunked(plinthG, G.std(0xffffff, { ...vc, map: X.concrete, roughness: 0.88 }), { cast: false });
+G.noMirror(G.chunked(plinthG, G.std(0xffffff, { ...vc, map: X.concrete, roughness: 0.88 }), { cast: false }));
 G.chunked(houseG, G.mats.house = G.std(0xffffff, { ...vc, map: X.house, bumpMap: X.house.bump, bumpScale: 0.015, roughnessMap: X.house.rough, roughness: 1.0, envMapIntensity: 1.2 }), { cast: true });
 G.chunked(aptG, G.mats.apt = G.std(0xffffff, { ...vc, map: X.apt, bumpMap: X.apt.bump, bumpScale: 0.016, roughnessMap: X.apt.rough, roughness: 1.0, envMapIntensity: 1.2 }), { cast: true });
 G.chunked(officeG, G.mats.office = G.std(0xffffff, { ...vc, map: X.office, bumpMap: X.office.bump, bumpScale: 0.014, roughnessMap: X.office.rough, roughness: 1.0, envMapIntensity: 1.3 }), { cast: true });
@@ -364,7 +364,7 @@ G.chunked(shop2G, G.mats.shop2 = G.std(0xffffff, { ...vc, map: X.shop2, roughnes
 G.chunked(sidingG, G.std(0xffffff, { ...vc, map: X.siding, roughness: 0.58, metalness: 0.22 }), { cast: true });
 G.chunked(roofG, G.std(0xffffff, { ...vc, map: X.roof, bumpMap: X.roof.bump, bumpScale: 0.032, roughnessMap: X.roof.rough, roughness: 0.96, envMapIntensity: 0.9, side: T.DoubleSide }), { cast: true });
 G.chunked(flatG, G.std(0xffffff, { ...vc, map: X.concrete, roughness: 0.85 }), { cast: true });
-G.chunked(signG, G.std(0xffffff, { ...vc, map: convTex, roughness: 0.35, emissive: G.C(0x3a3a36) }), { cast: true });
+G.noMirror(G.chunked(signG, G.std(0xffffff, { ...vc, map: convTex, roughness: 0.35, emissive: G.C(0x3a3a36) }), { cast: true }));
 
 // ---- walls, hedges and fences
 const blockG = [], hedgeG = [], fenceG = [];
@@ -418,7 +418,7 @@ for (const e of net.edges) {
 const fenceTex = G.tex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.strokeStyle = '#3d5b45'; g.lineWidth = 3; for (let k = -64; k < 128; k += 12) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 64, 64); g.stroke(); g.beginPath(); g.moveTo(k, 64); g.lineTo(k + 64, 0); g.stroke(); } g.fillStyle = '#3d5b45'; g.fillRect(0, 0, 64, 4); }, true);
 G.chunked(blockG, G.std(0xffffff, { ...vc, map: X.block, bumpMap: X.block.bump, bumpScale: 0.025, roughness: 0.88 }), { cast: true });
 G.chunked(hedgeG, G.std(0xffffff, { ...vc, map: X.leaf, roughness: 0.92 }), { cast: true });
-G.chunked(fenceG, G.std(0xffffff, { ...vc, map: fenceTex, transparent: true, alphaTest: 0.4, side: T.DoubleSide }), {});
+G.noMirror(G.chunked(fenceG, G.std(0xffffff, { ...vc, map: fenceTex, transparent: true, alphaTest: 0.4, side: T.DoubleSide }), {}));
 
 // ---- instanced props, in 200 m tiles (G.inst) so tiles off screen or far away are skipped
 const m4 = new T.Matrix4(), q = new T.Quaternion(), v3 = new T.Vector3(), sc = new T.Vector3(), up = new T.Vector3(0, 1, 0);
@@ -449,7 +449,9 @@ function tree(x, z, s, y = 0, kind = 'keyaki_1', scale = 1) {
   G.solidCircle(x, z, G.noPhotos ? 0.25 * s : kind === 'matsu' ? 0.22 : 0.3);
 }
 // a clipped azalea (only with photos)
-function shrub(x, z, y = 0) { if (G.noPhotos || G.inCourse(x, z, 1)) return; sprite(x, z, y, 'tsutsuji', 0.85 + vary(x, z, 5) * 0.2); G.solidCircle(x, z, 0.45); }
+function shrub(x, z, y = 0) { if (G.noPhotos || G.inCourse(x, z, 1)) return; const h = 0.72 + vary(x, z, 5) * 0.45; sprite(x, z, y, 'tsutsuji', h); G.solidCircle(x, z, 0.45 * h / 0.95); }
+// the next bush along a row: 1.8 to 2.8 m on, and about one in eight left out
+const nextShrub = (e, s, k) => { let n = s + 1.8 + vary(e.id, s, k) ; while (vary(e.id, n, k + 1) < 0.12) n += 1.8 + vary(e.id, n, k); return n; };
 for (const p of M.pois) if (p[0] === 'tree') { const x = p[1] / 10, z = p[2] / 10, s = 0.8 + R() * 0.5; tree(x, z, s, 0, pickKind(KIND.poi, vary(x, z, 2)), 0.75 + (s - 0.8) * 0.5); }
 const at = (e, s, u) => { const p = G.polyAt(e.mid, e.midCum, s), [lx, lz] = G.leftOf(p.dx, p.dz); return [p.x + lx * u, p.z + lz * u]; };
 for (const e of net.edges) {
@@ -457,14 +459,14 @@ for (const e of net.edges) {
   const kind = ['ichou', 'keyaki_1', 'ichou', 'sakura', 'keyaki_1'][vary(e.id, e.rank, 1) * 5 | 0];
   if (e.median) {
     for (let s = 10 + R() * 6; s < e.mlen - 10; s += 13 + R() * 4) { const [x, z] = at(e, s, -(e.W / 2 + 0.75)); tree(x, z, 0.6 + R() * 0.15, 0.15, kind, 0.7); }
-    for (let s = 3; s < e.mlen - 3; s += 2.2) { const [x, z] = at(e, s, -(e.W / 2 + 0.75)); shrub(x, z, 0.15); }
+    for (let s = 3; s < e.mlen - 3; s = nextShrub(e, s, 11)) { const [x, z] = at(e, s, -(e.W / 2 + 0.75)); shrub(x, z, 0.15); }
   }
   for (const side of [1, -1]) {
     const sw = side > 0 ? e.sw[0] : e.sw[1]; if (sw < 2) continue;
     const u = side * (e.W / 2 + sw - 0.7), row = [];
     for (let s = 8 + R() * 6; s < e.mlen - 8; s += 10 + R() * 3) { const [x, z] = at(e, s, u); tree(x, z, 0.75 + R() * 0.2, 0.15, kind); row.push(s); }
     // azaleas in the planting strip between the street trees
-    for (let i = 1; i < row.length; i++) for (let s = row[i - 1] + 2.6; s < row[i] - 2.4; s += 2.4) { const [x, z] = at(e, s, u); shrub(x, z, 0.15); }
+    for (let i = 1; i < row.length; i++) for (let s = row[i - 1] + 2.6; s < row[i] - 2.4; s = nextShrub(e, s, 13 + side)) { const [x, z] = at(e, s, u); shrub(x, z, 0.15); }
   }
 }
 // park, forest and cemetery planting; graves in tidy rows
@@ -570,8 +572,8 @@ if (G.noPhotos) {
   // a soft shade under each crown or shrub, for when shadows are off or far away
   inst(new T.CircleGeometry(1.45, 14).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: X.shadow, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), sprites, t => { const r = t.h * G.TREE_ATLAS[t.sp][4] * (t.sp === 'tsutsuji' ? 0.36 : 0.26) / 1.45; return m4.compose(v3.set(t.x, (t.y || 0) + 0.018, t.z), q.identity(), sc.set(r, 1, r)); }, false, 'tree');
 }
-inst(new T.BoxGeometry(0.75, 1.25, 0.32).translate(0, 0.62, 0), G.std(0x8f918f, { roughness: 0.4, metalness: 0.1 }), graves, ([x, z, r]) => m4.compose(v3.set(x, 0, z), q.setFromAxisAngle(up, r < 0.5 ? 0 : 0.02), sc.set(1, 0.85 + r * 0.4, 1)), false);
-inst(new T.BoxGeometry(1.6, 0.25, 2.0).translate(0, 0.12, 0.3), G.std(0xb5b2aa, { map: X.concrete }), graves, ([x, z]) => m4.compose(v3.set(x, 0, z), q.identity(), sc.set(1, 1, 1)), false);
+G.noMirror(inst(new T.BoxGeometry(0.75, 1.25, 0.32).translate(0, 0.62, 0), G.std(0x8f918f, { roughness: 0.4, metalness: 0.1 }), graves, ([x, z, r]) => m4.compose(v3.set(x, 0, z), q.setFromAxisAngle(up, r < 0.5 ? 0 : 0.02), sc.set(1, 0.85 + r * 0.4, 1)), false));
+G.noMirror(inst(new T.BoxGeometry(1.6, 0.25, 2.0).translate(0, 0.12, 0.3), G.std(0xb5b2aa, { map: X.concrete }), graves, ([x, z]) => m4.compose(v3.set(x, 0, z), q.identity(), sc.set(1, 1, 1)), false));
 
 // ---- utility poles (電柱) along minor roads, with sagging wires
 const poles = [], arms = [], trans = [], wire = [];
@@ -684,11 +686,11 @@ for (const pts of infillPolys) G.solidPoly(pts);
     const w = Math.min(best.L - 0.6, 9), g = new T.BoxGeometry(w, 0.06, 1.1); g.rotateX(-0.28); g.rotateY(best.yaw + PI / 2); g.translate(best.mx + best.nx * 0.55, 2.75, best.mz + best.nz * 0.55);
     awn.push(G.prep(g, [0x2f7a52, 0xa8322b, 0x2d4f8f, 0xd2902a][Math.floor(vary(best.mx, best.mz, 7) * 4)]));
   }
-  if (mail.length) G.chunked(mail, G.std(0x5b5d60, { roughness: 0.55, metalness: 0.3 }), { cast: true });
-  if (mailRed.length) G.chunked(mailRed, G.std(0x8e2a26, { roughness: 0.5, metalness: 0.2 }), { cast: true });
-  if (bike.length) G.chunked(bike, G.std(0x1d1f22, { roughness: 0.7 }), { cast: true });
-  if (bikeCol.length) G.chunked(bikeCol, G.std(0xb9bcc0, { roughness: 0.4, metalness: 0.6 }), { cast: true });
-  if (awn.length) G.chunked(awn, G.std(0xffffff, { vertexColors: true, roughness: 0.8, side: T.DoubleSide }), { cast: true });
+  if (mail.length) G.noMirror(G.chunked(mail, G.std(0x5b5d60, { roughness: 0.55, metalness: 0.3 }), { cast: true }));
+  if (mailRed.length) G.noMirror(G.chunked(mailRed, G.std(0x8e2a26, { roughness: 0.5, metalness: 0.2 }), { cast: true }));
+  if (bike.length) G.noMirror(G.chunked(bike, G.std(0x1d1f22, { roughness: 0.7 }), { cast: true }));
+  if (bikeCol.length) G.noMirror(G.chunked(bikeCol, G.std(0xb9bcc0, { roughness: 0.4, metalness: 0.6 }), { cast: true }));
+  if (awn.length) G.noMirror(G.chunked(awn, G.std(0xffffff, { vertexColors: true, roughness: 0.8, side: T.DoubleSide }), { cast: true }));
   G.decorCount = { mail: mail.length / 2 + mailRed.length, bike: bike.length / 2, awn: awn.length };
 }
 }

@@ -59,6 +59,18 @@ R.play = (stage, onEnd, opt = {}) => {
   const demo = G.demo.trails[s.st.id];
   if (demo && !s.demo) ribbon(demo, 0x3aa0ff, 0.6, 0.05);
   ribbon(rec.map(r => [r[1], r[2]]), 0xff8a2a, 0.4, 0.06);
+  // the other cars around each recorded moment, in red: each one followed from frame to frame (twice a second) by
+  // its nearest place in the next frame, kept where it moved at all
+  let others = 0;
+  for (const c of s.clips || []) {
+    const tracks = [];
+    for (const [ft, list] of c.frames) for (const w of list) {
+      if (w[0] !== 'c') continue;
+      let best = null, bd = 9; for (const tr of tracks) { const q = tr[tr.length - 1]; if (tr.t === ft) continue; const d = Math.hypot(q[0] - w[1], q[1] - w[2]); if (d < bd) { bd = d; best = tr; } }
+      if (best) { best.push([w[1], w[2]]); best.t = ft; } else { const tr = [[w[1], w[2]]]; tr.t = ft; tracks.push(tr); }
+    }
+    for (const tr of tracks) if (tr.length >= 3 && Math.hypot(tr[0][0] - tr[tr.length - 1][0], tr[0][1] - tr[tr.length - 1][1]) > 6) { ribbon(tr, 0xff3b3b, 0.3, 0.055); others++; }
+  }
   // (a stop for points lost in all is not a place on the road)
   pens = s.log.slice().sort((a, b) => a.time - b.time).map((l, n) => Object.assign({ n }, l)).filter(l => l.key !== 'over70'); pi = 0;
   for (const l of pens) pin(l.x, l.z, l.big ? 0xff3322 : 0xffb020);
@@ -72,7 +84,7 @@ R.play = (stage, onEnd, opt = {}) => {
     while (i < rec.length - 2 && rec[i + 1][0] <= t) i++;
     while (pi < pens.length && pens[pi].time < t) pi++;
   }
-  s.say = label = opt.at != null ? `リプレイ：${opt.n >= 0 ? num(opt.n) + ' ' : ''}この場面の少し前から` : demo && !s.demo ? 'リプレイ：オレンジがあなた、青がお手本の走り' : 'リプレイ：オレンジがあなたの走り';
+  s.say = label = (opt.at != null ? `リプレイ：${opt.n >= 0 ? num(opt.n) + ' ' : ''}この場面の少し前から` : demo && !s.demo ? 'リプレイ：オレンジがあなた、青がお手本の走り' : 'リプレイ：オレンジがあなたの走り') + (others ? '（赤は相手の車）' : '');
   document.body.classList.add('replaying');   // the driving HUD steps aside (index.html)
   // seen from above and a little behind, north up
   G.camOverride = cam => { cam.position.set(P.x, 30, P.z + 15); cam.lookAt(P.x, 0, P.z - 1); };

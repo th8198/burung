@@ -4,7 +4,7 @@ const T = THREE, P = G.player, keys = G.keys, net = G.net, $ = id => document.ge
 const cv = $('gl'), renderer = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
 renderer.outputEncoding = T.sRGBEncoding; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
-const cam = new T.PerspectiveCamera(70, 1, 0.08, 2600); cam.layers.enable(3);   // layer 3: the path lines, seen by this camera only
+const cam = new T.PerspectiveCamera(70, 1, 0.08, 2600); cam.layers.enable(3); cam.layers.enable(4);   // layer 3: the path lines, seen by this camera only; 4: decorations the mirrors leave out
 // image-based lighting from the painted sky; rebuilt when the time of day or weather changes
 const pmrem = new T.PMREMGenerator(renderer); let envRT = null;
 G.env.renderer = renderer;
@@ -12,6 +12,7 @@ G.env.makeEnv = tex => {
   const sc = new T.Scene(); sc.add(new T.Mesh(new T.SphereGeometry(50, 32, 16), new T.MeshBasicMaterial({ map: tex, side: T.BackSide, toneMapped: false })));
   const gr = new T.Mesh(new T.CircleGeometry(48, 24).rotateX(-PI / 2), new T.MeshBasicMaterial({ color: G.C(G.env.night ? 0x141414 : 0x6d6a62) })); gr.position.y = -2; sc.add(gr);
   const rt = pmrem.fromScene(sc, 0.02); if (envRT) envRT.dispose(); envRT = rt; G.scene.environment = rt.texture;
+  sc.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });   // (made for each stage: freed, or two shapes a start stayed on the GPU)
 };
 G.env.makeEnv(G.T.sky);
 // ---- lightweight native-MSAA-preserving HDR highlight bloom & optical vignette post-overlay
@@ -79,14 +80,14 @@ const post = (() => {
       if (hadScreen) bc.screen.visible = bc.frame.visible = true;
       const dark = G.env.night, dusk = G.env.time === 'dusk';
       blurMat.uniforms.tDiff.value = rtSrc.texture;
-      blurMat.uniforms.uThresh.value = dark ? 0.62 : dusk ? 0.7 : 0.84;
+      blurMat.uniforms.uThresh.value = dark ? 0.7 : dusk ? 0.72 : 0.84;   // (at night only lamps glow: a signal's colour does not spread over its housing)
       blurMat.uniforms.uStep.value.set(1 / rtSrc.width, 0);
       renderer.setRenderTarget(rtA); renderer.render(blurSc, ortho);
       blurMat.uniforms.tDiff.value = rtA.texture;
       blurMat.uniforms.uThresh.value = -1.0;
       blurMat.uniforms.uStep.value.set(0, 1 / rtSrc.height);
       renderer.setRenderTarget(rtB); renderer.render(blurSc, ortho);
-      addMat.uniforms.uStrength.value = dark ? 0.3 : dusk ? 0.26 : 0.18;
+      addMat.uniforms.uStrength.value = dark ? 0.24 : dusk ? 0.24 : 0.18;
       renderer.setRenderTarget(null);
       const ac0 = renderer.autoClear; renderer.autoClear = false;
       renderer.render(overSc, ortho);
@@ -287,6 +288,17 @@ function dangerAhead(fx, fz) {
   return false;
 }
 
+// the one main reason for a 急ブレーキ, given with it in the result (the launch review's E05): what the car was
+// coming up to when it braked that hard
+function hardCause(kmh) {
+  const sig = st.app && st.appLane && st.appLane.ctrl === 'sig';
+  if (sig && st.sgPrev === 'Y') return '今回は、黄色に変わってから無理に止まろうとしたためです。';
+  if (sig && st.sgPrev === 'R') return '今回は、赤信号の停止線に近づいてからブレーキを踏んだためです。';
+  if (st.app) return '今回は、止まる線に近づいてからブレーキを踏んだためです。';
+  if (st.gapAhead < Math.max(8, kmh * 0.6)) return '今回は、前の車に近づきすぎてからブレーキを踏んだためです。';
+  if (st.lane && st.lane.len - st.s < 25) return '今回は、交差点の手前での減速が遅れたためです。';
+  return '今回は、はっきりした危険のないところで強く踏んだためです。';
+}
 // ---- 進行妨害 / 優先判断不良 / 後車妨害: a traffic car that goes first had to brake because the player came into its
 // way (traffic.js reports every car braking for the player). Who goes first, as in the test standard: before a right
 // turn, oncoming cars going straight or turning left; after a 止まれ, cars on the crossing street; after a lane
@@ -427,6 +439,27 @@ function chooseDest(first) {
   drawPlaces(opts.map((o, i) => ({ x: o.p.x, z: o.p.z, label: String(i + 1) })));
   destDlg.hidden = false; (box.firstChild || destDlg).focus();
 }
+// 自主経路設定 (d7), stopped: the whole map with the place driven to and a few landmarks between, to pick the next
+// one to head for (the launch review's I06). Picking none is as good: the way stays the driver's own
+G.viaDlg = () => {
+  const m = mode(); if (!m || !G.inSelf() || !destDlg.hidden) return;
+  const list = G.viaPlaces(), g = G.viaGoal(); if (!g) return;
+  hold();
+  $('ddStep').textContent = '自主経路設定'; $('ddTitle').textContent = '次の目印を選ぶ';
+  $('ddText').textContent = list.length ? `★が${g.name}です。通っていきたい目印を一つ選ぶと、そこに旗が立ちます。道順は自分で決めます` : `★が${g.name}です。近くに選べる目印はありません。地図で道を確かめてから走りましょう`;
+  $('ddSet').hidden = true;
+  const box = $('ddBtns'); box.innerHTML = '';
+  list.forEach((o, i) => {
+    const btn = document.createElement('button'); btn.className = 'go alt'; btn.type = 'button';
+    const d = hyp(o.x - P.x, o.z - P.z), b2 = document.createElement('b'), sm = document.createElement('small');
+    b2.textContent = `${i + 1}. ${o.name}`; sm.textContent = `直線で約${Math.round(d / 50) * 50}m`; btn.append(b2, sm);
+    btn.onclick = () => { G.setVia(o); destDlg.hidden = true; resume(); };
+    box.appendChild(btn);
+  });
+  const none = document.createElement('button'); none.className = 'go'; none.type = 'button'; none.textContent = list.length ? '選ばずに走る' : '走る'; none.onclick = () => { destDlg.hidden = true; resume(); }; box.appendChild(none);
+  drawPlaces(list.map((o, i) => ({ x: o.x, z: o.z, label: String(i + 1) })).concat([{ x: g.x, z: g.z, label: '★', col: '#ffd400' }]), m.trail);
+  destDlg.hidden = false; (box.firstChild || destDlg).focus();
+};
 function arriveCard() {
   const m = mode(); if (!m || !m.free || m.finalizedAt || !tgt) return;
   if (m.st.id === 'r1') G.store.set('pd.lastDest', saved(tgt));   // (the place driven to in daylight, for the other conditions)
@@ -499,8 +532,11 @@ function rules(dt) {
       continue;
     }
     if (hit) {
+      // a car that runs into ours while we stand still is the other driver's doing: no mark for it (said once)
+      const struck = !n.train && Math.abs(P.v) < 0.3 && Math.abs(n.v || 0) > 0.5;
       P.x -= dx / d * 0.4; P.z -= dz / d * 0.4; P.v *= -0.2; if (!n.train) n.v = 0;
-      contact(n.train ? 'train' : 'crash', n);
+      if (struck) warn('struck', L('상대 차가 부딪쳐 왔어요 — 멈춰 있던 쪽은 감점하지 않아요', '相手の車がぶつかってきました — 止まっていたあなたは減点しません'), 8);
+      else contact(n.train ? 'train' : 'crash', n);
     }
   }
   for (const p of G.peds) {
@@ -532,7 +568,10 @@ function rules(dt) {
   const hzA = G.hazard.active;
   // (the examiner's own brake is not the driver's: who braked is kept apart, and a stop forced by something that
   // came out suddenly is avoidance, not a late reaction)
-  if (P.acc < -3.9 && P.brk > 0.2 && Math.abs(P.v) > 3 && !P.wall && !P.exBrake && !(hzA && !hzA.done) && !dangerAhead(fx, fz)) viol('hard', 6);
+  if (P.acc < -3.9 && P.brk > 0.2 && Math.abs(P.v) > 3 && !P.wall && !P.exBrake) {
+    if (!(hzA && !hzA.done) && !dangerAhead(fx, fz)) viol('hard', 6, undefined, { cause: hardCause(kmh) });
+    else good('avoid', '急に出てきた相手に、強いブレーキで止まれました（危険を避けるためのブレーキは減点しません）');
+  }
   if (loc.kind === 'off' && !course && Math.abs(P.v) > 1) { st.offT += dt; if (st.offT > 1) warn('off', L('도로 밖이에요 — 차도로 돌아가세요', '道路の外です — 車道に戻りましょう')); } else st.offT = 0;
   const la = net.laneAt(P.x, P.z, fx, fz);
   if (la && la.wrongWay && loc.kind === 'road' && P.v > 1) { st.wrongT += dt; if (st.wrongT > 1) viol('oneway', 8); } else if (!la || !la.wrongWay) st.wrongT = 0;
@@ -578,12 +617,12 @@ function rules(dt) {
     }
     if (s > ln.len - 2) st.inJ = { from: ln, blink: P.blink, blinkDist: st.blinkDist, travel: st.laneTravel, blinkFrom: st.laneTravel - st.blinkDist, lookL: G.time - G.looks.left < 6, lookR: G.time - G.looks.right < 6 };
     st.prevS = s; st.prevF = front;
-    let gap = 1e9;
-    for (const n of G.nearMovers(P.x + fx * 12, P.z + fz * 12)) { if (n === P || n.ped || n.bike) continue; const rx = n.x - P.x, rz = n.z - P.z, al = rx * fx + rz * fz; if (al > 0 && Math.abs(rx * fz - rz * fx) < 1.6) gap = Math.min(gap, al - (n.len || 4) / 2 - P.len / 2); }
-    st.gapAhead = gap;
+    let gap = 1e9, lead = null;
+    for (const n of G.nearMovers(P.x + fx * 12, P.z + fz * 12)) { if (n === P || n.ped || n.bike) continue; const rx = n.x - P.x, rz = n.z - P.z, al = rx * fx + rz * fz; if (al > 0 && Math.abs(rx * fz - rz * fx) < 1.6) { const g = al - (n.len || 4) / 2 - P.len / 2; if (g < gap) { gap = g; lead = n; } } }
+    st.gapAhead = gap; st.lead = lead;
     // a safe distance is about the speed less 15, in metres (40 km/h: 25 m)
     if (P.v > 5 && gap < kmh - 15) { st.closeT += dt; if (st.closeT > 2) viol('close', 10); } else st.closeT = 0;
-  } else st.gapAhead = 1e9;
+  } else { st.gapAhead = 1e9; st.lead = null; }
   stopLines(kmh, fx, fz);
   yieldCheck(fx, fz);
   // the indicator: how long and how far it has been on, one way
@@ -603,6 +642,8 @@ function rules(dt) {
 // and a look over the shoulder on that side
 function checkTurn(j, to) {
   const c = net.connBetween(j.from, to); if (!c || c.turn === 'S' || c.turn === 'U') return;
+  // (交差点の通行: each right turn kept as a clip, so its replay shows the oncoming cars' lines beside the car's own)
+  const m0 = mode(); if (m0 && m0.st.id === 'd3' && c.turn === 'R' && G.clipAt) { G.clipAt(m0.t); (m0.rTurns = m0.rTurns || []).push({ t: +m0.t.toFixed(1), log: m0.log.length }); }
   const want = c.turn === 'L' ? 1 : -1, need = Math.min(30, j.travel) - 4;
   if (j.blink !== want) viol('sig', 3);
   else if (j.blinkDist < need && !(j.blinkFrom <= 6 && j.travel < 40)) soft('siglate', L(`깜빡이가 늦었어요. 교차로 30m 앞에서 켜요 (이번엔 약 ${Math.round(j.blinkDist)}m 앞)`, `合図が遅れました。交差点の30m手前で出しましょう（今回は約${Math.round(j.blinkDist)}m手前）`));
@@ -913,7 +954,7 @@ function placeMonitor() {
 // ---- sound (WebAudio, starts on the first tap or click). Two buses under the master volume: the car and the
 // world around it (engine, tyres, rain, horn, indicator, crossing bells, the crossing chirps), which ducks while
 // the voice speaks, and the signals that must always be heard (corner sensors, chimes). Each has a setting
-let ac = null, master, carBus, alertBus, eng, eng2, engG, hornG, rainG, roadG;
+let ac = null, master, carBus, alertBus, eng, eng2, engG, hornG, rainG, roadG, wetG, slowG, walkG;
 G.muted = false;
 function initAudio() {
   if (ac) { if (ac.state !== 'running' && ac.state !== 'closed') ac.resume().catch(() => {}); return; }   // (a phone call, the screen off)
@@ -932,6 +973,7 @@ function initAudio() {
   const buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   const mk = (type, freq, q) => { const src = ac.createBufferSource(); src.buffer = buf; src.loop = true; const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = freq; fl.Q.value = q; const gg = ac.createGain(); gg.gain.value = 0; src.connect(fl).connect(gg).connect(carBus); src.start(); return gg; };
   rainG = mk('bandpass', 2800, 0.6); roadG = mk('lowpass', 380, 0.7);
+  wetG = mk('highpass', 2200, 0.4); slowG = mk('bandpass', 650, 1.4); walkG = mk('bandpass', 1100, 0.9);
 }
 // a short tone, on the signal bus unless world is set (the car and the world around it)
 function beep(freq, dur, vol = 0.08, type = 'square', when = 0, to, world) {
@@ -942,7 +984,21 @@ function beep(freq, dur, vol = 0.08, type = 'square', when = 0, to, world) {
 G.beep = beep;
 G.audioNodes = () => ({ ac, carBus, alertBus, master });   // (dev checks)
 const sfx = G.sfx = k => { if (k === 'bad') beep(220, 0.25, 0.06); else if (k === 'ok') { beep(880, 0.12, 0.05, 'sine'); beep(1320, 0.18, 0.05, 'sine', 0.11); } else if (k === 'tick') beep(1900, 0.02, 0.05, 'square', 0, null, true); else beep(140, 0.06, 0.08, 'square', 0, null, true); };
-let lastOn = false, bellT = 0, chirpT = 0, wipeN = 0;
+let lastOn = false, bellT = 0, chirpT = 0, wipeN = 0, lidS = 0, surfN = 0, surf = 'road';
+// what the wheels run on, under either side of the car: a gutter's lids (側溝の蓋) at the street's edge, a sidewalk's
+// paving, or the road
+function tyreSurface() {
+  let out = 'road';
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), lx = -fz, lz = fx, o = P.W / 2 - 0.2;
+  for (const sd of [1, -1]) {
+    const loc = net.locate(P.x + lx * o * sd, P.z + lz * o * sd); if (!loc.e) continue;
+    const e = loc.e, gw = G.gutterW && G.gutterW(e), au = Math.abs(loc.u), walk = loc.u > 0 ? e.sw[0] : e.sw[1];
+    if (loc.kind === 'road' && gw && !walk && au > e.W / 2 - gw) return 'gutter';
+    if (loc.kind === 'walk') out = 'walk';
+  }
+  return out;
+}
+G.tyreSurface = tyreSurface;   // (dev checks)
 function audio(dt) {
   if (!ac) return;
   master.gain.setTargetAtTime(G.muted ? 0 : SET.volume, ac.currentTime, 0.05);
@@ -957,7 +1013,15 @@ function audio(dt) {
   rainG.gain.setTargetAtTime(running && G.env.weather === 'rain' ? 0.05 : 0, t, 0.3);
   // the wipers: a soft sweep at each end of their travel (env.js moves them on the same beat)
   if (running && G.env.weather === 'rain') { const w = Math.floor(G.time / 1.21); if (w !== wipeN) { wipeN = w; beep(300, 0.14, 0.012, 'triangle', 0, null, true); } }
-  roadG.gain.setTargetAtTime(running ? Math.min(0.09, Math.abs(P.v) * 0.006) : 0, t, 0.2);
+  // the tyres: a roar that grows with speed; a soft rolling sound while creeping (so the creep is heard); a hiss on a
+  // wet road; a quicker patter on a sidewalk's paving; and a clunk at each joint of a gutter's lids under a wheel, the
+  // sound of having drifted to the very edge. Every layer fades in and out (no clicks when one starts or stops)
+  const v = Math.abs(P.v); if (running && ++surfN % 4 === 0) surf = tyreSurface();
+  roadG.gain.setTargetAtTime(running ? Math.min(0.09, v * 0.006) * (surf === 'walk' ? 0.6 : 1) : 0, t, 0.2);
+  slowG.gain.setTargetAtTime(running ? 0.022 * Math.min(1, v / 0.5) * Math.max(0, 1 - v / 3) : 0, t, 0.15);
+  wetG.gain.setTargetAtTime(running && G.env.weather === 'rain' ? Math.min(0.05, v * 0.0035) : 0, t, 0.25);
+  walkG.gain.setTargetAtTime(running && surf === 'walk' ? Math.min(0.05, 0.01 + v * 0.008) : 0, t, 0.1);
+  if (running && surf === 'gutter' && v > 0.4) { lidS += v * dt; if (lidS > 0.6) { lidS = 0; beep(95, 0.07, 0.05, 'square', 0, 60, true); } } else lidS = 0.3;
   if (!running) return;
   // 踏切 bell: カンカン, louder as you get closer
   const ring = G.trains.ringing(P.x, P.z);
@@ -1002,8 +1066,7 @@ const letGo = G.letGo = () => { for (const k in keys) keys[k] = false; for (cons
 addEventListener('blur', letGo);
 // leaving the page (another app, a call, the screen off) pauses the drive and lets go of every pedal
 const away = () => { letGo(); if (running) pause(); if (ac && ac.state === 'running') ac.suspend().catch(() => {}); };
-document.addEventListener('visibilitychange', () => { if (document.hidden) away(); });
-addEventListener('pagehide', away);
+G.platform.onPause(away);   // (web: the page hidden or left)
 // the touch steering wheel: turned by the finger, three quarters of a turn to full lock; let go, it stays where it
 // is (and comes back by itself as the car rolls, like a real wheel)
 const wheelEl = $('twheel'), wheelG = $('twg'), LOCK = 1.5 * PI;
@@ -1131,7 +1194,7 @@ let pausedAt = 0;
 function pause() {
   running = G.running = false; letGo(); G.sayPause(true); showHome(false); pausedAt = performance.now();
   $('homeBack').hidden = !!(mode() && !mode().finalizedAt);
-  $('redest').hidden = !(mode() && mode().free && !mode().finalizedAt);   // (a drive about town: another place, the road and car kept)   // (halfway through a stage the way back is 運転を続ける)
+  $('redest').hidden = !(mode() && ((mode().free && !mode().finalizedAt) || G.inSelf())); $('redest').textContent = G.inSelf() ? '地図で次の目印を選ぶ' : '目的地を選び直す';   // (a drive about town: another place, the road and car kept)   // (halfway through a stage the way back is 運転を続ける)
   go.hidden = false; go.textContent = goText(); $('quit').hidden = false; startEl.style.display = ''; G.renderStages(stageList, st2 => begin(st2.id)); preview.start();
   // (an exam paused where the free tries are counted: how many are left today, before choosing to leave it)
   const m = mode(), left = m && m.exam && !m.finalizedAt && G.shop.on && !G.shop.pack ? `今日の無料の検定 あと${G.shop.examsLeft()}回` : '';
@@ -1262,7 +1325,7 @@ addEventListener('resize', portrait);
 // (what it adds up to, an arrival or a car parked or nothing yet, is worked out from the try itself: modes.js)
 $('quit').addEventListener('click', () => { const m = mode(); if (!m || m.finalizedAt) return; startEl.style.display = 'none'; G.finishStage('quit'); });
 $('helpBtn').addEventListener('click', pause);
-$('redest').addEventListener('click', () => { startEl.style.display = 'none'; chooseDest(false); });
+$('redest').addEventListener('click', () => { startEl.style.display = 'none'; if (G.inSelf()) G.viaDlg(); else chooseDest(false); });
 retryBtn.addEventListener('click', () => { G.input = matchMedia('(pointer: coarse)').matches ? 'touch' : G.input; const m = mode(); if (m && m.offerRetry && !G.inLotStage()) begin(m.st.id, Object.assign({}, m.opts, { noIntro: true })); else lotRetry(); });
 const layoutClasses = () => { document.body.classList.toggle('hudMin', SET.hud === 'minimal'); document.body.classList.toggle('lefty', !!SET.lefty); document.body.classList.toggle('steerBtns', SET.steerUI === 'buttons'); };
 layoutClasses();
@@ -1435,6 +1498,7 @@ cv.addEventListener('webglcontextrestored', () => { location.reload(); });   // 
 const boot = () => {
   if (G.dev) G.noDyn = true;   // headless checks: a fixed resolution
   applyQuality(); syncMuteUI(); G.lodUpdate(cam.position); G.bootT = performance.now();
+  { const bf = $('bootFail'); if (bf) bf.hidden = true; }   // (a slow start that the check took for a failed one: it did start)
   go.disabled = false; go.textContent = L('이어서 운전하기', '続きから運転'); go.hidden = true; $('quit').hidden = true;
   G.drawPeds(); renderer.shadowMap.needsUpdate = true;
   for (const mi of G.mirrors) { renderer.setRenderTarget(mi.rt); renderer.render(G.scene, mi.cam); } renderer.setRenderTarget(null);

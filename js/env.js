@@ -14,11 +14,11 @@ function makePuddles() {
       if (((ln.id * 12.9898 + s * 78.233) % 1 + 1) % 1 > 0.38) continue;
       const p = G.polyAt(ln.pts, ln.cum, s), [lx, lz] = G.leftOf(p.dx, p.dz), off = e.lw / 2 - 0.6;   // (the kerb lane's left edge is the street's)
       const w = 0.8 + ((s * 0.37) % 1) * 0.9, l = 1.6 + ((s * 0.61) % 1) * 2.4, g = new T.CircleGeometry(1, 18); g.scale(w / 2, l / 2, 1); g.rotateX(-Math.PI / 2); g.rotateY(G.face(p.dx, p.dz));
-      g.translate(p.x + lx * off, 0.018, p.z + lz * off); geos.push(g.toNonIndexed());
+      g.translate(p.x + lx * off, 0.007, p.z + lz * off); geos.push(g.toNonIndexed());
     }
   }
   if (!geos.length) return null;
-  const m = new T.Mesh(T.BufferGeometryUtils.mergeBufferGeometries(geos), new T.MeshStandardMaterial({ color: 0x2a3036, roughness: 0.04, metalness: 0.7, envMapIntensity: 2.2, transparent: true, opacity: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  const m = new T.Mesh(T.BufferGeometryUtils.mergeBufferGeometries(geos), new T.MeshStandardMaterial({ color: 0x2a3036, roughness: 0.04, metalness: 0.7, envMapIntensity: 2.2, transparent: true, opacity: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
   m.renderOrder = 1; m.receiveShadow = true; G.scene.add(m);
   return m;
 }
@@ -113,8 +113,8 @@ const lampHead = new T.InstancedMesh(new T.BoxGeometry(0.5, 0.12, 0.25), new T.M
 }
 const pools = (() => {
   const pos = [], uv = [];
-  for (const p of lamps) {
-    const cx = p.x + p.rx * 2.6, cz = p.z + p.rz * 2.6, r = 6.5;
+  // street lamps, and the crosswalks (横断歩道照明): someone crossing stands out dark against the lit road
+  for (const [cx, cz, r] of lamps.map(p => [p.x + p.rx * 2.6, p.z + p.rz * 2.6, 6.5]).concat((G.xwalkSpots || []).map(c => [c[0], c[1], 5]))) {
     const q = [[cx - r, cz - r, 0, 0], [cx + r, cz - r, 1, 0], [cx + r, cz + r, 1, 1], [cx - r, cz + r, 0, 1]];
     for (const k of [0, 2, 1, 0, 3, 2]) { pos.push(q[k][0], 0.03, q[k][1]); uv.push(q[k][2], q[k][3]); }
   }
@@ -149,7 +149,7 @@ const WIN = {
 // each time, so lamps piled up, burnt people out to white at night and stayed lit, unseen but drawn, by day).
 // Low beams light the road far more than anything upright, and a spotlight cannot cut off above the horizon,
 // so the lamps are kept moderate and the pool of light on the road ahead is a soft glow laid on it
-const HEAD = 1.1;   // lamp strength (ACES tone mapping in three r128 scales by exposure / 0.6, so upright things facing the lamps saturate quickly)
+const HEAD = 0.95;   // lamp strength (ACES tone mapping in three r128 scales by exposure / 0.6, so upright things facing the lamps saturate quickly)
 let heads = null, pool = null, headCar = null;
 const poolTex = G.tex(256, 256, (g, w, h) => {
   g.clearRect(0, 0, w, h);
@@ -157,7 +157,7 @@ const poolTex = G.tex(256, 256, (g, w, h) => {
   for (const cx of [w * 0.39, w * 0.61]) {
     g.save(); g.translate(cx, h * 0.94); g.scale(0.54, 1.0);
     const rg = g.createRadialGradient(0, -h * 0.1, 4, 0, -h * 0.42, h * 0.56);
-    rg.addColorStop(0, 'rgba(255,255,255,0.62)'); rg.addColorStop(0.38, 'rgba(255,255,255,0.44)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+    rg.addColorStop(0, 'rgba(255,255,255,0.4)'); rg.addColorStop(0.42, 'rgba(255,255,255,0.37)'); rg.addColorStop(1, 'rgba(255,255,255,0)');   // flat in the middle: no white hot spot ahead
     g.fillStyle = rg; g.fillRect(-w, -h, w * 2, h * 1.2); g.restore();
   }
   const maskV = g.createLinearGradient(0, h, 0, 0);
@@ -166,7 +166,7 @@ const poolTex = G.tex(256, 256, (g, w, h) => {
   const side = g.createLinearGradient(0, 0, w, 0); side.addColorStop(0, 'rgba(0,0,0,1)'); side.addColorStop(0.22, 'rgba(0,0,0,0)'); side.addColorStop(0.78, 'rgba(0,0,0,0)'); side.addColorStop(1, 'rgba(0,0,0,1)');
   g.fillStyle = side; g.fillRect(0, 0, w, h);
 }, false);
-const poolMat = new T.MeshBasicMaterial({ map: poolTex, color: G.C(0xffe9c4), transparent: true, opacity: 0.34, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false });
+const poolMat = new T.MeshBasicMaterial({ map: poolTex, color: G.C(0xffe9c4), transparent: true, opacity: 0.3, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false });
 function headlights(on) {
   if (heads && headCar !== G.car) {
     for (const l of heads) { l.parent && l.parent.remove(l); l.target.parent && l.target.parent.remove(l.target); if (l.dispose) l.dispose(); }
@@ -177,7 +177,7 @@ function headlights(on) {
     heads = []; headCar = G.car;
     const s = G.carSpec;
     for (const sd of [-1, 1]) {
-      const l = new T.SpotLight(G.C(0xfff1d6), 0, 70, 0.52, 0.55, 1.2); l.position.set(sd * 0.55, 0.75, -s.L / 2); l.target.position.set(sd * 0.4, 0, -s.L / 2 - 28); G.car.add(l); G.car.add(l.target); heads.push(l);
+      const l = new T.SpotLight(G.C(0xfff1d6), 0, 70, 0.6, 0.8, 1.2);   // (wide, soft-edged: the sides of the road and the kerbs get some light too) l.position.set(sd * 0.55, 0.75, -s.L / 2); l.target.position.set(sd * 0.4, 0, -s.L / 2 - 28); G.car.add(l); G.car.add(l.target); heads.push(l);
     }
     pool = new T.Mesh(new T.PlaneGeometry(8, 30).rotateX(-Math.PI / 2), poolMat);
     pool.position.set(0, 0.03, -s.L / 2 - 15.5); pool.renderOrder = 4; G.car.add(pool);
@@ -225,7 +225,7 @@ env.set = (time, weather) => {
   headlights(dark || wet);
   // wet asphalt & sidewalks shine with patchy puddle variation; grip drops (and puddles lie along the kerbs, where
   // the water runs to on a flat street: built the first time it rains)
-  const road = G.mats.road; road.roughness = wet ? 0.22 : 0.9; road.metalness = wet ? 0.08 : 0; road.envMapIntensity = wet ? 1.7 : 0.65; road.color.copy(G.C(wet ? 0xa8aeb4 : 0xffffff));
+  const road = G.mats.road; if (G.roadWet) G.roadWet.value = wet ? 1 : 0; road.roughness = wet ? 0.22 : 0.9; road.metalness = wet ? 0.08 : 0; road.envMapIntensity = wet ? 1.7 : 0.65; road.color.copy(G.C(wet ? 0xa8aeb4 : 0xffffff));
   if (G.mats.walk) { G.mats.walk.roughness = wet ? 0.32 : 0.88; G.mats.walk.envMapIntensity = wet ? 1.25 : 0.75; }
   rain.visible = wet; env.grip = wet ? 0.72 : 1;
   if (wet && !puddles) puddles = makePuddles(); if (puddles) puddles.visible = wet;

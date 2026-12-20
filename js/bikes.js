@@ -15,7 +15,10 @@ const Mb = {
   basket: im(new T.BoxGeometry(0.34, 0.24, 0.3), G.std(0xb8bcbe, { metalness: 0.6, roughness: 0.4 })),
   body: im(new T.CylinderGeometry(0.17, 0.145, 0.62, 10), G.std(0xffffff, { roughness: 0.82 })),
   head: im(new T.SphereGeometry(0.11, 14, 10), G.std(0xffffff, { roughness: 0.68 })),
-  legL: im(new T.CylinderGeometry(0.06, 0.05, 0.75, 8), G.std(0xffffff, { roughness: 0.82 })), legR: im(new T.CylinderGeometry(0.06, 0.05, 0.75, 8), G.std(0xffffff, { roughness: 0.82 }))
+  legL: im(new T.CylinderGeometry(0.06, 0.05, 0.75, 8), G.std(0xffffff, { roughness: 0.82 })), legR: im(new T.CylinderGeometry(0.06, 0.05, 0.75, 8), G.std(0xffffff, { roughness: 0.82 })),
+  // the red reflector on the rear mudguard, and the front lamp (lit from dusk on): a dark bicycle still has an outline
+  refl: im(new T.BoxGeometry(0.075, 0.05, 0.014), new T.MeshBasicMaterial({ color: G.C(0xc8170f), toneMapped: false })),
+  lamp: im(new T.SphereGeometry(0.038, 10, 8), new T.MeshBasicMaterial({ color: G.C(0xfff4d6), toneMapped: false }))
 };
 const col = new T.Color(), FR = [0xdadada, 0x3d6fb5, 0xb33a3a, 0x2c2c2c, 0xe6d7a8, 0x6aa36a], TOP = [0xf4f4f2, 0x2b3a55, 0x8a2f3a, 0xd9c7a3, 0x5f7b56, 0x444b52, 0xe7a23b], BOT = [0x2a2d33, 0x3a4a66, 0x585c63, 0x7a6a55];
 const SKIN = [0xf1d2b6, 0xe8c3a0, 0xdcb08c];
@@ -115,10 +118,12 @@ G.drawBikes = () => {
     set(Mb.frame, k, 0, 0.58, 0, 0.12); set(Mb.bar, k, 0, 0.98, -0.46); set(Mb.basket, k, 0, 0.85, -0.66);
     set(Mb.body, k, 0, 1.18, 0.12, -0.25); set(Mb.head, k, 0, 1.6, 0.02);
     const a = Math.sin(b.ph) * 0.6; set(Mb.legL, k, -0.1, 0.65, 0.05, a); set(Mb.legR, k, 0.1, 0.65, 0.05, -a);
+    set(Mb.refl, k, 0, 0.62, 0.8, -0.2); set(Mb.lamp, k, 0, 0.78, -0.84);
     mL.makeTranslation(0, 0.018, 0); out.multiplyMatrices(mB, mL); bikeShadow.setMatrixAt(k, out);
   }
   bikeShadow.instanceMatrix.needsUpdate = true;
   for (const m of Object.values(Mb)) m.instanceMatrix.needsUpdate = true;
+  Mb.lamp.visible = !!(G.env && (G.env.night || G.env.time === 'dusk' || G.env.weather === 'rain'));
 };
 
 // ---- 飛び出し: a ball, then a child, from the left kerb a little ahead of the player on a narrow street
