@@ -5,7 +5,11 @@
 // before the game loads (window.PD_STORE, the platform's billing and ad plugins):
 //   price            the pack's price as the store gives it (no price yet: buying waits)
 //   buy(id)          → true / false, or { state: 'purchased' | 'cancelled' | 'pending' | 'failed', tx }
-//   finish(tx)       optional: told once a purchase has been kept here
+//   finish(tx)       optional: told once a purchase has been kept on this device, never before (a purchase not kept
+//                    stays unfinished at the store, which hands it over again)
+//   unfinished()     optional: the purchases the store holds as not yet finished → [{ state: 'purchased', tx }],
+//                    asked at each start (one approved after waiting, or one this device could not keep). An app may
+//                    also hand one over whenever the store reports it: G.shop.deliver({ state: 'purchased', tx })
 //   restore()        → the ids owned (throws when the store cannot be reached)
 //   entitlements()   optional: the ids owned now, asked at each start (a refund takes the pack away again)
 //   showAd()         → true / false, or { rewarded, id } (one id a reward: a second report of it gives nothing)
@@ -63,8 +67,23 @@ const SH = G.shop = {
   endRun(S) { if (st.openRun && st.openRun.id === S.st.id) { st.openRun = null; save(); } },
   render
 };
-// ---- purchases: one at a time; each store transaction is kept once, before the store is told it is done
+// ---- purchases: one at a time. A store transaction is told done (finish) only once the pack it gives is kept on this
+// device: kept nowhere (storage full or refused), it is usable for this visit and shown as being confirmed, the store
+// is not told, and it comes again at the next start (unfinished, or the app's deliver), to be kept then. Each
+// transaction is given once: one already kept here is only told done again
 let buying = null;
+SH.confirming = false;
+async function deliver(r) {
+  const tx = r.tx || 'tx-' + Date.now(), had = ((G.store.get(KEY, {}) || {}).tx || []).includes(tx);
+  if (SH.adapter.test) st.testPack = true; else st.pack = true;
+  if (!st.tx.includes(tx)) st.tx.push(tx);
+  if (!save()) { SH.confirming = true; G.track('purchase_unsaved'); render(); return 'unsaved'; }
+  SH.confirming = false;
+  if (!had) G.track('purchase_kept', { test: !!SH.adapter.test });
+  try { if (SH.adapter.finish) await SH.adapter.finish(tx); } catch (e) { /* kept here: the store hands it over again, and is told then */ }
+  render(); return had ? 'again' : 'kept';
+}
+SH.deliver = r => (SH.adapter && r && (r.state || 'purchased') === 'purchased' ? deliver(r) : Promise.resolve(null));
 function buy() { return buying || (buying = buyOnce().finally(() => { buying = null; render(); })); }
 async function buyOnce() {
   if (!SH.adapter.price) { G.toast('価格を読み込んでいます。少し待ってからもう一度お試しください', 'warn'); return false; }
@@ -72,10 +91,10 @@ async function buyOnce() {
   if (r === true) r = { state: 'purchased' }; else if (!r || r === false) r = { state: 'failed' };
   G.track('purchase_result', { state: r.state, test: !!SH.adapter.test });
   if (r.state === 'purchased') {
-    const tx = r.tx || 'tx-' + Date.now();
-    if (!st.tx.includes(tx)) { st.tx.push(tx); if (SH.adapter.test) st.testPack = true; else st.pack = true; save(); }
-    try { if (SH.adapter.finish) await SH.adapter.finish(tx); } catch (e) { /* told again at the next start */ }
-    G.toast('合格パックを購入しました。すべてのレッスンと検定が使えます', 'ok'); G.renderStages && G.renderStages($('stagelist'), s2 => G.ui.begin(s2.id));
+    const k = await deliver(r);
+    if (k === 'unsaved') G.toast('購入は受け付けました。この端末への保存を確認しています（もう一度購入する必要はありません）', 'warn');
+    else G.toast('合格パックを購入しました。すべてのレッスンと検定が使えます', 'ok');
+    G.renderStages && G.renderStages($('stagelist'), s2 => G.ui.begin(s2.id));
     return true;
   }
   if (r.state === 'pending') G.toast('購入の承認を待っています。承認されると使えるようになります', 'warn');
@@ -85,10 +104,14 @@ async function buyOnce() {
 async function restore() {
   let ids;
   try { ids = await SH.adapter.restore(); } catch (e) { G.toast('購入を確認できませんでした。通信を確かめて、もう一度お試しください', 'warn'); return; }
-  if ((ids || []).includes(PACK)) { if (SH.adapter.test) st.testPack = true; else st.pack = true; save(); G.toast('購入を復元しました', 'ok'); } else G.toast('復元できる購入はありませんでした', 'warn');
+  if ((ids || []).includes(PACK)) { if (SH.adapter.test) st.testPack = true; else st.pack = true; const ok = save(); G.toast(ok ? '購入を復元しました' : '購入を復元しました（この端末に保存できませんでした。次に開いたときも使えないときは、もう一度「購入を復元」を押してください）', ok ? 'ok' : 'warn'); } else G.toast('復元できる購入はありませんでした', 'warn');
   render();
 }
 // at each start: what the store says is owned now (a purchase made on another device, or one refunded)
+// (and a purchase the store still holds as unfinished: kept here now, then told done)
+if (adapter && adapter.unfinished) Promise.resolve().then(() => adapter.unfinished()).then(async list => {
+  for (const r of list || []) if (await SH.deliver(r) === 'kept') G.toast('合格パックの購入を確認しました。すべてのレッスンと検定が使えます', 'ok');
+}).catch(() => { /* asked again at the next start */ });
 if (adapter && adapter.entitlements) Promise.resolve().then(() => adapter.entitlements()).then(ids => { if (Array.isArray(ids)) { st.pack = ids.includes(PACK); save(); render(); } }).catch(() => { /* kept as it was */ });
 // ---- the rewarded ad: only from the offer after today's free exam, when the player asks for it, not in the first
 // session, once a day, with an ad loaded and allowed for this player, and not while a reward is still on its way
@@ -155,6 +178,7 @@ function render() {
   add('div', 'steps').innerHTML = SH.pack ? '<b>合格パック</b> 購入済みです。すべてのレッスンと検定を、広告なしで使えます。'
     : `<b>合格パック</b> 一度の購入で、ずっと使えます。<br>・第一段階と第二段階のレッスン${paid.length}本（お手本つき）<br>・${esc(exams.map(s => s.name.replace(/（.*）/, '')).join('、'))}が何度でも<br>・ミスの場面のリプレイ<br>・広告なし`;
   add('div', 'steps').innerHTML = `<b>無料</b> ${esc(freeL.map(s => s.name).join('・'))}のレッスン、${esc(freeOther.join('、'))}。検定は1日1回（広告を見るともう1回）。今日あと<b>${SH.examsLeft()}</b>回。`;
+  if (SH.confirming) add('p', 'note', '購入は受け付けました。この端末への保存を確認しています。もう一度購入する必要はありません。');
   const row = add('div', 'row');
   if (!SH.pack) { const b = document.createElement('button'); b.className = 'go'; b.disabled = !SH.adapter.price || !!buying; b.textContent = buying ? '購入の処理中…' : SH.adapter.price ? `購入する ${SH.adapter.price}` : '価格を読み込み中'; b.onclick = buy; row.appendChild(b); }
   const r = document.createElement('button'); r.className = 'go alt'; r.textContent = '購入を復元'; r.onclick = restore; row.appendChild(r);

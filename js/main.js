@@ -406,6 +406,7 @@ function drawPlaces(list, trail) {
 }
 function chooseDest(first) {
   const m = mode(); if (!m || !m.free || m.finalizedAt) return;
+  arriveDrop();   // (choosing where to go next: an arrival card still to come is passed by)
   hold();
   const opts = [];
   const a = pickGoal(); if (a) opts.push(Object.assign(a, { tag: '' }));
@@ -465,9 +466,19 @@ G.viaDlg = () => {
   drawPlaces(list.map((o, i) => ({ x: o.x, z: o.z, label: String(i + 1) })).concat([{ x: g.x, z: g.z, label: '★', col: '#ffd400' }]), m.trail);
   destDlg.hidden = false; (box.firstChild || destDlg).focus();
 };
+// The card comes 0.9 s after arriving, for the drive that arrived and only while it is still that drive with no new
+// place chosen since: another drive begun, the place chosen again or the drive ended in that moment, it does not
+// come; paused then, it comes when the drive goes on (resume)
+let arriveT = 0, arriveWait = null;
+const arriveDrop = () => { clearTimeout(arriveT); arriveT = 0; arriveWait = null; };
+function arriveDue() {
+  arriveT = 0; const w = arriveWait; if (!w) return;
+  if (mode() !== w.m || w.m.finalizedAt || tgt) { arriveWait = null; return; }
+  if (!running) return;
+  arriveWait = null; tgt = w.arr; arriveCard();
+}
 function arriveCard() {
   const m = mode(); if (!m || !m.free || m.finalizedAt || !tgt) return;
-  if (m.st.id === 'r1') G.store.set('pd.lastDest', saved(tgt));   // (the place driven to in daylight, for the other conditions)
   G.ui.paused(true);
   const km = m.rec.reduce((a, r, i) => i ? a + hyp(r[1] - m.rec[i - 1][1], r[2] - m.rec[i - 1][2]) : 0, 0) / 1000;
   $('ddStep').textContent = `今日の到着 ${m.arrived}回・約${km.toFixed(1)}km`; $('ddTitle').textContent = `到着：${tgt.name}`; $('ddText').textContent = 'ひと休み。次の目的地へ行くか、今日はここまでにするかを選びます';
@@ -638,7 +649,8 @@ function rules(dt) {
     const rx = P.x - tgt.x, rz = P.z - tgt.z, al = rx * tgt.dx + rz * tgt.dz, [lx, lz] = G.leftOf(tgt.dx, tgt.dz), lat = rx * lx + rz * lz;
     if (Math.abs(al) < 3.8 && Math.abs(lat) < 1.3 && P.v === 0 && (P.gear === 'P' || P.pbrake) && fx * tgt.dx + fz * tgt.dz > 0.9) {
       m.arrived++; G.toast(L(`도착! ${tgt.name} 정차 완료`, `到着！ ${tgt.name}に停車しました`), 'ok'); sfx('ok'); G.say(L(`${tgt.name}에 도착했어요`, `${tgt.name}に到着しました`));
-      if (G.dev) newGoal(); else { const arr = tgt; tgt = null; setTimeout(() => { tgt = tgt || arr; arriveCard(); }, 900); }
+      if (m.st.id === 'r1') G.store.set('pd.lastDest', saved(tgt));   // (the place driven to in daylight, for the other conditions: kept on arriving, whatever comes next)
+      if (G.dev) newGoal(); else { arriveDrop(); arriveWait = { m, arr: tgt }; tgt = null; arriveT = setTimeout(arriveDue, 900); }
     }
   }
 }
@@ -700,9 +712,13 @@ const HINTS = {
   notIn: { key: L('아직 칸에 다 안 들어갔어요. 2(R)로 조금 더, 또는 4(D)로 나와서 다시', 'まだ枠に収まっていません。2（R）でもう少し、または4（D）で出て直します'), touch: L('아직 칸에 다 안 들어갔어요. 레버 R로 조금 더, 또는 D로 나와서 다시', 'まだ枠に収まっていません。レバーをRにしてもう少し、またはDで出て直します'), pad: L('아직 칸에 다 안 들어갔어요. B(R)로 조금 더, 또는 A(D)로 나와서 다시', 'まだ枠に収まっていません。B（R）でもう少し、またはA（D）で出て直します'), btn: ['Digit2', 'Digit4'] }
 };
 const touchBtns = [...document.querySelectorAll('#touch [data-k]')];
+// はじめての運転 names each control itself, one at a time (its line waits for that control): the hint line says nothing
+// more then, and only the control named glows (brake; brake and the lever; the parking brake; nothing while creeping)
+const TUT_GLOW = [['ArrowDown'], ['ArrowDown', 'Digit4'], ['Space'], []];
 function hint() {
   let k = null; const m = mode(), tr = m && G.inLotStage() && G.LOT.tr;
-  if (SET.hints && !G.demo.on && !G.proc.on) {   // (during the お手本 the game is driving; getting in or out has its own panel)
+  const tut = m && !m.finalizedAt && !G.demo.on && m.steps && m.steps[m.i] && m.steps[m.i].t === 'tut' ? (m.task ? m.task.ph : 0) : -1;
+  if (SET.hints && !G.demo.on && !G.proc.on && tut < 0) {   // (during the お手本 the game is driving; getting in or out has its own panel)
     if (tr) {
       if (tr.done) k = null;
       else if (tr.inBay && P.gear !== 'P' && !P.pbrake) k = 'park';
@@ -717,7 +733,7 @@ function hint() {
   if (Math.abs(P.v) > 3) started = true;
   const h = k ? HINTS[k][G.input] || HINTS[k].key : '';
   if (h !== st.hint) { st.hint = h; $('hint').textContent = h; flash(hintEl, 6); }
-  const on = k && G.input === 'touch' ? HINTS[k].btn : null, sig = on ? on.join() : '';
+  const on = tut >= 0 ? (G.input === 'touch' && TUT_GLOW[tut] && TUT_GLOW[tut].length ? TUT_GLOW[tut] : null) : k && G.input === 'touch' ? HINTS[k].btn : null, sig = on ? on.join() : '';
   if (sig !== st.hintKeys) { st.hintKeys = sig; for (const b of touchBtns) b.classList.toggle('pulse', !!on && on.includes(b.dataset.k)); }
 }
 
@@ -1169,6 +1185,8 @@ function resume() {
   if (restartPending) return begin(mode().st.id, mode().opts);   // another model was picked mid-stage
   // (a 危険予測 question still open: back to it, the drive stays stopped until it is answered)
   if (G.quiz && G.quiz.on) { startEl.style.display = 'none'; $('hud').classList.add('on'); preview.stop(); return; }
+  // (an arrival card that came due while paused: shown now, the drive still stopped behind it)
+  if (arriveWait && !arriveT) { const w = arriveWait; arriveWait = null; if (mode() === w.m && !w.m.finalizedAt && !tgt) { tgt = w.arr; startEl.style.display = 'none'; $('hud').classList.add('on'); preview.stop(); arriveCard(); return; } }
   initAudio(); if (ac && ac.resume) ac.resume().catch(() => {}); G.sayPause(false);
   if (pausedAt && performance.now() - pausedAt > 3000) G.sayClear(); pausedAt = 0;   // (speech paused with the game used to stay paused)
   running = G.running = true; startEl.style.display = 'none'; $('hud').classList.add('on'); cv.focus(); preview.stop(); portrait();
@@ -1252,7 +1270,7 @@ function begin(id, opts) {
 function leaveTry() {
   if (G.replay && G.replay.on) G.replay.stop(true);
   if (G.quiz) G.quiz.close();
-  G.LOT.leave(); fadeN++; $('fade').classList.remove('on');
+  G.LOT.leave(); fadeN++; $('fade').classList.remove('on'); arriveDrop();
   $('report').hidden = true; $('lesson').hidden = true; $('shopDlg').hidden = true; destDlg.hidden = true;
   const rp = $('rreplay'); rp.hidden = true; rp.onclick = null; $('rnext').onclick = $('rretry').onclick = null;
   G.sayClear(); letGo();
