@@ -75,6 +75,7 @@ PR.stop = end;
 // ---- one action
 function act(a) {
   if (!PR.on || did[a] || busy > 0) return;
+  if (G.mode.s) G.mode.s.acted = true;   // (the try has begun: the day's free exam is used, modes.js)
   if (a === 'look') { busy = 3.6; seq = [['front', 1.2], ['rear', 1.2], ['road', 1.2]]; tell('車の前と後ろ、後ろから来る車や自転車を確かめます'); }
   else if (a === 'door') {
     // the door into the road: a look back along it first

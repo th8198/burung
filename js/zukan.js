@@ -68,7 +68,8 @@ function icon(k, size) {
 
 // ---- seeing them: four times a second while driving (not in the car park, not in a replay)
 // (a new entry is told once the car has stood still for a moment, several in one line: never while driving past,
-// so a warning about someone on the road always comes first)
+// so a warning about someone on the road always comes first, and not before the car has first driven off, so the way
+// to start is all that is said at the kerb)
 let T = 0, still = 0;
 const told = [];
 const see = k => {
@@ -80,13 +81,14 @@ const see = k => {
 };
 const tell = () => {
   if (!told.length) return;
-  G.toast(told.length === 1 ? `標識図鑑に「${told[0]}」を登録しました` : `標識図鑑に${told.length}件登録しました（${told.slice(0, 3).join('、')}${told.length > 3 ? 'ほか' : ''}）`, 'ok');
+  G.toast(`図鑑に登録：${told[0]}${told.length > 1 ? ` ほか${told.length - 1}件` : ''}`, 'ok zk');
   told.length = 0;
 };
 const Z = G.zukan = { entries: E, found, see };
 Z.update = dt => {
   still = Math.abs(P.v) < 0.3 ? still + dt : 0;
-  if (still > 1 && told.length && G.running) tell();
+  const s0 = G.mode.s; if (s0 && Math.abs(P.v) > 2) s0.zkOff = true;
+  if (still > 1 && told.length && G.running && s0 && s0.zkOff) tell();
   T -= dt; if (T > 0) return; T = 0.25;
   const m = G.mode.s; if (!m || G.inLotStage() || (G.replay && G.replay.on) || (G.proc && G.proc.on)) return;
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);

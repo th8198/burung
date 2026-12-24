@@ -1,0 +1,261 @@
+/* Landscape game shell. Panels and pause use independent grids, never a document scroll. */
+:root{--fd-yellow:#ffda41;--fd-edge:max(clamp(14px,4vw,88px),env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));--fd-type:clamp(13px,1.8dvh,18px);--fd-nav:clamp(44px,9.5dvh,78px);--fd-gap:clamp(6px,1.7dvh,18px)}
+#landscapeOnly{position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;border:0;padding:0;background:linear-gradient(#06235055,#05142ef5 68%),url(textures/fuchu-spring.jpg) 70% center/cover;color:white}
+#landscapeOnly[open]{display:grid;place-items:center;text-align:center}
+#landscapeOnly::backdrop{background:#071a36}
+#landscapeOnly div{display:grid;justify-items:center;gap:12px}
+#landscapeOnly strong{font:900 clamp(16px,5vw,26px) var(--txt)}
+#landscapeOnly small{color:var(--fd-yellow);font:800 12px var(--num);letter-spacing:.14em}
+#landscapeOnly i{width:80px;height:44px;border:4px solid;border-radius:10px;box-shadow:0 0 25px #70cdff66,inset 8px 0 #fff;background:#123055ab;margin-bottom:25px}
+@media(prefers-reduced-motion:no-preference){
+  #landscapeOnly i{animation:turnDevice 2.5s ease infinite}
+  @keyframes turnDevice{0%,15%{transform:rotate(90deg)}60%,100%{transform:none}}
+  #catalog>button,#catalog>aside,#catalog>section,#pitPause>*{animation:pitEnter .26s ease-out}
+  @keyframes pitEnter{from{opacity:0;translate:10px 0}}
+}
+#start:not(.home){padding:0;background:radial-gradient(ellipse at 65% 5%,#205184,transparent 65%),repeating-linear-gradient(-58deg,#ffffff04 0 1px,transparent 1px 19px),#081b35;overflow:hidden;display:block}
+#start:not(.home) .card{display:block;max-width:none;width:100%;height:100%;margin:0;padding:0 var(--fd-edge);background:none;border:0;box-shadow:none;color:#fff;backdrop-filter:none}
+#start .card .garage,#start .card .hero-art,#start .card .summary,#start .card .row:not(#shop .row),#start .card #homeBack,#start .card .grp,#pitPause,#start[data-screen=pause] .card>div:last-child,#start[data-screen=options] [data-panel=stages],#start[data-screen=options] [data-panel=growth],#start[data-screen=options] #shopTab{display:none}
+#start .card [hidden],#career [hidden]{display:none!important}
+#start .card>div:last-child{height:100%;display:grid;grid-template-rows:var(--fd-nav) auto minmax(0,1fr);padding-bottom:max(var(--fd-gap)*1.6,var(--sb));gap:var(--fd-gap)}
+#start .card button,#career button{cursor:pointer;touch-action:manipulation}
+#start .card button:focus-visible,#career button:focus-visible{outline:3px solid #55dfff;outline-offset:-3px}
+#hubTop,#career .cr-head{display:flex;align-items:center;gap:1.5vw;border-bottom:1px solid #80c4fa45}
+#hubBack,#hubCar,#career #crClose{background:#284970;color:white;border:1px solid #99d5ff60;border-radius:10px;font:900 var(--fd-type) var(--txt);height:clamp(36px,6.4dvh,50px);padding:0 14px}
+#hubBack,#career #crClose{font:700 30px/1 Arial;width:clamp(42px,6.4dvh,50px);padding:0}
+#hubCar{margin-left:auto;background:#122c50}
+#breadcrumb{font:900 italic clamp(16px,3.5dvh,34px) var(--txt);letter-spacing:.03em}
+#start .card>div:last-child>.tabs{display:flex;flex-wrap:nowrap;gap:.6vw;margin:0;overflow:auto;scrollbar-width:none}
+#start .card .tab,#career .cr-head button:not(#crClose),#career #crEdit nav button{flex:none;border:none;border-radius:5px;box-shadow:none;color:#d3e6ff;background:#31527e80;padding:0 clamp(8px,1.5vw,28px);height:clamp(34px,5.7dvh,54px);font:800 var(--fd-type) var(--txt)}
+#start .card .tab[aria-pressed=true],#career .cr-head button[aria-pressed=true],#career #crEdit nav button[aria-pressed=true]{background:var(--sun);color:#0c2442}
+#start .card :is(#help,#settings,#about,#shop,#growth,#zukan){border-radius:14px;background:#edf5ff;color:var(--navy);max-height:none;overflow:auto;padding:2dvh 2vw;overscroll-behavior:contain}
+#stages,#catalog{min-height:0;position:relative}
+#catalog{height:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.6vw}
+#catalog button,#catalog aside{border-radius:14px;position:relative;overflow:hidden;text-align:left;isolation:isolate;background:#152c4d;border:1px solid #b6e0ff60;color:white}
+#catalog>button,#catalog aside{display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(12px,2vw,46px);text-shadow:0 2px 8px #041223}
+#catalog>button:before,#catalog aside:before,#catalog>button:after,#catalog aside:after{content:'';position:absolute;inset:0;z-index:-1}
+#catalog>button:before,#catalog aside:before{background:url(textures/course-panels.jpg) var(--pic) 45%/300% auto no-repeat;transition:transform .27s}
+#catalog>button:after,#catalog aside:after{background:linear-gradient(#041a4066,transparent 25% 44%,#05152fdf 83%,#031027)}
+#catalog i{font:900 italic clamp(10px,1.75dvh,19px) var(--num);color:var(--fd-yellow);letter-spacing:.09em}
+#catalog>button i,#catalog aside i{position:absolute;top:5%;background:#071a33d9;border-left:4px solid var(--fd-yellow);padding:5px 10px}
+#catalog strong{font:900 italic clamp(21px,4.8dvh,54px)/1.15 var(--txt)}
+#catalog strong span{float:right;color:var(--fd-yellow);font:900 1.2em/.8 Arial}
+#catalog small{display:block;font:700 clamp(11px,1.95dvh,21px)/1.35 var(--txt);color:#ddecff;margin-top:.45em}
+#catalog>button>div{height:5px;background:#ffffff42;margin-top:1.9dvh;overflow:hidden;border-radius:6px}
+#catalog u{display:block;height:100%;background:var(--fd-yellow)}
+#start:not([data-depth=group]) #catalog{grid-template-columns:32% 1fr}
+#catalog>section,#start #stagelist{display:flex;flex-direction:column;gap:var(--fd-gap);min-height:0;max-height:none;overflow:auto;padding:0;scrollbar-width:thin;scrollbar-color:#7095be transparent}
+#catalog>section button,#start #stagelist .stage{flex:1 0 max(48px,12dvh);display:flex;align-items:center;gap:2vw;background:linear-gradient(112deg,#224773,#112846);padding:1dvh 2vw;border:1px solid #accdf64d;box-shadow:none;border-radius:10px;color:white;font:800 var(--fd-type) var(--txt)}
+#catalog>section b,#start #stagelist b{font:900 clamp(14px,2.6dvh,27px)/1.25 var(--txt)}
+#catalog>section i{font-size:clamp(18px,3.4dvh,42px)}
+#catalog>section em{margin-left:auto;color:#ffdf6b;font:800 var(--fd-type) var(--num)}
+#start #stagelist{position:absolute;inset:0 0 0 33.6%}
+#start #stagelist .stage{display:grid;flex:1 0 max-content;grid-template-columns:1fr auto;gap:4px 12px;align-content:center;min-height:clamp(66px,13dvh,140px)}
+#start #stagelist span{color:#cedef6;font-size:clamp(11px,1.75dvh,18px)}
+#start #stagelist em{font-size:clamp(10px,1.7dvh,16px)}
+#start #stagelist .stage:disabled{opacity:.7;cursor:default}
+#start #freeopts{position:absolute;bottom:0;left:0;z-index:1;width:32%;background:#061631dc;display:flex;gap:4px;justify-content:center;padding:6px;margin:0}
+#freeopts span{display:none}
+#start #stages:has(#freeopts:not([hidden])) aside{padding-bottom:60px}
+#start[data-screen=pause]{background:linear-gradient(105deg,#03132af7,#102d51aa);backdrop-filter:blur(7px)}
+#start[data-screen=pause] #pitPause{height:100%;display:grid;align-items:center;grid-template-columns:1fr 38%;gap:7vw;padding:3% 5%;overflow:auto}
+#pitPause small,#crStudioName small{color:var(--fd-yellow);font:900 italic clamp(11px,2dvh,21px) var(--num);letter-spacing:.1em}
+#pitTitle{font:900 italic clamp(23px,6dvh,64px)/1.25 var(--txt);margin:2dvh 0 4dvh}
+#pitInfo #pauseStat{color:#dbecff;border-left:4px solid var(--fd-yellow);padding-left:1em;font:700 var(--fd-type)/1.7 var(--txt);white-space:pre-line}
+#pitActions{display:grid;gap:2dvh}
+#pitActions button{background:#18375ad9;border:1px solid #c6e1ff44;color:white;border-radius:10px;min-height:44px;height:10dvh;padding:0 8px;font:900 clamp(14px,2.5dvh,24px) var(--txt);box-shadow:none}
+#pitActions #go{color:#102f58;background:var(--sun);box-shadow:0 4px #d88e1d}
+#pitActions #quit{color:#ffbfb9}
+@media(hover:hover){
+ #catalog>button:hover:before{transform:scale(1.045)}
+ #catalog button:hover,#start #stagelist .stage:enabled:hover,#pitActions button:hover{border-color:var(--fd-yellow);filter:brightness(1.16)}
+}
+@media(max-aspect-ratio:3/2){
+ #catalog>button:before,#catalog aside:before{background-size:300% 100%}
+}
+/* Garage and chapter use a full viewport, including in a short browser window. */
+#career[open]{width:100%;height:100%;max-width:none;max-height:none;border-radius:0;border:0;box-shadow:none;background:#eef5ff;margin:0;overflow:auto;scrollbar-width:thin}
+#career .cr-head{height:var(--fd-nav);padding:0 var(--fd-edge);background:#0c2140;position:sticky;top:0}
+#career #crClose{font-size:21px;min-height:34px}
+#career #crFunds{font-size:var(--fd-type)}
+#career #crMap{min-height:calc(100% - var(--fd-nav));display:flex;flex-direction:column;justify-content:space-between;gap:1.2dvh}
+#career .cr-hero{flex:1;display:flex;flex-direction:column;align-items:start;justify-content:center;padding:2dvh var(--fd-edge);background:linear-gradient(90deg,#051839ee,#16376077 47%,transparent),url(textures/fuchu-spring.jpg) center 56%/cover}
+#career .cr-hero h2{font:900 italic clamp(22px,5dvh,60px) var(--txt)}
+#career .cr-track,#career .cr-foot{margin-inline:var(--fd-edge)}
+#career .cr-foot{padding:0 0 max(var(--fd-gap),var(--sb))}
+#career .cr-brief{margin:0 var(--fd-edge)}
+#career[data-page=garage]{background:radial-gradient(ellipse at 34% 32%,#20436c,#08172e 74%);color:#fff}
+#career #crShop:not([hidden]){display:grid;grid-template-columns:minmax(0,1.55fr) minmax(305px,1fr);grid-template-rows:minmax(0,1fr) auto;height:calc(100% - var(--fd-nav));padding:var(--fd-gap) var(--fd-edge) max(var(--fd-gap),var(--sb));gap:var(--fd-gap) 1.6vw}
+#crShop>section{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;position:relative;border-radius:14px;background:#0c1e37;overflow:hidden}
+#career #crStudio #preview{display:block;width:100%;height:100%;border:none;border-radius:0;box-shadow:none;touch-action:none;cursor:grab}
+#career #crStudio #preview:active{cursor:grabbing}
+#crStudio:before{display:none}
+#crStudio{min-height:0}
+#crStudioName{position:absolute;top:0;left:0;right:0;padding:1.6dvh 2vw 3dvh;background:linear-gradient(#05162ce6,transparent);pointer-events:none;text-shadow:0 2px 5px #000}
+#crStudioName h2{margin:0;font:900 italic clamp(16px,3.8dvh,46px)/1.3 var(--txt)}
+#crSpecs{display:flex;gap:2vw;padding:1.4dvh 1.6vw;align-items:center;font:900 italic clamp(13px,2.7dvh,30px) var(--num);white-space:nowrap}
+#career #crSpecs small,#career #crEdit small{font:700 clamp(10px,1.65dvh,18px)/1.4 var(--txt);color:#c4d9f8}
+#crSpecs>small{margin-left:auto}
+#career #crEdit{min-height:0;overflow:auto;scrollbar-width:thin;padding:0 4px 4px;display:flex;flex-direction:column;gap:var(--fd-gap);justify-content:safe space-between}
+#crEdit nav,#crEdit .kitLine>div{display:flex;gap:5px}
+#crEdit nav button,#crEdit .kitLine button{flex:1;min-height:36px}
+#crEdit .kitLine span{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:var(--fd-type);margin:1dvh 0}
+#crEdit .kitLine button,#career #crDrive,#career #crCancel{background:#243e60;color:white;padding:4px;border:1px solid #5678a3;font-size:var(--fd-type)}
+#crEdit .kitLine button small{display:block}
+#crEdit .kitLine button[aria-pressed=true]{border-color:var(--fd-yellow);color:var(--fd-yellow);background:#284d78}
+#career .cr-parts{margin:1.6dvh 0;gap:.55vw}
+#career .cr-parts span{font-size:var(--fd-type)}
+#career .cr-parts button{padding:2px;width:clamp(36px,6.7dvh,66px);height:clamp(36px,6.7dvh,66px);min-height:0}
+#career .cr-parts button[aria-pressed=true]{border:3px solid var(--fd-yellow);background:#244366}
+#career .cr-parts button i{height:100%;width:100%}
+#career .cr-actions{margin:1.3dvh 0;gap:.65vw}
+#career .cr-actions button,#career #useLoan,#career #crDrive{flex:auto;padding:6px;font-size:var(--fd-type);min-height:clamp(36px,6dvh,60px)}
+#career #useLoan,#career #crDrive{width:100%}
+#career #useLoan{margin-top:1.5dvh}
+#career #crInventory{grid-column:1/-1;display:grid;grid-template-columns:repeat(7,1fr);gap:.55vw}
+#career #crInventory [data-car]{display:flex;flex-direction:column;align-items:start;justify-content:center;border-radius:8px;min-height:clamp(54px,12dvh,125px);background:#192f4c;border:1px solid #335174;box-shadow:none;padding:.8dvh .7vw;gap:4px;color:#fff;font:800 clamp(10px,1.06vw,18px)/1.27 var(--txt)}
+#career #crInventory [data-car] b{color:#afd3ff;font:800 clamp(9px,1vw,16px) var(--num)}
+#career #crInventory [aria-pressed=true]{background:linear-gradient(145deg,#2d6098,#163966);border-color:var(--fd-yellow);box-shadow:inset 0 -3px var(--fd-yellow)}
+#career #crInventory [aria-pressed=true] b{color:var(--fd-yellow)}
+#career #crNotice:not(:empty){position:absolute;top:calc(var(--fd-nav) + var(--fd-gap));left:var(--fd-edge);max-width:44vw;bottom:auto;height:auto;font-size:var(--fd-type);padding:8px 12px;background:#163450f5;border:1px solid #ffce41;border-radius:10px;pointer-events:none}
+@media(max-height:530px){
+ #career .cr-hero{flex-direction:row;align-items:center;justify-content:space-between;padding:1dvh var(--fd-edge);background:linear-gradient(105deg,#17386a,#28629c);font-size:13px}
+ #career .cr-hero h2{font-size:18px}
+ #career #crShop:not([hidden]){padding-inline:max(2vw,var(--sl)) max(2vw,var(--sr));grid-template-columns:1fr minmax(290px,40%)}
+ #career .cr-parts{margin:4px 0}
+ #career #crEdit{gap:4px}
+ #career .cr-actions{margin:4px 0 6px}
+ #career #crSpecs small,#career #crEdit small{font-size:10px}
+ #career #crInventory [data-car]{padding:4px;font-size:10px}
+ #career #crEdit nav button,#career .cr-head button:not(#crClose){min-height:32px}
+ #career .kitLine button{min-height:32px;font-size:11px}
+ #career #crStudioName{padding-top:4px}
+ #crStudioName h2{font-size:16px}
+ #career #crNotice:not(:empty){left:max(2vw,var(--sl))}
+}
+@media(max-width:760px){#crSpecs>small{display:none}#hubCar{font-size:11px;padding:0 7px}#breadcrumb{font-size:14px}#start .card .tab{padding-inline:7px;font-size:12px}}
+#career .cr-head button:not(#crClose)[aria-pressed=true]{background:var(--sun);color:#112c53}
+#dvCar{background:#163e76;color:white;border:none;border-radius:10px;cursor:pointer;text-align:left;padding:0 10px;font:800 14px var(--txt);height:44px}
+#start #stagelist .stage:disabled em{color:#ecf3ff;background:#142640}
+#start #stagelist .stage:disabled em{font-size:0}
+#start #stagelist .stage:disabled em:before{content:'LOCK';font:900 italic clamp(10px,1.5dvh,15px) var(--num);color:#a3c4ec}
+#career #crEdit .kitBody[hidden]{display:none}
+@media(max-height:530px){
+  #dvCar{height:39px;font-size:12px}
+  #career .kitLine span{margin:1px 0}
+  #career #crEdit .kitLine button{padding:2px}
+  #career #crEdit{gap:2px}
+  #career #crEdit nav button{flex:1}
+  #career #crEdit .cr-actions{margin:2px 0 5px}
+}
+@media(max-height:374px){
+  #career #crEdit #crDrive:disabled{display:none}
+  #career #crEdit #crDrive{min-height:32px}
+  #career #crInventory [data-car]{min-height:44px}
+  /* a small phone: the price note goes, and the drive button sits beside the purchase, so neither is cut off */
+  #career #crEdit>div:last-child{display:flex;flex-wrap:wrap;gap:0 5px;align-items:center}
+  #career #crEdit>div:last-child>small{display:none}
+  #career #crEdit>div:last-child>.cr-actions{flex:2 1 0;margin:2px 0 4px}
+  #career #crEdit>div:last-child>#crDrive{flex:1 1 0;width:auto;margin:2px 0 4px;min-height:36px;padding:4px 2px;font-size:12px;word-break:keep-all}
+}
+@media(max-width:700px){
+  #career #crEdit .cr-parts button{width:30px;height:30px}
+  #career #crEdit nav button{padding-inline:6px}
+  #career #crShop:not([hidden]){grid-template-columns:1fr 265px}
+  #career #crStudioName h2{font-size:13px}
+}
+
+#start[data-screen=hub][data-panel=stages] .card>div:last-child{grid-template-rows:var(--fd-nav) minmax(0,1fr)}
+#start[data-screen=hub][data-panel=stages] .card>div:last-child>.tabs{display:none}
+#hubPack{flex:none;min-height:34px;padding:0 1em;height:72%;border-radius:8px;background:#ffda58;color:#11284b;border:none;font:900 var(--fd-type) var(--txt)}
+#hubTop #breadcrumb,#hubCar{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#hubExtra{flex:none;border:0;color:#d5eaff;background:none;font:800 var(--fd-type) var(--txt);padding:0 3px;height:100%}
+#start[data-screen=hub] #catalog>button:before,#start[data-screen=hub] #catalog aside:before{background-size:300% max(100%,45vw)}
+#start #stagelist .stage:disabled em{padding:6px 10px}
+#career #crEdit{justify-content:space-between}
+#career #crEdit>*{flex-shrink:0}
+#career #crEdit .kitLine span{font-weight:900}
+#career #crEdit .kitLine button{border-radius:7px}
+@media(min-height:531px){
+ #career #crEdit nav button{flex:1}
+ #career #crEdit .kitLine button{min-height:8dvh}
+ #career #crEdit .kitLine+ .kitLine{margin-top:4dvh}
+ #career .cr-parts{margin:3dvh 0}
+ #career #crEdit .cr-actions{margin:2dvh 0}
+}
+@media(max-width:760px){
+ #hubExtra{font-size:11px}
+ #breadcrumb{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ #hubCar,#hubExtra{flex:none}
+}
+
+/* Landscape showroom. Keep the tuning controls mounted during inspection. */
+#career #crInspect{position:absolute;right:10px;top:8px;border-radius:10px;padding:0;display:grid;place-items:center;color:white;width:40px;height:40px;min-height:0;background:#091931b8;border:1px solid #aaccee55}
+#career.inspecting #crShop>section{position:absolute;inset:var(--fd-nav) 0 0;z-index:8;border-radius:0}
+#career.inspecting #crEdit,#career.inspecting #crInventory{visibility:hidden}
+#career #crAngles{position:absolute;bottom:max(3dvh,var(--sb));display:flex;justify-content:center;gap:.65vw;left:0;right:0}
+#career #crAngles button{color:#fff;min-height:38px;padding:0 2vw;font:800 var(--fd-type) var(--txt);background:#081a32df;border:1px solid #9fd7ff70;border-radius:9px}
+#career #crAngles button:active,#career #crAngles button:focus-visible{background:#ffe266;color:#102844}
+#career.inspecting #crSpecs{display:none}
+#career.inspecting #crStudioName{padding:2dvh max(3vw,var(--sr)) 2dvh max(3vw,var(--sl))}
+#crStudio{overflow:hidden}
+#career #crInventory .carSketch{display:block;width:100%;height:clamp(30px,6.6dvh,76px);filter:drop-shadow(1px 3px 2px #0006)}
+#career #crInventory [data-car]{overflow:hidden;min-width:0;gap:0;align-items:center;background:linear-gradient(165deg,#254266,#0f203b);border-radius:10px}
+#career #crInventory [data-car] b{align-self:stretch;text-align:left}
+#career #crInventory [data-car] span{max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#career #crInventory [aria-pressed=true]{background:linear-gradient(155deg,#406998,#1a355b);border-color:#ffdf65}
+#career #crEdit .cr-parts button i{box-shadow:inset 0 3px 6px #ffffff6b,inset 0 -4px 6px #05091f55,0 2px 6px #06152780}
+#career #crEdit .cr-parts button[data-paint] i{background-image:linear-gradient(155deg,#ffffff6b,transparent 39%,#02092040 41%,transparent 78%)!important}
+#career #crEdit .kitBody:not([hidden]){background:linear-gradient(135deg,#568bc127,#162f4f2b);border-top:1px solid #bedaff30;border-bottom:1px solid #bedaff20;padding:1.2dvh .75vw}
+@media(max-height:530px){
+ #career #crInventory [data-car]{min-height:0;padding:3px}
+ #career #crInventory .carSketch{height:6.5dvh}
+ #career #crEdit .kitBody:not([hidden]){padding:0;background:none;border:0}
+ #career #crInspect{top:4px;right:5px;width:34px;height:34px}
+}
+#career.inspecting #crInspect{margin-right:var(--sr)}
+@media(max-height:375px){
+ #career #crInventory [data-car] span{display:none}
+ #career #crInventory .carSketch{height:27px}
+}
+
+/* Keep the actual instruments readable in the unscored touring camera. */
+@media(pointer:coarse) and (orientation:landscape) {
+ body.cruising.cockpit #cluster{left:50%;top:calc(12px + var(--st));bottom:auto;transform-origin:top left;transform:translateX(92px);height:42px;gap:6px;padding:3px 8px 3px 3px;border-radius:22px}
+ body.cruising.cockpit #cluster #lim{height:34px;width:34px;border-width:4px;font-size:14px}
+ body.cruising.cockpit #cluster #spd{font:900 23px/1 var(--num);min-width:1.8ch}
+ body.cruising.cockpit #cluster .unit{font-size:9px;text-align:right;line-height:1}
+ body.cruising.cockpit #driveHud{left:50%;max-width:178px;white-space:nowrap}
+}
+@media(pointer:coarse) and (max-width:740px){
+ body.cruising.cockpit #cluster{left:50%;transform:translateX(62px);height:36px}
+ body.cruising.cockpit #cluster #lim{height:28px;width:28px;font-size:12px;border-width:3px}
+ body.cruising.cockpit #cluster #spd{font-size:19px}
+ body.cruising.cockpit #driveHud{font-size:10px;padding:0 5px;min-height:36px;max-width:119px}
+}
+
+@media(pointer:coarse) and (max-width:610px){
+ body.cruising.cockpit #driveHud{left:46%;font-size:9px}
+ body.cruising.cockpit #cluster{left:46%;transform:translateX(51px);gap:2px}
+}
+#career #crInventory [data-car] span{font-size:clamp(9px,.98vw,17px)}
+
+/* Keep price, included benefits and the free option side by side in landscape. */
+#start .card #shop:not([hidden]){display:grid;grid-template-columns:1.05fr 1fr;grid-template-rows:1fr auto;gap:1.5dvh 1vw;padding:0;background:none;color:#eff8ff;font:600 clamp(12px,2.65dvh,17px)/1.54 var(--txt);border-radius:0}
+#shop .passMain,#shop .passBase{display:flex;flex-direction:column;align-items:start;padding:clamp(10px,3dvh,36px) 2.1vw;border-radius:14px;border:1px solid #bfe5ff54}
+#shop .passMain{background:linear-gradient(105deg,#041829fa 15%,#0d2e4ee0 54%,#16365960),url(textures/fuchu-spring.jpg) center/cover;text-shadow:0 2px 5px #001e42}
+#shop .passBase{background:#122e50}
+#shop small{font:900 italic .89em var(--txt);color:#7de1ff;letter-spacing:.07em}
+#shop .passMain small,#shop .passMain b{color:#ffdc66}
+#shop h2{font:900 italic clamp(17px,4.3dvh,33px) var(--txt);color:white;margin:.25em 0}
+#shop h2 span{white-space:nowrap}
+#shop p,#shop footer{margin:.15em 0 .45em}
+#shop footer{font-size:.92em}
+#shop .passMain .go{width:100%;margin-top:auto;color:#102948;background:#ffda58;border:0;text-shadow:none;min-height:40px;padding:7px;box-shadow:none}
+#shop .passMain .go:disabled{color:#d5e3f0;background:#112d48de;opacity:1}
+#shop summary{cursor:pointer;color:#9ee2fc;padding:4px 0}
+#start .card #shop .row,#start .card #shop .note{grid-column:1/-1;margin:0;color:white}
+#start .card #shop .row{display:flex;flex-wrap:wrap;gap:10px}
+#start .card #shop .row button{background:#23476a;color:#e2efff;border:1px solid #84b9e45e;padding:8px 14px;box-shadow:none}
+#start .card #shop .row button:disabled{opacity:.56}
+@media(max-height:410px){#shop .passMain,#shop .passBase{padding:8px 1.8vw}#shop .passMain .go{min-height:36px}#shop p,#shop footer{margin:0 0 .25em}}

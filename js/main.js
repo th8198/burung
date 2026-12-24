@@ -98,24 +98,63 @@ const post = (() => {
 // ---- phones: the door mirrors again, small in the top corners. In the cockpit they sit low on each side, under the
 // thumbs on the wheel and the pedals; up here they stay in sight while steering and braking (left on the left, right
 // on the right, as seen in the car). The images are the mirrors' own, so they are the same as in the car
+// How far a notch, a camera hole or the home bar reaches in (index.html, --sl and its kin): 0 but in the app. A phone
+// turned the other way up moves them to the other side without a resize, so topPlace reads them again as it goes
+const safe = { l: 0, t: 0, r: 0, b: 0 };
+const readSafe = () => { const s = getComputedStyle(document.documentElement); for (const k in safe) safe[k] = parseFloat(s.getPropertyValue('--s' + k)) || 0; };
+readSafe(); addEventListener('resize', readSafe);
 const insets = (() => {
   const sc = new T.Scene(), oc = new T.OrthographicCamera(0, 1, 1, 0, -1, 1), quad = new T.PlaneGeometry(1, 1), list = [];
   const frameM = new T.MeshBasicMaterial({ color: 0x111317, depthTest: false, toneMapped: false });
   const touch = matchMedia('(pointer: coarse)');
+  const on = () => touch.matches && P.view === 0 && running && !G.camOverride && !(G.replay && G.replay.on);
+  const size = () => { const w = Math.round(mode()?.cruise ? Math.max(82,Math.min(156,innerHeight*.293)) : Math.max(96, Math.min(170, innerWidth * 0.17))); return { w, h: Math.round(w / 1.43) }; };
+  // (left: under the room mirror, lower where that is seen lower, as on a tablet; right: under the menu icons, with the
+  // map, when it is open, beside it)
+  const topOf = side => safe.t + (side < 0 ? (mode()?.cruise ? Math.min(144,innerHeight*.26) : Math.min(100,innerHeight*.27)) : 62);
+  // the room mirror's frame as the driver sees it looking straight ahead, whatever way the head is turned: its left end
+  // and how low it comes at x
+  const rest = new T.PerspectiveCamera(), rv = new T.Vector3();
+  const roomAhead = () => {
+    const mi = G.mirrors.find(m => !m.side), e = G.eyeRest; if (!mi || !e) return null;
+    const g = mi.glass.parent, p = mi.glass.geometry.parameters;
+    rest.fov = cam.fov; rest.aspect = cam.aspect; rest.updateProjectionMatrix(); rest.position.set(e[0], e[1], e[2]); rest.rotation.set(e[3], 0, 0); rest.updateMatrixWorld();
+    const [a, b] = [-1, 1].map(k => { rv.set(k * (p.width / 2 + 0.006), -p.height / 2 - 0.006, 0).applyEuler(g.rotation).add(g.position).project(rest); return [(rv.x + 1) / 2 * innerWidth, (1 - rv.y) / 2 * innerHeight]; });
+    return { l: a[0], low: x => Math.max(a[1], a[1] + (b[1] - a[1]) * Math.min(1, (x - a[0]) / (b[0] - a[0]))) };
+  };
+  // On a low screen the place above would put them behind the signals over the wheel, or behind the pedals: there they go
+  // up as far as the room mirror (beside it, where the screen is wide) or the icons let them, and are made smaller for the rest
+  const ctl = [...document.querySelectorAll('#tQ,#tE,#touch .ped')];
+  let pos = {}, posAt = -1e9, posKey = '';
+  const place = () => {
+    const now = performance.now(), key = [innerWidth, innerHeight, !!mode()?.cruise, document.body.className].join(); if (key === posKey && now - posAt < 250) return pos;
+    posKey = key; posAt = now;
+    const s0 = size(), room = roomAhead(), qs = ctl.map(e => e.getBoundingClientRect()).filter(q => q.width);
+    for (const side of [-1, 1]) {
+      const left = w => side < 0 ? 8 + safe.l : innerWidth - 8 - safe.r - w, base = topOf(side), floor = Math.min(innerHeight, ...qs.filter(q => q.left < left(s0.w) + s0.w && q.right > left(s0.w)).map(q => q.top)) - 4;
+      const beside = w => side > 0 || !room || left(w) + w + 4 <= room.l, below = w => room.low(left(w) + w) + 4;
+      const want = w => beside(w) ? base : Math.max(base, below(w)), roof = w => side > 0 || !room ? base : beside(w) ? 8 + safe.t : below(w);
+      let w = s0.w, h = s0.h, t = Math.min(want(w), floor - h);
+      while (t < Math.min(want(w), roof(w)) && w > 72) { w -= 3; h = Math.round(w / 1.43); t = Math.min(want(w), floor - h); }
+      pos[side] = { l: left(w), r: left(w) + w, t, b: t + h };
+    }
+    return pos;
+  };
   return {
+    // where they are on the screen now (none when they are not shown)
+    rects() { if (!on()) return []; const p = place(); return G.mirrors.filter(m => m.side).map(m => Object.assign({}, p[m.side < 0 ? -1 : 1])); },
     render() {
-      if (!touch.matches || P.view !== 0 || !running || G.camOverride || (G.replay && G.replay.on)) return;
+      if (!on()) return;
       const sides = G.mirrors.filter(m => m.side);
       if (list.length !== sides.length || list.some((o, i) => o.mi !== sides[i])) {
         for (const o of list) { sc.remove(o.img, o.fr); o.img.material.dispose(); }
         list.length = 0;
         for (const mi of sides) { const img = new T.Mesh(quad, new T.MeshBasicMaterial({ map: mi.rt.texture, depthTest: false, toneMapped: false })), fr = new T.Mesh(quad, frameM); img.renderOrder = 2; fr.renderOrder = 1; sc.add(fr, img); list.push({ mi, img, fr }); }
       }
-      const W = innerWidth, H = innerHeight, w = Math.round(Math.max(96, Math.min(170, W * 0.17))), h = Math.round(w / 1.43);
+      const W = innerWidth, H = innerHeight, at = place();
       oc.right = W; oc.top = H; oc.updateProjectionMatrix();
       for (const o of list) {
-        // (left: under the room mirror; right: under the menu icons, or under the map when it is open)
-        const x = o.mi.side < 0 ? 8 + w / 2 : W - 8 - w / 2, top = o.mi.side < 0 ? Math.min(100, H * 0.27) : mapOpen ? 196 : 62, y = H - top - h / 2;
+        const q = at[o.mi.side < 0 ? -1 : 1], w = q.r - q.l, h = q.b - q.t, x = q.l + w / 2, y = H - q.t - h / 2;
         o.img.position.set(x, y, 0); o.img.scale.set(w, h, 1); o.fr.position.set(x, y, 0); o.fr.scale.set(w + 4, h + 4, 1);
       }
       frameM.color.setHex(G.time < (G.mirrorFlash || 0) ? 0xffd400 : 0x111317);   // (lit up for a moment when they are the thing to look at)
@@ -194,14 +233,18 @@ const contact = (key, who) => {
 function viol(key, cd = 6, msg, extra) {
   if (cool[key] > G.time) return; cool[key] = G.time + cd;
   const m = mode(), d = G.PEN[key];
+  if (m?.cruise) {
+    if (['wall','pedhit','crash','bikehit','train','polebig'].includes(key)) sfx('bad');
+    return;
+  }
   if (m && m.exam && m.over) return;   // (a test already stopped judges nothing more)
   const pts = G.pen(key, extra);
   G.toast(msg || (d ? d.t : key), (m && m.exam) || (d && d.fatal) ? 'bad' : 'warn', pts); sfx('bad');
 }
 // smaller things: only a reminder in free driving, remembered everywhere else
 const soft = (key, msg, cd = 6) => { const m = mode(); if (m && m.st.id !== 'free') viol(key, cd, msg); else warn(key, msg, cd); };
-const good = G.good = (key, msg) => { if (cool[key] > G.time) return; cool[key] = G.time + 4; G.toast(msg, 'ok'); const m = mode(); if (m && !m.finalizedAt) { const gl = m.goods = m.goods || []; if (gl.length < 20 && !gl.some(x => x.key === key)) gl.push({ key, msg, t: +m.t.toFixed(1) }); } };
-const warn = (key, msg, cd = 5) => { if (cool[key] > G.time) return; cool[key] = G.time + cd; G.toast(msg, 'warn'); };
+const good = G.good = (key, msg) => { if (mode()?.cruise || cool[key] > G.time) return; cool[key] = G.time + 4; G.toast(msg, 'ok'); const m = mode(); if (m && !m.finalizedAt) { const gl = m.goods = m.goods || []; if (gl.length < 20 && !gl.some(x => x.key === key)) gl.push({ key, msg, t: +m.t.toFixed(1) }); } };
+const warn = (key, msg, cd = 5) => { if ((mode()?.cruise && !['off','stuck','pedside'].includes(key)) || cool[key] > G.time) return; cool[key] = G.time + cd; G.toast(msg, 'warn'); };
 // a shift made standing still with neither brake on (car.js): 安全措置不適 [Ａ変速] (not minded in the car park)
 G.shiftNoBrake = () => { const m = mode(); if (m && !G.inLotStage() && running) soft('shiftnb', '止まっているときは、ブレーキを踏んだままシフトを動かします'); };
 G.footprint = () => { const w = P.W / 2, l = P.len / 2, r = l + (P.rearX || 0), c = Math.cos(P.yaw), s = Math.sin(P.yaw); return [[-w, -l], [w, -l], [w, r], [-w, r]].map(([lx, lz]) => [P.x + lx * c + lz * s, P.z - lx * s + lz * c]); };
@@ -393,8 +436,8 @@ const COND = {
   r4: ['雨の日：止まるまでの余裕', '雨の日は止まるまでの距離が長くなります。前の車との間を晴れの日より広くとります。ワイパーは自動で動きます'],
   free: ['自由運転', '時間・天気・交通の量・道案内を選んで、好きな所へ走ります']
 };
-function drawPlaces(list, trail) {
-  const c = $('ddMap'), g = c.getContext('2d'), Wc = c.width, Hc = c.height, pts = list.map(o => [o.x, o.z]).concat([[P.x, P.z]], (trail || []).filter(Boolean));
+function drawPlaces(list, trail, c = $('ddMap')) {
+  const g = c.getContext('2d'), Wc = c.width, Hc = c.height, pts = list.map(o => [o.x, o.z]).concat([[P.x, P.z]], (trail || []).filter(Boolean));
   const x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0])), z0 = Math.min(...pts.map(p => p[1])), z1 = Math.max(...pts.map(p => p[1]));
   const sc = Math.min((Wc - 40) / Math.max(80, x1 - x0), (Hc - 40) / Math.max(80, z1 - z0)), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, m = (x, z) => [Wc / 2 + (x - cx) * sc, Hc / 2 + (z - cz) * sc];
   g.fillStyle = '#20242a'; g.fillRect(0, 0, Wc, Hc);
@@ -698,11 +741,11 @@ function laneChange(from, to) {
 }
 
 // ---- hints: the next step of the start routine (or of the parking practice), named for the controls in
-// use right now; on a phone the buttons for that step glow
+// use right now; on a phone the buttons for that step glow (the lever is on the side the settings put it, asked each time)
 const HINTS = {
-  brakeD: { key: L('S(브레이크)를 누른 채 4 → D', 'S（ブレーキ）を押したまま 4 → D'), touch: L('BRK를 누른 채 왼쪽 레버를 D로', `ブレーキを押したまま、${G.settings.lefty ? '右' : '左'}のレバーをDへ`), pad: L('LT(브레이크)를 누른 채 A → D', 'LT（ブレーキ）を押したまま A → D'), btn: ['ArrowDown', 'Digit4'] },
+  brakeD: { key: L('S(브레이크)를 누른 채 4 → D', 'S（ブレーキ）を押したまま 4 → D'), get touch() { return `ブレーキを押したまま、${SET.lefty ? '右' : '左'}のレバーをDへ`; }, pad: L('LT(브레이크)를 누른 채 A → D', 'LT（ブレーキ）を押したまま A → D'), btn: ['ArrowDown', 'Digit4'] },
   nowD: { key: L('그대로 4를 눌러 D에 넣으세요', 'そのまま 4 でDに入れます'), touch: L('그대로 레버를 D로', 'そのままレバーをDへ'), pad: L('그대로 A → D', 'そのまま A → D'), btn: ['Digit4'] },
-  brakeR: { key: L('S(브레이크)를 누른 채 2 → R (후진)', 'S（ブレーキ）を押したまま 2 → R（バック）'), touch: L('BRK를 누른 채 왼쪽 레버를 R로', `ブレーキを押したまま、${G.settings.lefty ? '右' : '左'}のレバーをRへ`), pad: L('LT를 누른 채 B → R', 'LTを押したまま B → R'), btn: ['ArrowDown', 'Digit2'] },
+  brakeR: { key: L('S(브레이크)를 누른 채 2 → R (후진)', 'S（ブレーキ）を押したまま 2 → R（バック）'), get touch() { return `ブレーキを押したまま、${SET.lefty ? '右' : '左'}のレバーをRへ`; }, pad: L('LT를 누른 채 B → R', 'LTを押したまま B → R'), btn: ['ArrowDown', 'Digit2'] },
   nowR: { key: L('그대로 2를 눌러 R에 넣으세요', 'そのまま 2 でRに入れます'), touch: L('그대로 레버를 R로', 'そのままレバーをRへ'), pad: L('그대로 B → R', 'そのまま B → R'), btn: ['Digit2'] },
   pb: { key: L('Space로 주차 브레이크를 풀어요', 'Spaceでパーキングブレーキを戻します'), touch: L('레버 옆 P를 탭해서 주차 브레이크를 풀어요', 'レバーの横のPをタップしてパーキングブレーキを戻します'), pad: L('X로 주차 브레이크를 풀어요', 'Xでパーキングブレーキを戻します'), btn: ['Space'] },
   go: { key: L('E로 오른쪽 깜빡이 → C로 오른쪽 뒤 확인 → 출발', 'Eで右の合図 → Cで右後方を確認 → 発進'), touch: L('▷ 오른쪽 깜빡이 → 화면 오른쪽 끝을 탭해서 확인 → 출발', '▷ 右の合図 → 画面の右端をタップして確認 → 発進'), pad: L('RB 오른쪽 깜빡이 → 오른쪽 스틱으로 확인 → 출발', 'RBで右の合図 → 右スティックで確認 → 発進'), btn: ['KeyE', 'KeyC'] },
@@ -718,7 +761,7 @@ const TUT_GLOW = [['ArrowDown'], ['ArrowDown', 'Digit4'], ['Space'], []];
 function hint() {
   let k = null; const m = mode(), tr = m && G.inLotStage() && G.LOT.tr;
   const tut = m && !m.finalizedAt && !G.demo.on && m.steps && m.steps[m.i] && m.steps[m.i].t === 'tut' ? (m.task ? m.task.ph : 0) : -1;
-  if (SET.hints && !G.demo.on && !G.proc.on && tut < 0) {   // (during the お手本 the game is driving; getting in or out has its own panel)
+  if (SET.hints && !m?.cruise && !G.demo.on && !G.proc.on && tut < 0) {   // (during the お手本 the game is driving; getting in or out has its own panel)
     if (tr) {
       if (tr.done) k = null;
       else if (tr.inBay && P.gear !== 'P' && !P.pbrake) k = 'park';
@@ -800,18 +843,64 @@ function placeHint() {
   if (need > base) hintEl.style.bottom = need + 'px';
 }
 addEventListener('resize', () => placeHint());
+// the lines at the top (the next turn, the instruction, the notes) keep clear of the room mirror as it is drawn, of the
+// door mirrors a phone shows in its top corners and of the map when it is open: a line that would cross one of them
+// goes to the widest stretch beside them at its height (the notes: over the depth a few of them take), or, where none
+// is wide enough, under them; the notes go under the instruction while it shows. Looked at four times a second
+const mv = new T.Vector3();
+let topLook = 0;
+function mirrorRect(mi) {
+  const gl = mi && mi.glass; if (!gl) return null;
+  const p = gl.geometry.parameters, c = renderer.domElement.getBoundingClientRect(); let l = 1e9, r = -1e9, t = 1e9, b = -1e9;
+  gl.updateMatrixWorld();
+  for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    mv.set(x * p.width / 2, y * p.height / 2, 0).applyMatrix4(gl.matrixWorld).project(cam); if (mv.z > 1) return null;
+    const sx = c.left + (mv.x + 1) / 2 * c.width, sy = c.top + (1 - mv.y) / 2 * c.height; l = Math.min(l, sx); r = Math.max(r, sx); t = Math.min(t, sy); b = Math.max(b, sy);
+  }
+  return { l, r, t, b };
+}
+const meets = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+const boxOf = (el, minH) => { const q = el.getBoundingClientRect(), w = q.width || 300, cx = q.left + q.width / 2; return { l: q.width ? q.left : cx - w / 2, r: q.width ? q.right : cx + w / 2, t: q.top, b: Math.max(q.bottom, q.top + (minH || 0)) }; };
+const mapHide = el => { el.hidden = !SET.minimap || !!(mode() && G.inLotStage()) || (G.mobile && !mapOpen); };
+function topPlace(ck) {
+  const now = performance.now(); if (now - topLook < 250) return; topLook = now; readSafe();
+  const lines = [navEl, subEl, toastBox];
+  for (const el of lines) el.classList.remove('aside', 'low');
+  const room = ck ? mirrorRect(G.mirrors.find(x => !x.side)) : null, pics = insets.rects(), avoid = [...pics];
+  if (room && room.r > 0 && room.l < innerWidth) avoid.push(room);
+  // (the map opens beside the right door mirror's picture, not over it)
+  const mapEl = $('map'); mapHide(mapEl);
+  const mw = pics.length ? Math.round(innerWidth - safe.r - Math.max(...pics.map(q => q.l))) - 4 + 'px' : ''; if (mapEl && mapEl.style.getPropertyValue('--mw') !== mw) mapEl.style.setProperty('--mw', mw);
+  if (mapOpen && mapEl) { const q = mapEl.getBoundingClientRect(); if (q.width) avoid.push({ l: q.left, r: q.right, t: q.top, b: q.bottom }); }
+  for (const el of lines) {
+    const a = boxOf(el, el === toastBox ? 40 : 0);
+    if (!avoid.some(o => meets(a, o))) continue;
+    const span = { t: a.t, b: Math.max(a.b, a.t + (el === toastBox ? 120 : 0)) }, near = avoid.filter(o => o.t < span.b && o.b > span.t).map(o => [o.l - 8, o.r + 8]).sort((p, q) => p[0] - q[0]);
+    let best = [0, 0], x = 8 + safe.l;
+    for (const [l, r] of near.concat([[innerWidth - 8 - safe.r, innerWidth]])) { if (l - x > best[1] - best[0]) best = [x, l]; x = Math.max(x, r); }
+    const w = best[1] - best[0];
+    if (w >= (innerWidth < 600 ? 170 : 190)) { el.classList.add('aside'); el.style.setProperty('--tl', Math.round((best[0] + best[1]) / 2) + 'px'); el.style.setProperty('--tw', Math.round(Math.min(440, w)) + 'px'); }
+    else if (el !== navEl) { el.classList.add('low'); el.style.setProperty('--tt', Math.round(Math.max(...avoid.filter(o => o.t < span.b).map(o => o.b)) + 6) + 'px'); }
+  }
+  // (the notes under the instruction while it is on the screen)
+  const subOn = subEl.textContent && (!G.mobile || subEl.classList.contains('show'));
+  if (subOn) { const s = boxOf(subEl), t = boxOf(toastBox, 40); if (meets(s, t)) { toastBox.classList.add('low'); toastBox.style.setProperty('--tt', Math.round(s.b + 6) + 'px'); } }
+}
 function hud() {
   const m = mode(), lot = m && G.inLotStage();
   let s1 = '', s2 = '';
   if (m && m.exam) { s1 = L(`${m.score}점`, `${m.score}点`); s2 = L(`검정 중 ${fmt(m.t)} · 합격선 70`, `検定中 ${fmt(m.t)}・合格ライン70`); }
   else if (lot) { s1 = L(`${G.LOT.attempt}번째`, `${G.LOT.attempt}回目`); s2 = L(`주차 ${G.LOT.stats.parked}번`, `駐車 ${G.LOT.stats.parked}回`); }
+  else if (m?.cruise) { G.drive.hud(m); }
   else if (m && m.free) { s1 = `到着 ${m.arrived}`; s2 = m.st.name; }
   else if (m) { s1 = m.st.name; s2 = L(`연습 중 ${fmt(m.t)}`, `練習中 ${fmt(m.t)}`); }
+  if (m?.opts?.chapter) s1 = 'ROUND ' + m.opts.chapter + '/5　' + s1;
   if (stat1.textContent !== s1) stat1.textContent = s1;
   if (stat2.textContent !== s2) stat2.textContent = s2;
   const ck = P.view === 0 && !G.camOverride;
   const ckChanged = document.body.classList.contains('cockpit') !== ck;
   if (ckChanged) document.body.classList.toggle('cockpit', ck);
+  topPlace(ck);
   { const chase = P.view === 1 && !G.camOverride; if (document.body.classList.contains('chase') !== chase) document.body.classList.toggle('chase', chase); }
   const sub = !m ? '' : lot ? L('초록색 빈 칸에 후진으로 넣고 P', '緑の空き枠にバックで入れてP') : m.free ? (tgt ? L(`목적지: ${tgt.name} — 왼쪽에 붙여 세우고 P 또는 주차 브레이크`, `目的地：${tgt.name} — 左に寄せて止め、Pかパーキングブレーキ`) : '') : (m.say || '');
   const saySeq = m ? (m.saySeq || 0) : -1;
@@ -834,12 +923,12 @@ function hud() {
   if (G.mobile) { tabL.classList.toggle('on', on && (P.blink === 1 || P.hazard)); tabR.classList.toggle('on', on && (P.blink === -1 || P.hazard)); pbBtn.classList.toggle('on', P.pbrake); gearUI(); }
   $('pa').firstChild.style.height = P.thr * 100 + '%'; $('pk').firstChild.style.height = P.brk * 100 + '%';
   // (let go at low speed, the wheel stays where it was: said once, with where straight is)
-  if (G.mobile && G.touchSteer === null && Math.abs(P.steer) > 0.3 && Math.abs(P.v) < 2 && running && !G.store.get('pd.wheelTip', false)) { G.store.set('pd.wheelTip', true); G.toast('ゆっくりのときは、指を離してもハンドルは戻りません。黄色の印を上の▼に合わせるとまっすぐです', 'info'); }
+  if (!m?.cruise && G.mobile && G.touchSteer === null && Math.abs(P.steer) > 0.3 && Math.abs(P.v) < 2 && running && !G.store.get('pd.wheelTip', false)) { G.store.set('pd.wheelTip', true); G.toast('ゆっくりのときは、指を離してもハンドルは戻りません。黄色の印を上の▼に合わせるとまっすぐです', 'info'); }
   if (wheelG && G.touchSteer === null) { wheelG.style.transform = `rotate(${-P.steer * 270}deg)`; wheelEl.setAttribute('aria-valuenow', Math.round(-P.steer * 100)); }
   const lkL = G.time - G.looks.left < 1, lkR = G.time - G.looks.right < 1;
   lookEls[0].classList.toggle('on', lkL); lookEls[1].classList.toggle('on', lkR); lookEls[2].classList.toggle('ok', lkL); lookEls[3].classList.toggle('ok', lkR);
   $('whg').setAttribute('transform', `rotate(${-P.steer * 540})`);
-  const vCoach = !!(m && !m.exam && SET.hints && !G.demo.on && !(G.proc && G.proc.on) && !(G.replay && G.replay.on));
+  const vCoach = !!(m && !m.cruise && !m.exam && SET.hints && !G.demo.on && !(G.proc && G.proc.on) && !(G.replay && G.replay.on));
   const nt = lot ? null : nextTurn();
   let nav = '', navCls = '';
   if (nt && nt.turn !== 'G' && nt.d < 400) {
@@ -897,7 +986,7 @@ function hud() {
   }
   // (phones: behind the map icon, closed to start with)
   $('mapBtn').hidden = !G.mobile || !SET.minimap || lot;
-  $('map').hidden = !SET.minimap || lot || (G.mobile && !mapOpen);
+  mapHide($('map'));
   if ($('map').hidden) return;
   const W = 340, c = mapC, sc = 0.625;
   c.save(); c.clearRect(0, 0, W, W); c.translate(W / 2, W / 2 + 40); c.rotate(P.yaw); c.scale(sc, sc);
@@ -927,7 +1016,7 @@ let naviT = 0, naviBack = false, monWas = false;
 function drawNavi(dt, mon) {
   const back = !!mon && !!G.backCam;
   if (back !== naviBack) { naviBack = back; G.naviMat.map = back ? G.backCam.rt.texture : G.naviTex; G.naviMat.needsUpdate = true; }
-  if (back || P.view !== 0 || compact.matches) return;
+  if (back || P.view !== 0 || (compact.matches && !mode()?.cruise)) return;
   naviT -= dt; if (naviT > 0) return; naviT = 0.25;
   const c = naviCx, w = naviCv.width, h = naviCv.height, top = 32, bot = 26, mh = h - top - bot - 6;
   c.fillStyle = '#10161e'; c.fillRect(0, 0, w, h);
@@ -966,7 +1055,7 @@ function placeMonitor() {
   const w = innerWidth, h = innerHeight, d = 0.6, th = Math.tan(cam.fov * PI / 360), tw = th * cam.aspect;
   // (on phones the instruction line is up there too: then the monitor goes under it)
   const sr = subEl.textContent ? subEl.getBoundingClientRect() : null, under = sr && sr.top < h / 2 ? sr.bottom + 8 : 0;
-  const wpx = Math.max(170, Math.min(300, w * 0.21)), hpx = wpx / 1.6, top = Math.max(h < 520 ? 68 : 60, under);
+  const wpx = Math.max(170, Math.min(300, w * 0.21)), hpx = wpx / 1.6, top = Math.max((h < 520 ? 68 : 60) + safe.t, under);
   const yc = 1 - 2 * (top + hpx / 2) / h, s = (2 * wpx / w) * tw * d / 0.245;
   bc.screen.position.set(0, yc * th * d, -d); bc.frame.position.set(0, yc * th * d, -d - 0.001);
   bc.screen.scale.set(s, s, 1); bc.frame.scale.set(s, s, 1);
@@ -975,8 +1064,37 @@ function placeMonitor() {
 // ---- sound (WebAudio, starts on the first tap or click). Two buses under the master volume: the car and the
 // world around it (engine, tyres, rain, horn, indicator, crossing bells, the crossing chirps), which ducks while
 // the voice speaks, and the signals that must always be heard (corner sensors, chimes). Each has a setting
-let ac = null, master, carBus, alertBus, eng, eng2, engG, hornG, rainG, roadG, wetG, slowG, walkG;
+let ac = null, master, carBus, alertBus, engine, hornG, rainG, roadG, wetG, slowG, walkG;
 G.muted = false;
+// Synthesised four-stroke exhaust and intake. Both oscillators run through
+// the same gate, so changing car, pausing and cutting the ignition stay quiet.
+function createEngine() {
+  const low = ac.createBiquadFilter(), gate = ac.createGain(), intake = ac.createGain();
+  low.type = 'lowpass'; low.Q.value = -2;
+  gate.gain.value = intake.gain.value = 0;
+  low.connect(gate).connect(carBus);
+  intake.connect(low);
+  const tone = (partials, dest) => {
+    const osc = ac.createOscillator();
+    osc.setPeriodicWave(ac.createPeriodicWave(new Float32Array(partials.length), new Float32Array(partials)));
+    osc.connect(dest); osc.start(); return osc;
+  };
+  const exhaust = tone([0,.86,.80,.46,.29,.34,.2,.14,.17,.09,.05,.04,.02], low);
+  const induction = tone([0,.18,.12,.48,.64,.33,.21,.38,.19,.12,.08,.11,.07,.04], intake);
+  return t => {
+    const sport = P.id === 'roadster', hybrid = P.id === 'prius';
+    const triple = P.id === 'nbox' || P.id === 'jimny' || P.id === 'yaris' || P.id === 'sienta';
+    const load = Math.max(0,Math.min(1,P.thr)), revs = Math.min(1,P.rpm/5400);
+    const flutter = 1 + (.006*Math.sin(t*14) + .003*Math.sin(t*31)) * (1-revs);
+    const hz = Math.max(600,P.rpm) * (triple ? 3 : 4) / 120 * flutter;
+    exhaust.frequency.setTargetAtTime(hz,t,.038);
+    induction.frequency.setTargetAtTime(hz*(triple ? 2/3 : .5),t,.051);
+    intake.gain.setTargetAtTime(.09 + load*(sport ? .78 : .47) + revs*.16,t,.085);
+    low.frequency.setTargetAtTime(195 + revs*(sport ? 1160 : 790) + load*325,t,.068);
+    const gain = (.048 + .068*load + .027*revs) * (hybrid ? .59 : sport ? 1.12 : 1);
+    gate.gain.setTargetAtTime(running && !P.engineOff ? gain : 0,t,.06);
+  };
+}
 function initAudio() {
   if (ac) { if (ac.state !== 'running' && ac.state !== 'closed') ac.resume().catch(() => {}); return; }   // (a phone call, the screen off)
   try { ac = new AudioContext(); } catch (e) { return; }
@@ -984,10 +1102,7 @@ function initAudio() {
   master = ac.createGain(); master.gain.value = SET.volume; master.connect(ac.destination);
   carBus = ac.createGain(); carBus.gain.value = SET.vCar ?? 0.8; carBus.connect(master);
   alertBus = ac.createGain(); alertBus.gain.value = SET.vAlert ?? 1; alertBus.connect(master);
-  const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 520;
-  engG = ac.createGain(); engG.gain.value = 0; f.connect(engG).connect(carBus);
-  eng = ac.createOscillator(); eng.type = 'sawtooth'; eng2 = ac.createOscillator(); eng2.type = 'square';
-  eng.connect(f); const g2 = ac.createGain(); g2.gain.value = 0.3; eng2.connect(g2).connect(f); eng.start(); eng2.start();
+  engine = createEngine();
   hornG = ac.createGain(); hornG.gain.value = 0; const hf = ac.createBiquadFilter(); hf.frequency.value = 1800; hornG.connect(hf).connect(carBus);
   for (const fr of [415, 495]) { const o = ac.createOscillator(); o.type = 'square'; o.frequency.value = fr; o.connect(hornG); o.start(); }
   // noise for rain and tyre roar
@@ -1028,8 +1143,7 @@ function audio(dt) {
   alertBus.gain.setTargetAtTime(SET.vAlert ?? 1, ac.currentTime, 0.05);
   const t = ac.currentTime, on = (G.time % 0.8) < 0.4 && (P.blink || P.hazard);
   if (on !== lastOn && (P.blink || P.hazard)) sfx('tick'); lastOn = on;
-  eng.frequency.setTargetAtTime(P.rpm / 22, t, 0.05); eng2.frequency.setTargetAtTime(P.rpm / 11, t, 0.05);
-  engG.gain.setTargetAtTime(!running || P.engineOff ? 0 : 0.05 + P.thr * 0.06, t, 0.1);
+  engine(t);
   hornG.gain.setTargetAtTime(running && keys.KeyF ? 0.05 : 0, t, 0.02);
   rainG.gain.setTargetAtTime(running && G.env.weather === 'rain' ? 0.05 : 0, t, 0.3);
   // the wipers: a soft sweep at each end of their travel (env.js moves them on the same beat)
@@ -1071,7 +1185,7 @@ addEventListener('keydown', e0 => {
   if (!code) return;
   if (block.includes(e.code) && running) e.preventDefault();
   if (e.code === 'KeyX' && running) { P.mlook = 0; P.look = 0; P.glanceT = 0; return; }   // (the view back to straight ahead)
-  if (e.code === 'Escape') return back();
+  if (e.code === 'Escape') { e.preventDefault(); if (!e.repeat) back(); return; }
   if (!running) return;
   G.input = 'key';
   if (e.code === 'KeyM') toggleMute();
@@ -1158,7 +1272,7 @@ function gearUI() {
   G.cancelGearDrag = () => cancel();
 }
 let mapOpen = false;
-$('mapBtn').addEventListener('click', () => { mapOpen = !mapOpen; $('mapBtn').classList.toggle('on', mapOpen); });
+$('mapBtn').addEventListener('click', () => { mapOpen = !mapOpen; $('mapBtn').classList.toggle('on', mapOpen); topLook = 0; });   // (the lines at the top move over at once)
 
 // ---- menus: stages, the car picker, settings, pause and results
 const go = $('go'), startEl = $('start');
@@ -1173,10 +1287,12 @@ function supportTable() {
   el.appendChild(t);
 }
 const showPanel = name => {
+  G.hub.page(name);
   if (name === 'about') supportTable();
   for (const k in panels) panels[k].hidden = k !== name; for (const b of document.querySelectorAll('[data-panel]')) b.setAttribute('aria-pressed', b.dataset.panel === name);
   if (name === 'zukan') G.zukan.render(); else if (name === 'shop') G.shop.render(); else if (name === 'growth') G.renderGrowth($('growth'));
 };
+G.hub.init(showPanel);
 for (const b of document.querySelectorAll('[data-panel]')) b.addEventListener('click', () => showPanel(b.dataset.panel));
 if ($('sumZukan')) $('sumZukan').addEventListener('click', () => showPanel('zukan'));
 const goText = () => restartPending ? L('새 차로 이 단계 처음부터', '新しい車でこのステージを最初から') : L('계속 운전하기', '運転を続ける');
@@ -1194,9 +1310,23 @@ function resume() {
 // ---- the home screen: 今日の練習 (G.recommend, modes.js), 駐車だけ, 自由に走る and the full menu. It is what the game
 // opens on and where a finished stage goes back to; a stage paused halfway shows the full menu (to go on with it)
 let homeList = [], homeI = 0;
+let chapterCar = false;
+function mountCar(spec) {
+  if (!spec && !chapterCar) return;
+  chapterCar = !!spec;
+  const current = spec || { id: carId, color: carColor };
+  G.setPlayerCar(current.id, current.color, current.rim);
+  G.env.resetHeadlights();
+  document.querySelector('#start .garage').inert = chapterCar;
+  startEl.classList.toggle('crDriving', chapterCar);
+  preview.set(current.id, current.color, current.rim);
+}
 function showHome(on) {
   startEl.classList.toggle('home', !!on);
   if (!on) return;
+  mountCar(null);
+  G.hub.home();
+  G.career.home();
   homeList = G.recommend(); homeI = 0; renderHome();
 }
 function renderHome() {
@@ -1205,54 +1335,67 @@ function renderHome() {
   $('todayGo').onclick = () => begin(r.id, r.opts);
   $('todayOther').hidden = homeList.length < 2;
   $('todayOther').onclick = () => { G.passOver(r.id); homeI++; renderHome(); };
-  if (startEl.style.display !== 'none' && !mode()) $('todayGo').focus();
+  if (startEl.style.display !== 'none' && !mode()) $('todayGo').focus({preventScroll:true,focusVisible:false});
 }
 G.showHome = showHome;
 $('qPark').addEventListener('click', () => begin('p1'));
 $('qFree').addEventListener('click', () => begin('free'));
-$('qMenu').addEventListener('click', () => { showHome(false); showPanel('stages'); });
-$('homeSet').addEventListener('click', () => { showHome(false); showPanel('settings'); });
+$('qMenu').addEventListener('click', () => { showHome(false); G.renderStages(stageList,s=>begin(s.id)); G.hub.courses(); });
+$('homeSet').addEventListener('click', () => { showHome(false); G.hub.settings(); });
 $('homeBack').addEventListener('click', () => showHome(true));
 let pausedAt = 0;
 function pause() {
+  if (mode()?.cruise && !mode().finalizedAt && !$('driveHud').hidden) { G.drive.pause(mode()); return; }
   running = G.running = false; letGo(); G.sayPause(true); showHome(false); pausedAt = performance.now();
   $('homeBack').hidden = !!(mode() && !mode().finalizedAt);
   $('redest').hidden = !(mode() && ((mode().free && !mode().finalizedAt) || G.inSelf())); $('redest').textContent = G.inSelf() ? '地図で次の目印を選ぶ' : '目的地を選び直す';   // (a drive about town: another place, the road and car kept)   // (halfway through a stage the way back is 運転を続ける)
-  go.hidden = false; go.textContent = goText(); $('quit').hidden = false; startEl.style.display = ''; G.renderStages(stageList, st2 => begin(st2.id)); preview.start();
+  go.hidden = false; go.textContent = goText(); $('quit').hidden = false; startEl.style.display = ''; G.renderStages(stageList, st2 => begin(st2.id));
   // (an exam paused where the free tries are counted: how many are left today, before choosing to leave it)
   const m = mode(), left = m && m.exam && !m.finalizedAt && G.shop.on && !G.shop.pack ? `今日の無料の検定 あと${G.shop.examsLeft()}回` : '';
   // (the goal of the stage under way, to read again whenever it is paused)
   const goalLine = m && !m.finalizedAt ? (m.goalText ? `目標：${m.goalText}${m.goalTask ? '。' + m.goalTask : ''}` : m.st.goal ? `目標：${m.st.goal}` : '') : '';
   const ps = $('pauseStat'); ps.textContent = m ? [[stat1.textContent, stat2.textContent, left].filter(Boolean).join('・'), goalLine].filter(Boolean).join('\n') : ''; ps.hidden = !ps.textContent;
+  G.hub.pause(m);
 }
 // one meaning for "back" (Esc, the pad's menu button): only the screen on top answers it. An offer is closed, a
 // lesson or exam card goes back to the list, a result stays (its buttons choose), a 危険予測 question waits for its
 // answer, the pause menu goes back to the drive and a drive pauses. (The title screen and a stage already over have
 // nothing to go back to: their buttons start the next one)
 function back() {
+  if (rot.open) return;
+  if (G.drive.active()) return G.drive.back();
+  if (G.career.active()) return G.career.close();
   if ((G.replay && G.replay.on) || !$('adBox').hidden || !destDlg.hidden) return;   // (the replay has its own; an ad plays to its end; where to drive waits for a choice)
   if (!$('shopDlg').hidden) return $('sdClose').click();
   if (!$('lesson').hidden) return $('lmenu').click();
   if (!$('report').hidden || (G.quiz && G.quiz.on)) return;
   if (running) return pause();
-  if (mode() && !mode().finalizedAt && !go.hidden && startEl.style.display !== 'none') resume();
+  if (startEl.style.display !== 'none' && !startEl.classList.contains('home')) G.hub.back();
 }
 const togglePause = back;
 function begin(id, opts) {
   const st2 = G.stageById(id); if (!st2) return false;
+  const spec = opts?.cruise ? G.career.fleet().cars.find(c => c.id === opts.car) : opts?.chapter ? G.career.prepare(id, opts) : null;
+  if (opts?.cruise && (id !== 'free' || opts.chapter || !spec)) return false;
+  if (opts && opts.chapter && !spec) return false;
   // may it start: open in the list (or every stage opened in the settings; the headless checks open any), and where
   // the app sells the 合格パック, a lesson it opens or an exam past today's free one waits for it. A card the start
   // came from stays until then: an offer closed goes back to it
   if (!G.canStart(st2, opts, () => begin(id, opts))) return false;
   leaveTry();
+  mountCar(spec);
   if (G.demo.on) G.demo.stop();   // a お手本 still under way ends with the stage it belonged to
   if (st2.choose && !(opts && opts.time)) opts = { time: $('ftime').value, weather: $('fweather').value };
   G.noGuide = false;
   G.sayClear(); G.sayPause(false);
-  resetRules(); stageCar = carId; restartPending = false;
+  resetRules(); stageCar = P.id; restartPending = false;
   const s = G.startStage(id, opts); s.opts = opts;
-  goal.visible = flag.visible = s.free; if (s.free) newGoal();
-  G.spawnTraffic(st2.where === 'lot' || st2.quiet ? 0 : SET.traffic); G.spawnPeds(); G.spawnBikes(); G.env.resetHeadlights();
+  G.car.position.set(P.x, 0, P.z); G.car.rotation.set(0, P.yaw, 0, 'YXZ');   // (behind a card already where it will start)
+  if (s.cruise) s.performanceKit = spec.kit;
+  tgt = goalRoute = null; goal.userData.g = null;
+  goal.visible = flag.visible = s.free && !s.cruise;
+  if (goal.visible) newGoal();
+  G.spawnTraffic(s.cruise ? opts.traffic : st2.where === 'lot' || st2.quiet ? 0 : SET.traffic); G.spawnPeds(); G.spawnBikes(); G.env.resetHeadlights();
   $('report').hidden = true; $('lesson').hidden = true;
   // a lesson starts behind its card (goal, why, what is watched); the お手本 drives it once before the player does.
   // An exam has the same card: what it covers, how it goes, what stops it, the record so far
@@ -1261,13 +1404,16 @@ function begin(id, opts) {
   // (the first three drives on a phone name the pedals in words)
   if (G.mobile) { const n = G.store.get('pd.touchN', 0); $('touch').classList.toggle('named', n < 3); if (n < 3) G.store.set('pd.touchN', n + 1); }
   // (a drive about town begins by choosing where to)
-  if (s.free && !G.dev) { chooseDest(true); return true; }
+  if (s.free && !s.cruise && !G.dev) { chooseDest(true); return true; }
   resume();
   return true;
 }
 // what a try leaves on screen or still to come goes with it: a replay, a question, a parking card and its buttons,
 // a fade, words still to be said, pedals still held
 function leaveTry() {
+  G.drive.leave(mode());
+  $('rDrive').hidden = true;
+  $('crResult').hidden = true;
   if (G.replay && G.replay.on) G.replay.stop(true);
   if (G.quiz) G.quiz.close();
   G.LOT.leave(); fadeN++; $('fade').classList.remove('on'); arriveDrop();
@@ -1282,7 +1428,7 @@ G.canStart = (st2, opts, cont) => {
 };
 // a stage waiting behind a card: drawn, standing still, its first words held back
 function hold() { running = G.running = false; letGo(); G.sayPause(true); startEl.style.display = 'none'; $('hud').classList.add('on'); preview.stop(); }
-G.ui = { begin, hold, resume, back, menu: () => { leaveTry(); pause(); go.hidden = true; $('quit').hidden = true; $('homeBack').hidden = false; showHome(true); }, paused: b => { running = G.running = !b; if (b) { letGo(); startEl.style.display = 'none'; } } };
+G.ui = { begin, hold, resume, back, drawPlaces, menu: () => { leaveTry(); pause(); go.hidden = true; $('quit').hidden = true; $('homeBack').hidden = false; showHome(true); }, paused: b => { running = G.running = !b; if (b) { letGo(); startEl.style.display = 'none'; } } };
 go.addEventListener('click', resume);
 // phones: fullscreen in landscape where the browser allows it (Android); held upright, a short suggestion to turn it
 // ---- offline play (PWA), where the game has its own address: not inside the Claude viewer (it allows no service
@@ -1349,11 +1495,21 @@ if (fsBtn && G.mobile && document.fullscreenEnabled && !appMode && !window.PD_ST
   });
   document.addEventListener('fullscreenchange', () => { fsBtn.textContent = document.fullscreenElement ? L('전체 화면 끝내기', '全画面をやめる') : L('전체 화면으로', '全画面で遊ぶ'); });
 }
-const rot = document.createElement('div'); rot.id = 'rotate'; rot.className = 'panel'; rot.hidden = true;
-rot.textContent = L('휴대폰을 가로로 돌리면 운전하기 쉬워요', 'スマートフォンを横向きにすると運転しやすくなります'); document.body.appendChild(rot);
-let rotT = 0;
-const portrait = () => { const up = G.mobile && running && innerHeight > innerWidth; if (up && rot.hidden) { rot.hidden = false; clearTimeout(rotT); rotT = setTimeout(() => { rot.hidden = true; }, 6000); } else if (!up) rot.hidden = true; };
+const rot = document.createElement('dialog');
+rot.id = 'landscapeOnly';
+rot.innerHTML = '<div><i></i><strong></strong><small>FUCHU DRIVE　 /　 LANDSCAPE</small></div>';
+rot.oncancel = e => e.preventDefault();
+document.body.appendChild(rot);
+const portrait = () => {
+  if (innerHeight <= innerWidth || G.dev) { if (rot.open) rot.close(); return; }
+  // (a phone or tablet is turned; a PC's window is made wider)
+  rot.querySelector('strong').textContent = G.mobile ? '画面を横向きにしてください' : 'ウィンドウを横長にしてください';
+  if (running) pause();
+  if (!rot.open) rot.showModal();
+};
 addEventListener('resize', portrait);
+addEventListener('pageshow',portrait);
+portrait();
 // leaving a stage from the menu: free and road practice end normally, a lesson is "practice over", an exam is stopped
 // (what it adds up to, an arrival or a car parked or nothing yet, is worked out from the try itself: modes.js)
 $('quit').addEventListener('click', () => { const m = mode(); if (!m || m.finalizedAt) return; startEl.style.display = 'none'; G.finishStage('quit'); });
@@ -1374,46 +1530,113 @@ G.buildSettings($('setform'), key => {
 // ---- car picker with a studio turntable showroom preview (starts at 3/4 front hero angle)
 const preview = (() => {
   const pc = $('preview'), pr = new T.WebGLRenderer({ canvas: pc, antialias: true, alpha: true });
-  pr.setPixelRatio(Math.min(devicePixelRatio, G.mobile ? 1.5 : 2)); pr.outputEncoding = T.sRGBEncoding; pr.toneMapping = T.ACESFilmicToneMapping; pr.toneMappingExposure = 1.08;
+  pr.setPixelRatio(Math.min(devicePixelRatio, G.mobile ? 1.5 : 2)); pr.outputEncoding = T.sRGBEncoding; pr.toneMapping = T.ACESFilmicToneMapping; pr.toneMappingExposure = 0.79;
   pr.shadowMap.enabled = true; pr.shadowMap.type = G.mobile ? T.PCFShadowMap : T.PCFSoftShadowMap;
   const sc = new T.Scene();
-  sc.add(new T.HemisphereLight(0xeef4ff, 0x262a32, 0.92));
-  const dl = new T.DirectionalLight(0xfff7ec, 2.45); dl.position.set(-4.5, 7.2, 5.5);
+  sc.add(new T.HemisphereLight(0xeef4ff, 0x262a32, 0.66));
+  const dl = new T.DirectionalLight(0xfff7ec, 1.85); dl.position.set(-4.5, 7.2, 5.5);
   dl.castShadow = true; dl.shadow.mapSize.set(G.mobile ? 512 : 1024, G.mobile ? 512 : 1024); dl.shadow.bias = -0.0005;
   Object.assign(dl.shadow.camera, { left: -3.5, right: 3.5, top: 3.5, bottom: -3.5, near: 1, far: 18 });
   sc.add(dl);
   const rim = new T.DirectionalLight(0xb8d8ff, 1.55); rim.position.set(5.2, 3.8, -5.2); sc.add(rim);
+  // The road renderer's PMREM is a GPU render target in another context.
+  // Bake a small studio once, on the first visible garage frame.
+  function lightStudio() {
+    const studio = new T.Scene(), bake = new T.PMREMGenerator(pr);
+    studio.background = new T.Color(0x242d40).convertSRGBToLinear();
+    function panel(x,y,z,w,h,intensity,tint=0xffffff) {
+      const m = new T.Mesh(new T.PlaneGeometry(w,h), new T.MeshBasicMaterial({
+        color: G.C(tint).multiplyScalar(intensity), side: T.DoubleSide
+      }));
+      m.position.set(x,y,z); m.lookAt(0,0,0); studio.add(m);
+    }
+    panel(0,5,0,7,1.2,.56);
+    panel(-4,2,0,8,.55,2.4);
+    panel(4,1,0,8,.42,2.5,0xbbeaff);
+    panel(0,2,-5,8,.55,1.5,0xaedaff);
+    panel(0,1,5,8,.36,3.2);
+    panel(0,-3,0,12,12,.12,0x98aacc);
+    sc.environment = bake.fromScene(studio, 0.025).texture;
+    bake.dispose();
+    studio.children.forEach(m => {m.geometry.dispose(); m.material.dispose()});
+  }
   const padTex = G.tex(512, 512, (g, w, h) => {
     const gr = g.createRadialGradient(w / 2, h / 2, 16, w / 2, h / 2, w / 2);
     gr.addColorStop(0, '#3e4654'); gr.addColorStop(0.55, '#2b313b'); gr.addColorStop(0.86, '#1d222a'); gr.addColorStop(1, 'rgba(22,26,33,0)');
     g.fillStyle = gr; g.fillRect(0, 0, w, h);
   }, false);
-  const floor = new T.Mesh(new T.CircleGeometry(4.4, 64).rotateX(-PI / 2), new T.MeshStandardMaterial({ map: padTex, transparent: true, roughness: 0.34, metalness: 0.22, envMapIntensity: 1.1 }));
+  const floor = new T.Mesh(new T.CircleGeometry(4.4, 64).rotateX(-PI / 2), new T.MeshStandardMaterial({ map: padTex, transparent: true, roughness: 0.53, metalness: 0.26, envMapIntensity: 0.46 }));
   floor.receiveShadow = true; sc.add(floor);
-  const ring = new T.Mesh(new T.RingGeometry(2.52, 2.60, 72).rotateX(-PI / 2), new T.MeshBasicMaterial({ color: G.C(0x22d87a), transparent: true, opacity: 0.55 }));
+  const ring = new T.Mesh(new T.RingGeometry(2.52, 2.60, 72).rotateX(-PI / 2), new T.MeshBasicMaterial({ color: G.C(0x46ccff), transparent: true, opacity: 0.55 }));
   ring.position.y = 0.004; sc.add(ring);
   const pcam = new T.PerspectiveCamera(29, 1.6, 0.1, 50);
-  let show = null, raf = 0, ang = -2.28, last = 0;
-  const set = (id, color) => {
+  let show = null, raf = 0, ang = -1.98, last = 0, drag;
+  pc.addEventListener('pointerdown',e=>{ pc.setPointerCapture(e.pointerId); drag={id:e.pointerId,x:e.clientX,y:e.clientY}; spin=false; goal=null; });
+  pc.addEventListener('pointermove',e=>{
+    if (drag?.id!==e.pointerId) return;
+    ang+=(e.clientX-drag.x)*.014; pitch=Math.min(1.6,Math.max(-.8,pitch+(e.clientY-drag.y)*.009));drag.x=e.clientX;drag.y=e.clientY;
+  });
+  pc.addEventListener('lostpointercapture',()=>{drag=null});
+  // A single backlit wall replaces the individual strip and panel meshes.
+  const wallTex=G.tex(2048,512,(g,w,h)=>{
+    const halo=g.createRadialGradient(w*.5,h*.81,6,w*.5,h*.81,540);
+    halo.addColorStop(0,'#90b5ce');halo.addColorStop(.57,'#395775');halo.addColorStop(1,'#0c182c');
+    g.fillStyle=halo;g.fillRect(0,0,w,h);
+    for(let x=0;x<w;x+=32){
+      g.fillStyle='#040c1635';g.fillRect(x,0,2,h);
+      g.fillStyle='#bddeff10';g.fillRect(x+3,0,2,h);
+    }
+    for(const side of [-1,1]){
+      for(let i=0;i<3;i++){
+        const x=w/2+side*(318+i*35);
+        g.save();g.translate(x,0);g.transform(1,0,-side*.26,1,0,0);
+        g.shadowColor='#60beff';g.shadowBlur=19;g.fillStyle=i===2?'#5ac8ff':'#e7fbff';
+        g.fillRect(0,134,7,263);g.restore();
+      }
+    }
+    g.fillStyle='#0f1c2b';g.fillRect(0,h-32,w,32);
+    g.shadowBlur=14;g.shadowColor='#9de5ff';g.fillStyle='#c4eeff';g.fillRect(0,h-30,w,4);
+  },false);
+  const wall=new T.Group(); sc.add(wall);wall.rotation.y=.5;
+  const cove=new T.Mesh(new T.PlaneGeometry(28,7),new T.MeshBasicMaterial({map:wallTex,toneMapped:false}));
+  cove.position.set(0,3.45,-5);wall.add(cove);
+  const base=new T.Mesh(new T.PlaneGeometry(48,48).rotateX(-PI/2),new T.MeshStandardMaterial({color:G.C(0x263953),roughness:.55,envMapIntensity:.42}));
+  base.position.y=-.009;base.receiveShadow=true;sc.add(base);
+  const fixed=matchMedia('(prefers-reduced-motion: reduce)');
+  let goal=null, spin=!fixed.matches, pitch=0;
+  function angle(which){
+    spin=which==='auto';
+    goal=({front:.5-PI,side:.5-PI/2,rear:.5,hero:-1.98})[which]??null;
+    if(goal!=null && fixed.matches){ang=goal;goal=null;}
+    if(which==='hero'){pitch=0;spin=!fixed.matches;}
+  }
+  const set = (id, color, rim) => {
     const first = !show || show.id !== id;
     if (show) sc.remove(show.g);
-    sc.environment = G.scene.environment;
-    show = G.buildCar(id, color, { noAdd: true, noGlow: true }); sc.add(show.g);
-    if (first) ang = -2.28; // greet the player from a 3/4 front-left hero angle instead of the rear tailgate
+    show = G.buildCar(id, color, { noAdd: true, noGlow: true, showroom: true, rim }); sc.add(show.g);
+    if (first) {ang=-1.98; pitch=0; goal=null; spin=!fixed.matches;}
   };
   const frame = (now) => {
-    raf = requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now; ang += dt * 0.32;
-    if (sc.environment !== G.scene.environment) sc.environment = G.scene.environment;
-    const w = pc.clientWidth, h = pc.clientHeight; if (w && pc.width !== Math.round(w * pr.getPixelRatio())) { pr.setSize(w, h, false); pcam.aspect = w / h; pcam.updateProjectionMatrix(); }
-    if (show) { show.g.rotation.y = ang; const s = show.s, d = 2.95 + s.L * 0.92; pcam.position.set(Math.sin(0.5) * d, 0.98 + s.H * 0.38, Math.cos(0.5) * d); pcam.lookAt(0, s.H * 0.41, 0); }
+    raf = requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+    const w = pc.clientWidth, h = pc.clientHeight; if (!w || !h) return;
+    if (!sc.environment) lightStudio();
+    if (goal!=null) {
+      const diff=Math.atan2(Math.sin(goal-ang), Math.cos(goal-ang));
+      ang+=diff*(1-Math.exp(-dt*11));
+      if(Math.abs(diff)<.001){ang=goal;goal=null;}
+    } else if (!drag && spin) ang+=dt*.115;
+    if (pcam.aspect !== w / h || pc.width !== Math.floor(w * pr.getPixelRatio())) { pr.setSize(w, h, false); pcam.aspect = w / h; pcam.updateProjectionMatrix(); }
+    if (show) { show.g.rotation.y = ang; const s = show.s, d = Math.max(2.9+s.L*.91, (s.L+.55)*2.12/pcam.aspect); pcam.position.set(Math.sin(0.5) * d, 1.24 + s.H * 0.44 + pitch, Math.cos(0.5) * d); pcam.lookAt(0, s.H * 0.51, 0); }
     pr.render(sc, pcam);
   };
-  return { set, start() { last = performance.now(); if (!raf) raf = requestAnimationFrame(frame); }, stop() { cancelAnimationFrame(raf); raf = 0; } };
+  return { set, angle, start() { last = performance.now(); if (!raf) raf = requestAnimationFrame(frame); }, stop() { cancelAnimationFrame(raf); raf = 0; } };
 })();
+G.career.showroom(preview, () => { preview.stop(); preview.set(carId, carColor); });
 const picker = $('cars'), swatches = $('swatch');
 // a new colour is repainted where you stand; a different model mid-stage restarts that stage when you
 // carry on (picking the stage's own car again cancels that)
 function choose(id, color) {
+  if (chapterCar) return;
   const s = G.CARS[id], sameModel = P.id === id; carId = id; carColor = color != null && s.colors.includes(color) ? color : s.colors[0];
   G.store.set('pd.car', id); G.store.set('pd.color', carColor);
   G.setPlayerCar(id, carColor); G.env.resetHeadlights();
@@ -1428,7 +1651,7 @@ function choose(id, color) {
   swatches.innerHTML = '';
   for (const c of s.colors) { const b = document.createElement('button'); b.className = 'sw'; b.style.background = '#' + c.toString(16).padStart(6, '0'); b.setAttribute('aria-label', L('색상', '色')); b.setAttribute('aria-pressed', c === carColor); b.onclick = () => choose(id, c); swatches.appendChild(b); }
 }
-G.chooseCar = id => choose(id);
+G.chooseCar = (id,color) => choose(id,color);
 function renderPicker() {
   picker.innerHTML = '';
   for (const id of G.PLAYABLE) {
@@ -1447,7 +1670,9 @@ function step(dt) {
   G.time += dt;
   if (G.demo.on) G.demo.step(dt);   // お手本: the game holds the controls
   G.updateLamps(); G.updatePlayer(dt); G.trains.update(dt); G.updateTraffic(dt); G.updatePeds(dt); G.updateBikes(dt);
-  rules(dt); G.examiner(dt); G.updateHazard(dt, r => (G.check && G.check('飛び出しへの対応', r === 'wait' || r === 'stop', { wait: '止まって待てた', stop: '止まれたが早く動いた', slow: '速度を落としただけ', bad: '止まれなかった' }[r] || ''), 0) || r === 'wait' ? good('hz', L('위험 예측 OK — 멈춰서 아이가 다 건널 때까지 기다렸어요', '危険予測OK — 止まって、子どもが渡り終えるまで待てました'))
+  rules(dt);
+  if (mode()?.cruise) { G.drive.tick(mode(), dt); return; }
+  G.examiner(dt); G.updateHazard(dt, r => (G.check && G.check('飛び出しへの対応', r === 'wait' || r === 'stop', { wait: '止まって待てた', stop: '止まれたが早く動いた', slow: '速度を落としただけ', bad: '止まれなかった' }[r] || ''), 0) || r === 'wait' ? good('hz', L('위험 예측 OK — 멈춰서 아이가 다 건널 때까지 기다렸어요', '危険予測OK — 止まって、子どもが渡り終えるまで待てました'))
     : r === 'stop' ? good('hz', L('잘 멈췄어요. 아이가 다 건널 때까지 기다리면 더 좋아요', 'よく止まれました。子どもが渡り終えるまで待つとさらに良いです'))
     : r === 'slow' ? warn('hzslow', L('속도는 줄였어요. 공 뒤에는 아이가 와요 — 멈춰서 기다려요', '速度は落とせました。ボールのあとには子どもが来ます — 止まって待ちましょう'))
     : soft('hazard', L('공이 굴러오면 아이가 따라 나와요. 미리 멈춰요', 'ボールが出てきたら子どもが続きます。手前で止まりましょう')));
@@ -1500,6 +1725,7 @@ function loop(now) {
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
   if (G.camOverride) G.camOverride(cam);
   else if (P.view === 0) { G.eye.getWorldPosition(v); G.eye.getWorldQuaternion(q); cam.position.copy(v); cam.quaternion.copy(q); }
+  else if (P.view === 1 && mode()?.cruise) G.drive.follow(cam,mode(),dt);
   else if (P.view === 1) { cam.position.set(P.x - fx * (P.len + 5), 2.6 + G.carSpec.H, P.z - fz * (P.len + 5)); cam.lookAt(P.x + fx * 6, 1.2, P.z + fz * 6); }
   else { cam.position.set(P.x - fx * 3.5, 10.5, P.z - fz * 3.5); cam.lookAt(P.x + fx * 2.5, 0, P.z + fz * 2.5); }
   G.env.update(dt, cam);
@@ -1541,11 +1767,11 @@ const boot = () => {
   go.disabled = false; go.textContent = L('이어서 운전하기', '続きから運転'); go.hidden = true; $('quit').hidden = true;
   G.drawPeds(); renderer.shadowMap.needsUpdate = true;
   for (const mi of G.mirrors) { renderer.setRenderTarget(mi.rt); renderer.render(G.scene, mi.cam); } renderer.setRenderTarget(null);
-  preview.start();
   requestAnimationFrame(loop);
+  startEl.classList.remove('booting');
   showHome(true);
 };
-G.debug = { get score() { return mode() ? mode().score : 100; }, rules, st, newGoal, get route() { return activeRoute(); }, get tgt() { return tgt; }, cam, renderer, begin };
+G.debug = { get score() { return mode() ? mode().score : 100; }, rules, st, newGoal, get route() { return activeRoute(); }, get tgt() { return tgt; }, cam, renderer, begin, insets };
 boot();
 // a record that could not be read at the start: say what happened to it, once
 if (G.storeIssue === 'restored' || G.storeIssue === 'lost') setTimeout(() => G.toast(G.storeIssue === 'restored' ? '前回の記録の一部が読めなかったため、ひとつ前の保存から戻しました' : '前回の記録が読めませんでした。ここから新しく記録します', 'warn'), 1500);

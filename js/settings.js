@@ -143,7 +143,7 @@ function padMenu(i) {
 }
 addEventListener('gamepaddisconnected', () => { if (G.running && G.ui) G.ui.back(); if (G.toast) G.toast('コントローラーが外れました。運転は一時停止しています', 'warn'); });   // (the pad gone: the drive pauses; plugged in again, it starts from neutral)
 addEventListener('gamepadconnected', e => { if (G.toast) G.toast(`コントローラーを認識しました：${(e.gamepad.id || '').replace(/\(.*\)/, '').trim().slice(0, 32)}`, 'ok'); });
-// ---- settings panel
+// ---- settings panel (the spoken guidance only where the browser can speak: Android's WebView, in the app, cannot)
 const pct = v => Math.round(v * 100) + '%';
 const ROWS = [
   [L('그래픽', 'グラフィック'), [['fpsCap', 'フレームレートの上限', 'select', [['0', '制限なし'], ['60', '60'], ['30', '30（電池を節約）']]], ['quality', L('화질', '画質'), 'select', [['auto', L('자동 (기기에 맞춤)', '自動（端末に合わせる）')], ['high', L('높음', '高')], ['medium', L('보통', '中')], ['low', L('낮음 (그림자 끔)', '低（影なし）')]]], ['traffic', L('다른 차 수', 'ほかの車の数'), 'range', 15, 60, 1, v => L(`${v}대`, `${v}台`)]]],
@@ -151,7 +151,7 @@ const ROWS = [
     ['bloom', '光のにじみ（ブルーム）', 'check'], ['inertia', '視点をなめらかに動かす', 'check'], ['fov', L('시야각', '視野角'), 'range', -10, 15, 1, v => (v > 0 ? '+' : '') + v + '°'], ['seatY', L('시트 높이', 'シートの高さ'), 'range', -0.1, 0.12, 0.01, v => Math.round(v * 100) + 'cm'], ['seatZ', L('시트 앞뒤', 'シートの前後'), 'range', -0.15, 0.15, 0.01, v => Math.round(v * 100) + 'cm'], ['pitch', L('시선 위아래', '目線の上下'), 'range', -0.15, 0.1, 0.01, v => Math.round(v * 57) + '°'], ['shake', L('흔들림 (연석·노면)', '揺れ（縁石・路面）'), 'range', 0, 1, 0.05, v => Math.round(v * 100) + '%']]],
   [L('조작', '操作'), [['steerSens', L('핸들 감도 (키보드)', 'ハンドル感度（キーボード）'), 'range', 0.5, 1.8, 0.05, v => '×' + v.toFixed(2)], ['steerReturn', L('핸들 자동 복귀', 'ハンドルの戻り'), 'range', 0.3, 1.6, 0.05, v => '×' + v.toFixed(2)], ['padDead', L('패드 데드존', 'パッドの遊び'), 'range', 0, 0.2, 0.01, v => Math.round(v * 100) + '%'],
     ['steerUI', 'スマホのハンドル', 'select', [['wheel', '指で回すハンドル'], ['buttons', '左右のボタン']]], ['lefty', 'スマホで左右を入れかえる（ペダルを左に）', 'check']]],
-  [L('소리', '音'), [['volume', L('전체 음량', '全体の音量'), 'range', 0, 1, 0.05, pct], ['voice', L('음성 안내', '音声案内'), 'check'], ['vVoice', L('음성 안내 음량', '音声案内の音量'), 'range', 0, 1, 0.05, pct], ['vCar', L('차·주변 소리 (엔진, 노면, 비, 건널목)', '車・まわりの音（エンジン、路面、雨、踏切）'), 'range', 0, 1, 0.05, pct], ['vAlert', L('알림음 (주차 센서, 차임)', '合図音（コーナーセンサー、チャイム）'), 'range', 0, 1, 0.05, pct], ['sonar', L('주차 센서 소리', 'コーナーセンサー音'), 'check']]],
+  [L('소리', '音'), [['volume', L('전체 음량', '全体の音量'), 'range', 0, 1, 0.05, pct], ...(G.sayEngine ? [['voice', L('음성 안내', '音声案内'), 'check'], ['vVoice', L('음성 안내 음량', '音声案内の音量'), 'range', 0, 1, 0.05, pct]] : []), ['vCar', L('차·주변 소리 (엔진, 노면, 비, 건널목)', '車・まわりの音（エンジン、路面、雨、踏切）'), 'range', 0, 1, 0.05, pct], ['vAlert', L('알림음 (주차 센서, 차임)', '合図音（コーナーセンサー、チャイム）'), 'range', 0, 1, 0.05, pct], ['sonar', L('주차 센서 소리', 'コーナーセンサー音'), 'check']]],
   [L('표시', '表示'), [['uiScale', '文字とボタンの大きさ', 'select', [['1', 'ふつう'], ['1.15', '大きめ'], ['1.3', '大きく']]], ['hud', '運転席の表示', 'select', [['full', 'すべて表示'], ['minimal', '少なく（運転席では計器を車のメーターだけに）']]], ['hints', L('초보 도움말', '初心者ヘルプ'), 'check'], ['minimap', L('미니맵', 'ミニマップ'), 'check'], ['backcam', L('후방 카메라 (검정 때는 꺼짐)', 'バックモニター（検定ではオフ）'), 'check'], ['guide', L('예상 진로선', '予想進路線'), 'select', [['auto', L('자동 (주차·코스·장면 연습)', '自動（駐車・コース・場面練習）')], ['on', L('항상 (검정 제외)', '常に（検定以外）')], ['off', L('끄기', 'オフ')]]], ['brands', L('실제 차 이름과 디자인', '実在の車名とデザインにする'), 'check'], ['allOpen', L('모든 단계 열기', 'すべてのステージを開く'), 'check']]]
 ];
 G.buildSettings = (root, onChange) => {

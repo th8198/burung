@@ -107,6 +107,7 @@ const WALL = [0xf3f0e8, 0xe9dfcc, 0xdcd7cf, 0xcdbb9f, 0xeae5da, 0xbcc6ca, 0xa89a
 const APT = [0xf2efe9, 0xe6ddd0, 0xd8d9d6, 0xcbb9a6, 0xe8e2d4];
 const ROOF = [0x5d6670, 0x6b5242, 0x3c3f45, 0x4f5b63, 0x7b7f86, 0x8a5040, 0x4b5a4a];
 const houseG = [], aptG = [], officeG = [], shopG = [], sidingG = [], roofG = [], flatG = [], signG = [], plinthG = [];
+const facadeTrim = [];
 const house2G = [], office2G = [], shop2G = [];   // second faces: dark metal siding, a window band in tan tiles, a closed shutter
 // a steady 0..1 for a place (the second faces and the tree kinds come from here, so the town's random numbers, and
 // with them its layout, stay as they were)
@@ -125,7 +126,33 @@ function walls(list, pts, y0, y1, tu, tv, col, vOff = 0, rng = R) {
       const q = [[a[0], ya, a[1], u0, va], [a[0], yb, a[1], u0, vb], [b[0], ya, b[1], u1, va], [b[0], yb, b[1], u1, vb]];
       for (const k of [0, 1, 2, 2, 1, 3]) { pos.push(q[k][0], q[k][1], q[k][2]); uv.push(q[k][3], q[k][4]); }
     };
-    if (ym !== null) { band(y0, ym); band(ym, y1); } else band(y0, y1);
+    if (ym === null) band(y0, y1);
+    else {
+      band(y0, ym);
+      const eave = y1 - .48;
+      if (eave > ym + .2) { band(ym, eave); band(eave, y1); }
+      else band(ym, y1);
+    }
+    // Relief on the longest residential walls. The front of a CCW wall is
+    // its right normal in XZ. All trim shares a unit box in nearby tiles.
+    if (L >= 5 && y1 > 3 && (list === houseG || list === house2G || list === aptG)) {
+      const dx=(b[0]-a[0])/L, dz=(b[1]-a[1])/L;
+      const trim = (along,y,out,w,h,d,color) => {
+        facadeTrim.push({ x: a[0]+along*dx+out*dz, y, z: a[1]+along*dz-out*dx,
+          yaw: -Math.atan2(dz,dx), w, h, d, c: color });
+      };
+      const dark = list === house2G, apt = list === aptG;
+      if (!apt) {
+        trim(.16,(y0+y1)/2,.05,.088,y1-y0,.094,dark ? 0x525961 : 0xb0aaa1);
+        if (y1 > 4.2) trim(L/2,y0+tv,.032,L,.105,.08,dark ? 0x30353d : 0x918779);
+      } else if (L > 7) {
+        for (let y=y0+tv; y < Math.min(17,y1-1.6); y+=tv) {
+          trim(L/2,y,.27,L-.46,.18,.56,0xcec7bf);
+          trim(L/2,y+.43,.51,L-.5,.78,.08,0x838b92);
+          trim(L/2,y+.86,.51,L-.46,.065,.11,0x3d4549);
+        }
+      }
+    }
     run += L;
   }
   if (!pos.length) return;
@@ -133,7 +160,7 @@ function walls(list, pts, y0, y1, tu, tv, col, vOff = 0, rng = R) {
   if (tall) {
     const p = g.attributes.position, c = g.attributes.color;
     for (let i = 0; i < p.count; i++) {
-      const y = p.getY(i), ao = y <= y0 + 0.02 ? 0.77 : y >= y1 - 0.02 ? 0.93 : 1.0;
+      const y = p.getY(i), ao = y <= y0 + 0.02 ? 0.54 : y >= y1 - 0.02 ? 0.59 : 1.0;
       if (ao !== 1.0) c.setXYZ(i, c.getX(i) * ao, c.getY(i) * ao, c.getZ(i) * ao);
     }
   }
@@ -353,6 +380,12 @@ const infillPolys = [], infillYards = [];
 }
 const vc = { vertexColors: true };
 const convTex = G.tex(512, 64, (g, w, h) => { g.fillStyle = '#f8f8f5'; g.fillRect(0, 0, w, h); g.fillStyle = '#188c48'; g.fillRect(0, 0, w, 17); g.fillStyle = '#e5432e'; g.fillRect(0, 17, w, 6); g.fillStyle = '#1b62a6'; g.fillRect(0, h - 11, w, 11); g.fillStyle = '#1d242b'; g.font = `900 24px ${G.JP}`; g.textBaseline = 'middle'; g.fillText('コンビニ  24H', 22, 37); g.fillText('コンビニ  24H', 278, 37); });
+// Avoid retaining a complete geometry for every sill, pipe or railing.
+const trimScale = new T.Vector3(), trimTransform = new T.Matrix4();
+G.noMirror(G.inst(new T.BoxGeometry(), G.std(0xffffff, {roughness:.77}), facadeTrim, b =>
+  trimTransform.makeRotationY(b.yaw).scale(trimScale.set(b.w,b.h,b.d)).setPosition(b.x,b.y,b.z),
+  {kind:'small', cast:false, margin:40}));
+facadeTrim.length = 0;
 G.noMirror(G.chunked(plinthG, G.std(0xffffff, { ...vc, map: X.concrete, roughness: 0.88 }), { cast: false }));
 G.chunked(houseG, G.mats.house = G.std(0xffffff, { ...vc, map: X.house, bumpMap: X.house.bump, bumpScale: 0.015, roughnessMap: X.house.rough, roughness: 1.0, envMapIntensity: 1.2 }), { cast: true });
 G.chunked(aptG, G.mats.apt = G.std(0xffffff, { ...vc, map: X.apt, bumpMap: X.apt.bump, bumpScale: 0.016, roughnessMap: X.apt.rough, roughness: 1.0, envMapIntensity: 1.2 }), { cast: true });

@@ -13,7 +13,7 @@ G.CARS = {
     prof: [[0.04, 0.26], [0, 0.42], [0.01, 0.62], [0.05, 0.78], [0.18, 0.88], [0.5, 0.98], [0.66, 1.03], [1.05, 1.62], [1.22, 1.765], [1.35, 1.79], [3.2, 1.79], [3.34, 1.76], [3.385, 1.62], [3.395, 1.05], [3.39, 0.62], [3.37, 0.4], [3.33, 0.26]],
     belt: [[0.66, 1.03], [3.385, 1.1]], roof: [1.3, 3.22], pillars: [1.72, 2.86], tumble: 0.05, taperF: 0.07, taperR: 0.05, noseC: 0.12, tailC: 0.04,
     head: [{ x: 0.5, y: 0.8, w: 0.3, h: 0.17, r: 0.07 }], grille: [{ y: 0.79, w: 0.46, h: 0.1 }, { y: 0.44, w: 0.8, h: 0.14 }], tail: [{ x: 0.66, y: 1.08, w: 0.12, h: 0.46 }], plateF: 0.6, plateR: 0.62,
-    gen: { head: [{ x: 0.47, y: 0.84, w: 0.36, h: 0.1, r: 0.03, slant: 0.12 }], grille: [{ y: 0.82, w: 0.5, h: 0.05 }, { y: 0.46, w: 0.66, h: 0.2 }], tail: [{ x: 0.6, y: 0.92, w: 0.18, h: 0.2, r: 0.04 }] },
+    gen: { head: [{ x: 0.47, y: 0.84, w: 0.36, h: 0.1, r: 0.03, slant: 0.12 }], grille: [{ y: 0.81, w: 0.52, h: 0.115 }, { y: 0.425, w: 0.79, h: 0.19 }], tail: [{ x: 0.6, y: 0.92, w: 0.18, h: 0.2, r: 0.04 }] },
     colors: [0xf2f1ec, 0x1c1d20, 0xa9cbbd, 0x7b5d47, 0xd9cfba, 0x8c1f28], kw: 43, kg: 910, turn: 4.5, gears: 0, eye: [0.33, 1.46, 1.8], rank: '★☆☆' },
   yaris: { generic: G.L('콤팩트 해치', 'コンパクトハッチ'), name: G.L('야리스 Yaris', 'ヤリス'), maker: G.L('토요타', 'トヨタ'), type: G.L('소형 해치백', 'コンパクトカー'), blurb: G.L('작고 가벼운 기본형 승용차. 차폭 감각을 익히기 좋아요.', '小さく軽い基本の乗用車。車幅の感覚をつかむのに向いています。'),
     L: 3.94, W: 1.695, H: 1.5, wb: 2.55, fo: 0.75, tr: 0.3, tw: 0.185, sill: 0.3,
@@ -47,7 +47,7 @@ G.CARS = {
     L: 3.395, W: 1.475, H: 1.725, wb: 2.25, fo: 0.6, tr: 0.345, tw: 0.175, sill: 0.42, clad: 0.5,
     prof: [[0.12, 0.36], [0, 0.48], [0, 0.92], [0.06, 0.98], [0.95, 1.06], [1.05, 1.08], [1.45, 1.66], [1.55, 1.725], [3.3, 1.725], [3.37, 1.7], [3.395, 1.2], [3.395, 0.6], [3.36, 0.42], [3.25, 0.36]],
     belt: [[1.05, 1.08], [3.37, 1.12]], roof: [1.52, 3.32], pillars: [2.26], tumble: 0.04, taperF: 0.03, taperR: 0.02, noseC: 0.03, tailC: 0.02,
-    head: [{ x: 0.52, y: 0.84, round: 0.095 }], grille: [{ y: 0.84, w: 0.55, h: 0.17, slots: 5 }], tail: [{ x: 0.62, y: 0.55, w: 0.1, h: 0.22 }], plateF: 0.6, plateR: 0.82, spare: true,
+    head: [{ x: 0.52, y: 0.84, round: 0.095 }], grille: [{ y: 0.84, w: 0.55, h: 0.17, slots: 5 }], tail: [{ x: 0.62, y: 0.55, w: 0.1, h: 0.22 }], plateF: 0.66, plateR: 0.48, spare: true,
     gen: { head: [{ x: 0.5, y: 0.86, w: 0.22, h: 0.13, r: 0.025 }], grille: [{ y: 0.86, w: 0.66, h: 0.14 }], tail: [{ x: 0.6, y: 0.62, w: 0.16, h: 0.12, r: 0.02 }] },
     colors: [0xe8c51a, 0x3f5a3a, 0xf2f1ec, 0x1c1d20, 0xe9e2cc], kw: 47, kg: 1040, turn: 4.8, gears: 4, eye: [0.33, 1.4, 1.96], rank: '★☆☆' },
   roadster: { generic: G.L('경량 로드스터', 'ライトウェイトオープン'), name: G.L('로드스터 Roadster', 'ロードスター'), maker: G.L('마쓰다', 'マツダ'), type: G.L('2인승 오픈카', '2人乗りオープンカー'), blurb: G.L('아주 낮은 시트, 긴 보닛. 차체가 낮아서 앞이 안 보이는 감각을 연습해요.', 'とても低いシートと長いボンネット。前が見えにくい感覚を練習できます。'),
@@ -55,7 +55,7 @@ G.CARS = {
     prof: [[0.1, 0.18], [0, 0.32], [0.04, 0.46], [0.22, 0.58], [0.8, 0.7], [1.55, 0.83], [1.75, 0.87], [2.1, 1.17], [2.3, 1.235], [2.65, 1.23], [2.95, 1.1], [3.1, 0.93], [3.8, 0.89], [3.91, 0.76], [3.915, 0.52], [3.88, 0.32], [3.8, 0.2]],
     belt: [[1.75, 0.87], [3.1, 0.93]], roof: [2.2, 2.95], pillars: [], tumble: 0.16, taperF: 0.14, taperR: 0.1, noseC: 0.3, tailC: 0.14,
     head: [{ x: 0.58, y: 0.56, w: 0.36, h: 0.075, r: 0.03, slant: 0.3 }], grille: [{ y: 0.35, w: 0.75, h: 0.2 }], tail: [{ x: 0.6, y: 0.78, w: 0.22, h: 0.1, r: 0.04 }], plateF: 0.3, plateR: 0.6,
-    gen: { head: [{ x: 0.6, y: 0.55, w: 0.28, h: 0.1, r: 0.05, slant: 0.08 }], grille: [{ y: 0.36, w: 0.56, h: 0.13 }], tail: [{ x: 0.62, y: 0.8, w: 0.3, h: 0.07, r: 0.02 }] },
+    gen: { head: [{ x: 0.6, y: 0.55, w: 0.33, h: 0.098, r: 0.042, slant: 0.23 }], grille: [{ y: 0.35, w: 0.88, h: 0.205 }], tail: [{ x: 0.62, y: 0.8, w: 0.3, h: 0.07, r: 0.02 }] },
     colors: [0xa3101a, 0xf2f1ec, 0x8a8e92, 0x23395d, 0x1c1d20], kw: 97, kg: 1010, turn: 4.7, gears: 6, eye: [0.38, 0.98, 2.48], rank: '★★☆' },
   jpntaxi: { generic: G.L('택시', 'タクシー'), name: 'JPN TAXI', maker: G.L('토요타', 'トヨタ'), type: G.L('택시', 'タクシー'), blurb: G.L('도쿄의 남색 택시.', '東京の濃紺のタクシー。'),
     L: 4.4, W: 1.695, H: 1.75, wb: 2.75, fo: 0.85, tr: 0.31, tw: 0.185, sill: 0.3, taxi: true,
@@ -334,6 +334,29 @@ function geoms(id) {
   const frontF = y => contourF(lower, y, true) - bev, rearF = y => contourF(lower, y, false) + bev;
   const onFace = (x, y, front) => { const f = front ? frontF(y) : rearF(y); const p = warpLow(x, y, f), p1 = warpLow(x - 0.05, y, f), p2 = warpLow(x + 0.05, y, f); return { p, ang: Math.atan2(p2[2] - p1[2], p2[0] - p1[0]) }; };
   o.onFace = onFace;
+  // Fit each stack of optics to the actual beveled mesh once per model.
+  // Sampling the profile independently for each lens used to bury the LEDs.
+  const panels = [];
+  for (const geo of [o.paint[0], o.trim[0]]) {
+    const attr = geo.attributes.position;
+    for (let i = 0; i < attr.count; i += 3) {
+      const tri = [0, 1, 2].map(k => new T.Vector3().fromBufferAttribute(attr, i + k));
+      if (tri.some(v => Math.abs(v.z) > HL - 0.4)) panels.push(tri);
+    }
+  }
+  let mount;
+  const fit = (x, y, front, w, h) => {
+    const { p, ang } = onFace(x, y, front), sign = front ? -1 : 1;
+    const ray = new T.Ray(new T.Vector3(), new T.Vector3(0, 0, -sign)), hit = new T.Vector3();
+    let outer = -Infinity;
+    for (const dx of [-0.48, 0, 0.48]) for (const dy of [-0.5, 0, 0.5]) {
+      ray.origin.set(p[0] + dx * w, p[1] + dy * h, sign * (HL + 1));
+      for (const [a, b, c] of panels) if (ray.intersectTriangle(a, b, c, false, hit))
+        outer = Math.max(outer, sign * (hit.z - dx * w * Math.tan(ang)));
+    }
+    if (outer > HL - 0.4) p[2] = sign * outer;
+    return { x, y, p, ang };
+  };
   const lampShape = (l) => {
     if (l.round) { const sh = new T.Shape(); sh.absarc(0, 0, l.round, 0, PI * 2); return sh; }
     const w = l.w, h = l.h, r = Math.min(l.r ?? 0.02, h / 2, w / 2), sl = (l.slant || 0) * h;
@@ -345,9 +368,10 @@ function geoms(id) {
   const decal = (l, x, front, depth = 0.028, mirror = false, outOff = 0.012) => {
     const sh = lampShape(l), g = new T.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 5 }).toNonIndexed();   // (5 a corner: lamps a few cm round)
     if (mirror) g.scale(-1, 1, 1);
-    const { p, ang } = onFace(x, l.y, front);
+    const { p, ang, x: cx, y: cy } = mount || fit(x, l.y, front, l.w || 2*l.round, l.h || 2*l.round);
     // embed rear face slightly inside the curved panel so edges never gap, with front face standing proud by outOff
     if (front) g.rotateY(PI);
+    g.translate(x - cx, l.y - cy, 0);
     g.rotateY(-ang);
     g.translate(p[0], p[1], p[2] + (front ? depth - outOff : -(depth - outOff)));
     if (mirror) { const n = g.attributes.position; for (let i = 0; i < n.count; i += 3) { const ax = n.getX(i + 1), ay = n.getY(i + 1), az = n.getZ(i + 1); n.setXYZ(i + 1, n.getX(i + 2), n.getY(i + 2), n.getZ(i + 2)); n.setXYZ(i + 2, ax, ay, az); } }
@@ -357,6 +381,7 @@ function geoms(id) {
   for (const l of s.head) for (const sd of [-1, 1]) {
     // multi-layer headlamp: dark smoked bezel + satin chrome reflector bowl + dual projector lenses & upper DRL bar
     const bz = l.round ? { y: l.y, round: l.round + 0.018 } : { y: l.y, w: l.w + 0.03, h: l.h + 0.026, r: (l.r ?? 0.02) + 0.008, slant: l.slant };
+    mount = fit(sd*l.x, l.y, true, bz.w || 2*bz.round, bz.h || 2*bz.round);
     o.grille.push(decal(bz, sd * l.x, true, 0.026, sd < 0, 0.010));
     if (l.round) {
       o.chrome.push(decal({ y: l.y, round: l.round + 0.006 }, sd * l.x, true, 0.029, false, 0.013));
@@ -371,25 +396,32 @@ function geoms(id) {
       if (pr > 0.016) for (const ox of [-l.w * 0.2, l.w * 0.18]) o.head.push(decal({ y: l.y - l.h * 0.07, round: pr }, sd * (l.x + ox), true, 0.035, false, 0.019));
       else o.head.push(decal({ y: l.y - l.h * 0.08, w: l.w * 0.76, h: l.h * 0.46, r: 0.01, slant: l.slant }, sd * l.x, true, 0.034, sd < 0, 0.018));
     }
-    const bl = { y: l.y - (l.round ? l.round + 0.055 : l.h / 2 + 0.032), w: 0.12, h: 0.044, r: 0.015 };
-    (sd < 0 ? o.blL : o.blR).push(decal(bl, sd * (l.x + (l.w || 0.1) * 0.28), true, 0.028, false, 0.014));
+    const bl = { y: l.y - (l.round ? l.round + 0.045 : l.h / 2 + 0.027), w: 0.095, h: 0.027, r: 0.012 };
+    const bx = sd * (l.x + (l.w || 0.1) * 0.28);
+    mount = fit(bx, bl.y, true, bl.w, bl.h);
+    o.trim.push(decal({ ...bl, w: 0.114, h: 0.044 }, bx, true));
+    (sd < 0 ? o.blL : o.blR).push(decal(bl, bx, true, 0.028, false, 0.016));
+    mount = null;
   }
   for (const l of s.tail) {
     if (l.x === 0) { o.tail.push(decal(l, 0, false, 0.026, false, 0.014)); continue; }
     for (const sd of [-1, 1]) {
       const tbz = { y: l.y, w: l.w + 0.018, h: l.h + 0.018, r: (l.r ?? 0.02) + 0.005 };
+      mount = fit(sd*l.x, l.y, false, tbz.w, tbz.h);
       o.trim.push(decal(tbz, sd * l.x, false, 0.025, sd < 0, 0.010));
       o.tail.push(decal(l, sd * l.x, false, 0.03, sd < 0, 0.015));
       // crisp clear reverse-lamp insert inside the combination tail lamp
       const revY = l.h > 0.22 ? l.y - l.h * 0.14 : l.y + l.h * 0.18;
       o.head.push(decal({ y: revY, w: l.w * 0.74, h: Math.min(0.045, l.h * 0.24), r: 0.006 }, sd * l.x, false, 0.033, sd < 0, 0.017));
+      mount = null;
       const bl = { y: l.y - l.h / 2 - 0.038, w: Math.min(0.14, l.w), h: 0.044, r: 0.01 };
       (sd < 0 ? o.blL : o.blR).push(decal(bl, sd * l.x, false, 0.028, false, 0.014));
     }
   }
   for (let gi = 0; gi < s.grille.length; gi++) {
     const gr = s.grille[gi];
-    const g = decal({ y: gr.y, w: gr.w, h: gr.h, r: 0.035 }, 0, true, 0.026, false, 0.012);
+    mount = fit(0, gr.y, true, gr.w, gr.h);
+    const g = decal({ y: gr.y, w: gr.w, h: gr.h, r: 0.035 }, 0, true, 0.095, false, 0.012);
     (gr.chrome ? o.chrome : o.grille).push(g);
     if (!gr.chrome && !gr.slots) {
       if (gr.y > 0.55) o.chrome.push(decal({ y: gr.y + gr.h * 0.3, w: gr.w * 0.96, h: 0.022, r: 0.008 }, 0, true, 0.03, false, 0.016));
@@ -400,6 +432,19 @@ function geoms(id) {
     if (gr.chrome) for (let k = 0; k < 4; k++) o.grille.push(decal({ y: gr.y - gr.h * 0.35 + k * gr.h * 0.23, w: gr.w * 0.92, h: 0.035, r: 0.01 }, 0, true, 0.03, false, 0.016));
     // front nose chrome emblem badge on the upper grille
     if (gi === 0) o.chrome.push(decal({ y: gr.y + (gr.h > 0.25 ? gr.h * 0.24 : 0), w: 0.086, h: 0.058, r: 0.026 }, 0, true, 0.034, false, 0.019));
+  }
+  mount = null;
+  // Recessed outboard intakes and a satin blade below the lamp clusters.
+  if (['nbox','sienta','yaris','roadster','prius'].includes(id)) {
+    const sport = id === 'roadster' || id === 'prius';
+    for (const sd of [-1,1]) {
+      const x = sd*W*.35, y = sport ? .35 : .435;
+      const w = sport ? .16 : .135, h = sport ? .096 : .146;
+      mount = fit(x,y,true,w,h);
+      o.grille.push(decal({y,w,h,r:.027,slant:.12}, x,true,.055,sd<0,.012));
+      o.chrome.push(decal({y:y-.018,w:w*.79,h:.014,r:.006},x,true,.03,false,.017));
+    }
+    mount = null;
   }
   // rear architectural details (tailgate garnish, chrome badge, recessed plate pocket, bumper reflectors, CHMSL, rear wiper, shutlines & shark-fin)
   if (!s.bed && !s.box) {
@@ -452,10 +497,18 @@ function geoms(id) {
   }
   // plates with black mounting bracket
   const plate = (front) => {
-    const y = front ? s.plateF : s.plateR, { p, ang } = onFace(0, y, front);
-    o.trim.push(decal({ y, w: 0.346, h: 0.178, r: 0.012 }, 0, front, 0.022, false, 0.012));
-    const g = new T.PlaneGeometry(0.33, 0.165); if (front) g.rotateY(PI); g.rotateY(-ang);
-    g.translate(p[0], p[1], p[2] + (front ? -0.015 : 0.015)); return g;
+    const y = front ? s.plateF : s.plateR;
+    mount = fit(0, y, front, 0.346, 0.178);
+    const { p } = mount;
+    // The 4WD rear plate sits on the bumper below its spare wheel.
+    if (s.spare && !front) p[2] = HL + .025;
+    if (front) for (const gr of s.grille) {
+      if (Math.abs(gr.y - y) < gr.h / 2 + 0.09) p[2] = Math.min(p[2], fit(0, gr.y, true, gr.w, gr.h).p[2]);
+    }
+    o.trim.push(decal({ y, w: 0.346, h: 0.178, r: 0.012 }, 0, front, 0.044, false, 0.025));
+    mount = null;
+    const g = new T.PlaneGeometry(0.33, 0.165); if (front) g.rotateY(PI);
+    g.translate(p[0], p[1], p[2] + (front ? -0.029 : 0.029)); return g;
   };
   o.plate = [plate(true), plate(false)];
   // door mirrors on the A-pillar base (kept out of paintOpen so the player's car builds unobstructed side mirrors in car.js)
@@ -498,12 +551,26 @@ function geoms(id) {
   // wheels: smooth-shaded rounded tyre + brake rotor hub + sculpted 5-spoke alloy face
   const tyre = smoothNormals(new T.LatheGeometry([[0.58, -0.5], [0.85, -0.5], [0.96, -0.41], [1, -0.22], [1, 0.22], [0.96, 0.41], [0.85, 0.5], [0.58, 0.5]].map(([r, y]) => new T.Vector2(r * s.tr, y * s.tw)), 28).rotateZ(PI / 2).toNonIndexed(), 52);
   const rimS = new T.Shape(); rimS.absarc(0, 0, s.tr * 0.63, 0, PI * 2);
-  const hole = (a) => { const h = new T.Path(), r0 = s.tr * 0.21, r1 = s.tr * 0.52; h.absarc(0, 0, r1, a, a + 0.72); h.lineTo(Math.cos(a + 0.72) * r0 * 1.38, Math.sin(a + 0.72) * r0 * 1.38); h.absarc(0, 0, r0 * 1.38, a + 0.72, a, true); return h; };
+  const hole = a => {
+    const h = new T.Path(), inner = s.tr*.235, outer = s.tr*.548;
+    h.absarc(0, 0, outer, a, a+.96);
+    h.lineTo(Math.cos(a+.80)*inner, Math.sin(a+.80)*inner);
+    h.absarc(0, 0, inner, a+.80, a+.16, true);
+    return h;
+  };
   for (let k = 0; k < 5; k++) rimS.holes.push(hole(k * PI * 2 / 5 + 0.2));
   // (about 1500 triangles, not 2800: four on every car in town, parked ones included; a 16-sided rim still reads round)
   const rimFace = smoothNormals(new T.ExtrudeGeometry(rimS, { depth: 0.032, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 1, curveSegments: 8 }).toNonIndexed(), 42);
   const hub = smoothNormals(new T.CylinderGeometry(s.tr * 0.52, s.tr * 0.52, s.tw * 0.78, 18).rotateZ(PI / 2).toNonIndexed(), 50);
   o.tyre = tyre; o.rimFace = rimFace; o.hub = hub;
+  // Polished lip, center cap and five lug nuts share the rim draw call.
+  const alloy = [rimFace, new T.TorusGeometry(s.tr*.605, .009, 5, 36).translate(0,0,.036),
+    new T.CylinderGeometry(.044,.044,.014,18).rotateX(PI/2).translate(0,0,.043)];
+  for (let k=0; k<5; k++) {
+    const a = 2*PI*k/5, d = s.tr*.18;
+    alloy.push(new T.CylinderGeometry(.009,.012,.012,6).rotateX(PI/2).translate(d*Math.cos(a),d*Math.sin(a),.044));
+  }
+  o.alloy = U.mergeBufferGeometries(alloy.map(g => g.index ? g.toNonIndexed() : g));
   o.wheelPos = [];
   for (const f of [s.fo, s.fo + s.wb]) for (const sd of [-1, 1]) o.wheelPos.push([sd * (W / 2 - s.tw * 0.55), s.tr, f - HL, sd, f === s.fo]);
   o.shadow = new T.PlaneGeometry(W + 0.68, L + 0.78).rotateX(-PI / 2).translate(0, 0.02, 0);
@@ -512,7 +579,7 @@ function geoms(id) {
   o.cockpit = { wsTop: ws, gBelt: Wg / 2, gRoof: Wg / 2 * (1 - s.tumble) };
   // paintOpen omits the flat side-frame overlay & blocky exterior mirror so the cockpit has clean single A-pillars & clear mirrors
   o.paintOpen = [o.paintOpenLow]; delete o.paintOpenLow;
-  for (const k of ['paint', 'paintOpen', 'trim', 'cabin', 'glass', 'roof', 'head', 'tail', 'blL', 'blR', 'grille', 'chrome', 'plate', 'bed', 'cargo']) if (o[k]) o[k] = o[k].length ? U.mergeBufferGeometries(o[k].map(g => { const n = g.index ? g.toNonIndexed() : g; for (const a of Object.keys(n.attributes)) if (a !== 'position' && a !== 'normal') n.deleteAttribute(a); if (!n.attributes.normal) n.computeVertexNormals(); return n; })) : null;
+  for (const k of ['paint', 'paintOpen', 'trim', 'cabin', 'glass', 'roof', 'head', 'tail', 'blL', 'blR', 'grille', 'chrome', 'plate', 'bed', 'cargo']) if (o[k]) o[k] = o[k].length ? U.mergeBufferGeometries(o[k].map(g => { const n = g.index ? g.toNonIndexed() : g; for (const a of Object.keys(n.attributes)) if (a !== 'position' && a !== 'normal' && !(k === 'plate' && a === 'uv')) n.deleteAttribute(a); if (!n.attributes.normal) n.computeVertexNormals(); return n; })) : null;
   // the black parts with the cabin, for every car but the driver's own (one draw, the same material)
   o.trimCab = U.mergeBufferGeometries([o.trim, o.cabin]); delete o.cabin;
   return (cache[ck] = o);
@@ -535,8 +602,8 @@ const M = {
   // the same dark glass, opaque, for a shop's door (nothing is built behind it)
   glassSolid: new T.MeshPhysicalMaterial({ color: G.C(0x0c151e), roughness: 0.06, metalness: 0.08, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 2.3 }),
   trim: G.std(0x181a1d, { roughness: 0.68, envMapIntensity: 0.6 }),
-  tyre: G.std(0x191a1c, { roughness: 0.88, envMapIntensity: 0.45 }), rim: G.std(0xd4d8dc, { metalness: 0.88, roughness: 0.22, envMapIntensity: 1.45 }), hub: G.std(0x3a3e42, { metalness: 0.6, roughness: 0.42 }),
-  head: new T.MeshPhysicalMaterial({ color: G.C(0xf8f6ef), emissive: G.C(0x6a6658), roughness: 0.06, metalness: 0.25, clearcoat: 1, envMapIntensity: 1.8 }),
+  tyre: G.std(0x191a1c, { roughness: 0.88, envMapIntensity: 0.45 }), rim: G.std(0xd4d8dc, { metalness: 0.88, roughness: 0.22, envMapIntensity: 1.45 }), hub: G.std(0x1d222a, { metalness: 0.6, roughness: 0.42 }),
+  head: new T.MeshPhysicalMaterial({ color: G.C(0xf8f6ef), emissive: G.C(0x899aae), roughness: 0.06, metalness: 0.25, clearcoat: 1, envMapIntensity: 1.8 }),
   tailOff: new T.MeshPhysicalMaterial({ color: G.C(0x881316), roughness: 0.14, metalness: 0.15, clearcoat: 1, envMapIntensity: 1.4 }), tailOn: new T.MeshBasicMaterial({ color: G.C(0xff2c1a), toneMapped: false }),
   ambOff: G.std(0x8f5e16, { roughness: 0.25 }), ambOn: new T.MeshBasicMaterial({ color: G.C(0xffa61a), toneMapped: false }),
   grille: G.std(0x111316, { roughness: 0.48, metalness: 0.35 }), chrome: G.std(0xe2e5e8, { metalness: 0.96, roughness: 0.1, envMapIntensity: 1.8 }),
@@ -558,12 +625,19 @@ const taxiSign = G.tex(128, 64, (g) => { g.fillStyle = '#f7f3e3'; g.fillRect(0, 
 
 // build a car; opt.detail adds spinning wheels (player)
 G.buildCar = (id, color, opt = {}) => {
-  const s = lookOf(id), o = geoms(id), g = new T.Group();
+  const s = lookOf(id), base = geoms(id), g = new T.Group();
+  const o = opt.interior || opt.showroom ? G.touringBody(id,s,base) : base;
   const mesh = (geo, mat, cast) => { if (!geo) return null; const m = new T.Mesh(geo, mat); m.castShadow = !!cast; m.receiveShadow = !!cast; g.add(m); return m; };
   const paint = paintOf(color ?? s.colors[0]);
-  mesh(opt.interior ? o.paintOpen : o.paint, paint, true); mesh(o.roof, s.roofCol ? G.std(s.roofCol, { roughness: 0.8 }) : paint, true);
+  mesh(opt.interior ? o.paintOpen : o.paint, paint, true); if (o.roof) mesh(o.roof, s.roofCol ? G.std(s.roofCol, { roughness: 0.8 }) : paint, true);
   mesh(opt.interior ? o.trim : o.trimCab, M.trim, true); mesh(o.glass, M.glass, true); mesh(o.grille, M.grille); mesh(o.chrome, M.chrome);
   mesh(o.head, M.head); mesh(o.plate, M.plates[s.kei ? 'yellow' : s.taxi || id === 'elf' ? 'green' : 'white']);
+  if (o.body) {
+    mesh(o.slat, M.hub); mesh(o.seam, M.trim);
+    if (opt.showroom) {
+      mesh(o.mirrorCap, paint, true); mesh(o.mirror, M.trim); mesh(o.cabin, M.trim);
+    }
+  }
   mesh(o.bed, M.bed, true); mesh(o.cargo, M.cargo, true);
   if (s.taxi) { const sign = new T.Mesh(new T.BoxGeometry(0.5, 0.2, 0.22).translate(0, s.H + 0.1, 0.1 - s.L / 2 + s.roof[0] + 0.4), [M.trim, M.trim, M.trim, M.trim, G.std(0xffffff, { map: taxiSign, emissive: G.C(0x403a20) }), G.std(0xffffff, { map: taxiSign, emissive: G.C(0x403a20) })]); sign.castShadow = true; g.add(sign); }
   const wheels = [];
@@ -572,14 +646,14 @@ G.buildCar = (id, color, opt = {}) => {
     const spin = new T.Group(); w.add(spin);
     const t = new T.Mesh(o.tyre, M.tyre); t.castShadow = true; spin.add(t);
     const h = new T.Mesh(o.hub, M.hub); spin.add(h);
-    const r = new T.Mesh(o.rimFace, M.rim); r.rotation.y = sd > 0 ? PI / 2 : -PI / 2; r.position.x = sd * s.tw * 0.42; spin.add(r);
+    const r = new T.Mesh(opt.interior || opt.showroom ? G.touringWheel(o,s,opt.rim?.userData.wheelDesign) : o.rimFace, opt.rim || M.rim); r.rotation.y = sd > 0 ? PI / 2 : -PI / 2; r.position.x = sd * s.tw * 0.42; spin.add(r);
     wheels.push({ w, spin, front });
   }
   if (!opt.noShadowDecal) mesh(o.shadow, M.shadow);
   const stop = mesh(o.tail, M.tailOff), bl = { 1: mesh(o.blL, M.ambOff), '-1': mesh(o.blR, M.ambOff) };
   if (!opt.noAdd) G.scene.add(g);
   let roll = 0;
-  return { g, s, id, stop, bl, wheels, len: s.L, W: s.W,
+  return { g, s, id, onFace:o.onFace, lamps:o.lamps, windshield:o.windshield, roofHalf:o.roofHalf, stop, bl, wheels, len: s.L, W: s.W,
     setLights(brake, blink, hazard) {
       if (stop) stop.material = brake ? M.tailOn : M.tailOff;
       const on = (G.time % 0.8) < 0.4;

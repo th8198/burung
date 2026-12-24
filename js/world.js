@@ -63,6 +63,13 @@ let ord = -11;
 for (const k of ['ce', 'fa', 'ri', 'fo', 'sb', 'gr', 'pa', 'sc', 'sp', 'br', 'rw', 'pt', 'pk', 'pkg', 'wa']) {
   if (!areaGeo[k]) continue; const [map] = AREA[k];
   const mat = ground(k === 'wa' ? G.std(0xffffff, { vertexColors: true, roughness: 0.15, metalness: 0.3, envMapIntensity: 1.2 }) : G.std(0xffffff, { map, vertexColors: true, roughness: 0.95 }));
+  // Break up the short repeating grass tile across parks and roadside verges.
+  if (map === X.grass) mat.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      vec3 tuft = texture2D(map, mat2(.183,.107,-.107,.183)*vUv).rgb;
+      diffuseColor.rgb *= vec3(.78,.85,.88) + (tuft.g - .50)*.95;
+    `);
+  };
   for (const m of G.chunked(areaGeo[k], mat, { order: ord })) m.renderOrder = ord;
   ord = Math.min(-2, ord + 1);
 }
@@ -178,7 +185,12 @@ G.mats.road.onBeforeCompile = sh => {
   { vec2 q = vUv * 0.35, i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
     vec4 h = fract(sin(vec4(dot(i, vec2(12.9898, 78.233)), dot(i + vec2(1.0, 0.0), vec2(12.9898, 78.233)), dot(i + vec2(0.0, 1.0), vec2(12.9898, 78.233)), dot(i + vec2(1.0, 1.0), vec2(12.9898, 78.233)))) * 43758.5453);
     float patchN = mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y), edge = 1.0 - smoothstep(0.7, 0.98, vColor.r);
-    roughnessFactor = clamp(roughnessFactor * (0.88 + 0.24 * patchN) * mix(1.0, 0.3, edge * uWet), 0.03, 1.0); }`);
+    // A second scale of wear runs across junctions without breaking at road segments.
+    float grain = texture2D(map, mat2(.21,.12,-.12,.21)*vUv).g;
+    float wear = clamp(patchN + 1.3*(grain - .42), 0., 1.);
+    diffuseColor.rgb *= mix(.74,1.08,wear) * (1. - .14 * edge);
+    float water = uWet * max(edge, 1. - smoothstep(.28,.65,wear));
+    roughnessFactor = clamp(roughnessFactor * (.87 + .26 * wear) * (1. - .46*water), .12, 1.0); }`);
 };
 G.chunked(walkG, G.mats.walk = G.std(0xffffff, { map: X.walk, bumpMap: X.walk.bump, bumpScale: 0.02, vertexColors: true, roughness: 0.88 }));
 G.chunked(medG, G.std(0xc8d8b0, { map: X.grass, vertexColors: true, roughness: 0.95 }));

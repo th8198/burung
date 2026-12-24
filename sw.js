@@ -4,22 +4,27 @@
 // first time they load, and without them the device's own fonts are used. On localhost (development) the network comes first, so edits
 // show at once and the cache is only the offline copy. Not used inside the Claude viewer (it allows no service
 // workers) nor from a file:// page.
-const VERSION = '95da5a458225';
+const VERSION = 'b08478547b3f';
 const FILES = [
   'index.html',
+  'hub.css',
   'manifest.json',
   'manifest.ko.json',
   'lib/BufferGeometryUtils.js',
   'lib/three.min.js',
   'js/bikes.js',
   'js/car.js',
+  'js/career.js',
   'js/cars.js',
+  'js/coachwork.js',
   'js/core.js',
   'js/course.js',
   'js/demo.js',
+  'js/drive.js',
   'js/env.js',
   'js/exam.js',
   'js/guide.js',
+  'js/hub.js',
   'js/i18n.js',
   'js/lot.js',
   'js/main.js',
@@ -41,8 +46,10 @@ const FILES = [
   'textures/apartment.jpg',
   'textures/asphalt.jpg',
   'textures/block_wall.jpg',
+  'textures/course-panels.jpg',
   'textures/far_city_1.webp',
   'textures/far_city_2.webp',
+  'textures/fuchu-spring.jpg',
   'textures/grass.jpg',
   'textures/ground_concrete.jpg',
   'textures/ground_gravel.jpg',

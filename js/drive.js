@@ -1,0 +1,160 @@
+// A destination-free trip. The route and mileage live separately from lessons, points and store entitlements.
+{
+const $ = id => document.getElementById(id), P = G.player;
+const key = 'pd.drive.v1', history = () => G.store.get(key, null) || { meters:0, trips:0, last:null };
+const times = { day:'昼', dusk:'夕暮れ', night:'夜' }, weather = { clear:'晴れ', rain:'雨' };
+const views = ['運転席','追従視点','上空'], traffic = {0:'車なし', 12:'少なめ', 42:'ふつう', 70:'多め'};
+const distance = m => m < 999.5 ? Math.round(m) + ' m' : (m / 1000).toFixed(2) + ' km';
+const duration = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2,'0');
+const popup = document.createElement('dialog');
+popup.id = 'drivePanel'; popup.setAttribute('aria-label','ドライブ');
+document.body.appendChild(popup);
+let screen, oldView, draft;
+const options = (list, current) => Object.entries(list).map(([v,t]) => `<option value="${v}" ${String(current)===v?'selected':''}>${t}</option>`).join('');
+function show(name, html) {
+  screen = name; popup.innerHTML = html;
+  if (!popup.open) popup.showModal();
+  popup.scrollTop = 0;
+}
+function setup(preferredCar) {
+  const fleet = G.career.fleet(), log = history(), pref = draft || G.store.get('pd.drive.settings',{}) || {};
+  draft = null;
+  const cars = Object.fromEntries(fleet.cars.map(c => [c.id,G.carName(c.id)]));
+  const car = Object.hasOwn(cars,preferredCar) ? preferredCar : fleet.current;
+  show('setup', `<div class="dv-hero"><div><small>FUCHU　/　FREE DRIVE</small><h2>気ままにドライブ</h2>
+    <span>目的地も採点もなし。好きな道を、好きなだけ。</span></div><button id="dvClose" aria-label="閉じる">×</button></div>
+    <div class="dv-body"><div class="dv-meta"><b>総走行距離　${distance(log.meters)}</b><span>${log.trips} 回のドライブ</span></div>
+    <div class="dv-setup"><label>愛車<button type="button" id="dvCar" value="${car}">${cars[car]}　 /　ガレージ ›</button></label>
+    <label>視点<select id="dvView">${options(views,pref.view ?? 1)}</select></label>
+    <label>時間帯<select id="dvTime">${options(times,pref.time || 'dusk')}</select></label>
+    <label>天気<select id="dvWeather">${options(weather,pref.weather || 'clear')}</select></label>
+    <label>車の量<select id="dvTraffic">${options(traffic,pref.traffic ?? 12)}</select></label>
+    <label>出発地点<select id="dvStreet">${options(['いつもの道','別の通り','ランダム'],pref.street ?? 0)}</select></label></div>
+    <div class="dv-buttons"><small>アクセルで発進。画面上の距離をタップ、または V で視点変更。</small>
+    <button class="go" id="dvStart">出発する　→</button></div></div>`);
+  const sky = () => popup.querySelector('.dv-hero').dataset.sky = $('dvTime').value + ($('dvWeather').value === 'rain'?'-rain':'');
+  $('dvTime').onchange = $('dvWeather').onchange = sky; sky();
+  $('dvClose').onclick = back;
+  const readControls = () => ({ car:$('dvCar').value, time:$('dvTime').value, weather:$('dvWeather').value,
+      view:+$('dvView').value, traffic:+$('dvTraffic').value, street:+$('dvStreet').value });
+  $('dvCar').onclick=()=>{
+    draft=readControls();popup.close();
+    const garage=$('career');
+    garage.addEventListener('close',()=>{
+      if (draft && !popup.open && !G.running && $('start').classList.contains('home')) setup(G.career.fleet().current);
+      draft=null;
+    },{once:true});
+    G.career.garage();
+  };
+  $('dvStart').onclick = () => {
+    const prefs=readControls();
+    if (!G.career.fleet().cars.some(c => c.id === prefs.car)) { setup(); return; }
+    if (!G.devRun) G.store.set('pd.drive.settings',prefs);
+    popup.close();
+    G.ui.begin('free',{...prefs, cruise:true});
+  };
+}
+function start(s, opts) {
+  // A cruise departs in the centre of the left lane. Lessons still start at the kerb.
+  G.spawn(opts.street === 2 ? 2 + Math.floor(Math.random()*15) : opts.street ? 1 : 0, true);
+  oldView = P.view;
+  s.followYaw = P.yaw;
+  Object.assign(P,{ gear:'D', pbrake:false, view:opts.view, thrHold:0, brk:0 });
+  s.waitGas = true; s.meters = 0; s.px = P.x; s.pz = P.z;
+  s.trail.push([P.x,P.z]); s.spacing = 3;
+  G.noGuide = true;
+  $('toasts').replaceChildren(); $('hint').textContent = '';
+  document.querySelectorAll('#touch .pulse').forEach(b => b.classList.remove('pulse'));
+  $('driveHud').hidden = false;
+  document.body.classList.add('cruising');
+  hud(s);
+}
+// A slight delay in the heading lets the player see the side of the car through a turn.
+// Follow the actual position every frame so that the camera cannot overshoot a stop.
+function follow(cam,s,dt) {
+  const a = P.yaw - s.followYaw;
+  const lag = Math.atan2(Math.sin(a), Math.cos(a)) * Math.exp(-dt * 6);
+  s.followYaw = P.yaw - Math.max(-.32, Math.min(.32,lag));
+  const dist = P.len + 4.5 + Math.min(1.4, Math.abs(P.v)*.09);
+  cam.position.set(P.x + Math.sin(s.followYaw)*dist, G.carSpec.H+2.4, P.z + Math.cos(s.followYaw)*dist);
+  cam.lookAt(P.x - Math.sin(P.yaw)*5.5, .8, P.z - Math.cos(P.yaw)*5.5);
+}
+function tick(s,dt) {
+  if (s.finalizedAt) return;
+  s.t += dt;
+  const d = Math.hypot(P.x-s.px, P.z-s.pz);
+  if (d < 5) s.meters += d;
+  s.px = P.x; s.pz = P.z;
+  const last = s.trail[s.trail.length-1];
+  if (Math.hypot(P.x-last[0], P.z-last[1]) >= s.spacing) {
+    s.trail.push([P.x,P.z]);
+    if (s.trail.length > 1600) { s.trail = s.trail.filter((_,i)=>!(i%2)); s.spacing *= 2; }
+  }
+}
+function hud(s) {
+  const label = distance(s.meters) + '　·　' + views[P.view] + ' ↻';
+  if ($('driveHud').textContent !== label) $('driveHud').textContent = label;
+}
+function snapshot(s) {
+  return { car:P.id, seconds:Math.floor(s.t), meters:Math.round(s.meters), time:G.env.time, weather:G.env.weather };
+}
+function card(s, done, message='') {
+  const trip = snapshot(s), log = history();
+  show(done?'summary':'pause', `<div class="dv-body"><div class="dv-meta"><b>FUCHU　/　${done?'TRIP LOG':'PAUSE'}</b>
+    ${done ? '<span>' + times[trip.time] + '・' + weather[trip.weather] + '</span>' :
+    '<div class="dv-change"><select id="dvSky" aria-label="時間帯">' + options(times,trip.time) + '</select><select id="dvRain" aria-label="天気">' + options(weather,trip.weather) + '</select></div>'}</div>
+    <div class="dv-log"><canvas id="dvMap" width="600" height="310" aria-label="走った道"></canvas><div>
+    <h2>${done?'今日のドライブ':'ひと休み'}</h2><strong>${distance(trip.meters)}</strong>
+    <p>${duration(trip.seconds)}　/　${G.carName(trip.car)}</p>
+    <small>${message || '総走行距離　' + distance(log.meters)}</small>
+    </div></div><div class="dv-buttons">
+    <button id="dvLeft" class="go alt">${done?'ホームへ':'ここで終了'}</button>
+    <button id="dvRight" class="go">${done?'もう一度走る':'運転を続ける'}</button>
+    </div></div>`);
+  const [x,z] = s.trail[0];
+  G.ui.drawPlaces([{x,z,label:'S',col:'#ffda68'}],s.trail.concat([[P.x,P.z]]),$('dvMap'));
+  if (!done) $('dvSky').onchange = $('dvRain').onchange = () => {
+    const time = $('dvSky').value, weather = $('dvRain').value;
+    G.env.set(time,weather); G.env.resetHeadlights();
+    if (!G.devRun) G.store.set('pd.drive.settings',{...G.store.get('pd.drive.settings',{}),time,weather});
+  };
+  $('dvLeft').onclick = () => { if (done) back(); else G.finishStage('done'); };
+  $('dvRight').onclick = () => { if (done) { back(); setup(); } else back(); };
+  $('dvRight').focus({preventScroll:true});
+}
+function pause(s) {
+  G.ui.paused(true);
+  card(s,false);
+}
+function end(s) {
+  G.ui.paused(true);
+  const log = history(), trip = snapshot(s);
+  let message = '';
+  if (trip.meters < 1 || G.devRun) message = '今回は記録していません';
+  else {
+    const ok = G.store.set(key,{meters:log.meters + trip.meters, trips:log.trips+1, last:trip});
+    if (!ok) message = '保存できませんでした。端末の空き容量を確認してください。';
+    G.track('drive_end',{meters:trip.meters,seconds:trip.seconds,car:trip.car});
+  }
+  card(s,true,message);
+}
+function back() {
+  if (!popup.open) return;
+  popup.close();
+  if (screen === 'pause') G.ui.resume();
+  if (screen === 'summary') G.ui.menu();
+}
+function leave(s) {
+  if (popup.open) popup.close();
+  if (!s?.cruise || oldView == null) return;
+  P.view = oldView; oldView = null;
+  G.noGuide = false;
+  $('driveHud').hidden = true;
+  document.body.classList.remove('cruising');
+}
+popup.oncancel = e => { e.preventDefault(); back(); };
+$('qDrive').onclick = () => setup();
+$('rDrive').onclick = () => { G.ui.menu(); setup(G.career.fleet().current); };
+$('driveHud').onclick = () => { if (G.running && G.mode.s?.cruise) { G.press('KeyV'); hud(G.mode.s); } };
+G.drive = { setup, start, tick, hud, pause, end, back, leave, follow, active:()=>popup.open };
+}

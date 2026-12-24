@@ -4,7 +4,7 @@
 const T = THREE, PI = Math.PI, net = G.net;
 const P = G.player = { x: 0, z: 0, yaw: 0, v: 0, steer: 0, thr: 0, thrHold: 0, brk: 0, brkHold: 0, emerg: false, gear: 'P', pbrake: true, blink: 0, hazard: false, look: 0, mlook: 0, glanceT: 0, glanceDir: 0, rpm: 800, acc: 0, curb: false, wall: false, hitV: 0, contact: null, view: 0, blinkMax: 0, len: 4.4, W: 1.7, dr: 1.2 };
 const keys = G.keys = {};
-let model = null, own = [], blinkStalk = null, shiftStick = null;   // own: GPU objects only the player's car uses (cockpit, mirrors), freed on a car change
+let model = null, own = [], blinkStalk = null, shiftStick = null, roomMirror = null;   // own: GPU objects only the player's car uses (cockpit, mirrors), freed on a car change
 // (the dashboard, trims and headliner wear the cabin photos, textures/int_*.jpg, tiled at realistic automotive grain scale)
 G.T.dash.repeat.set(6, 6); if (G.T.dash.bump) G.T.dash.bump.repeat.set(6, 6);
 G.T.trimTex.repeat.set(4.5, 4.5);
@@ -61,12 +61,18 @@ function drawCluster() {
     g.fillStyle = '#25303d'; g.beginPath(); g.arc(cx, cy, 11, 0, PI * 2); g.fill();
     g.fillStyle = '#7f93a8'; g.font = '700 11px "M PLUS 1p",sans-serif'; g.fillText(unit, cx, cy + 32);
   };
+  // A shift-light ribbon follows actual engine speed.
+  for(let i=0;i<32;i++){
+    g.fillStyle=i>rpm/200?'#1b2c43':i<23?'#1dbdfa':i<28?'#ffd452':'#ff4923';
+    g.fillRect(65+i*12,11,9,7);
+  }
   dial(112, 126, 76, 7, P.rpm / 1000, 1, '×1000r/min', 6);
   dial(400, 126, 76, 140, kmh, 20, 'km/h', 0);
   // center multi-info LCD
   g.fillStyle = '#0e151f'; g.strokeStyle = 'rgba(130,170,210,0.28)'; g.lineWidth = 1.5;
   g.fillRect(198, 44, 116, 144); g.strokeRect(198, 44, 116, 144);
   g.fillStyle = '#f2f6fa'; g.font = '800 44px "M PLUS 1p",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  g.font='900 57px Arial,sans-serif';
   g.fillText(String(kmh), 256, 102);
   g.fillStyle = '#8aa0b6'; g.font = '700 12px "M PLUS 1p",sans-serif'; g.fillText('km/h', 256, 118);
   // gear box
@@ -92,11 +98,11 @@ G.mirrors = [];
 G.eye = new T.Object3D();
 const B = G.bounce = { y: 0, vy: 0, p: 0, vp: 0, r: 0, vr: 0, h: [0, 0, 0, 0] };   // the body's bounce (see the update)
 
-G.setPlayerCar = (id, color) => {
+G.setPlayerCar = (id, color, rim) => {
   const s = G.CARS[id], bodyPaint = G.carPaint(color ?? s.colors[0]);
   if (model) { G.scene.remove(model.g); for (const o of own) o.dispose(); }
   own = []; G.mirrors.length = 0; lastClusterKey = '';
-  model = G.buildCar(id, color, { interior: true });
+  model = G.buildCar(id, color, { interior: true, rim });
   const shared = new Set(); model.g.traverse(o => { if (o.geometry) shared.add(o.geometry); });   // body parts are cached for traffic too
   const car = G.car = model.g; G.carSpec = s; G.carModel = model;
   P.id = id; P.len = s.L; P.W = s.W;
@@ -113,14 +119,14 @@ G.setPlayerCar = (id, color) => {
   const HL = s.L / 2, box = (w, h, d, m, x, y, z, parent = car) => { const o = new T.Mesh(new T.BoxGeometry(w, h, d), m); o.position.set(x, y, z); parent.add(o); return o; };
   // beginner marks front and back (若葉マーク) placed flush on the outer bodywork
   {
-    const cg = G.carGeoms(id);
+    const cg = model;
     const placeWk = (front, xOff, yPos) => {
       const { p, ang } = cg.onFace(xOff, yPos, front);
       const m = G.add(new T.PlaneGeometry(0.15, 0.175), wm, p[0], p[1], p[2] + (front ? -0.014 : 0.014), car);
       m.rotation.y = (front ? PI : 0) - ang;
     };
-    placeWk(false, Math.min(0.38, s.W * 0.24), s.plateR + 0.18);
-    placeWk(true, -Math.min(0.34, s.W * 0.22), s.plateF + 0.14);
+    placeWk(false, Math.min(0.38, s.W * 0.24), model.lamps ? model.lamps.rear.y - .215 : s.plateR + .18);
+    placeWk(true, -Math.min(0.34, s.W * 0.22), model.lamps ? model.lamps.front.y - .193 : s.plateF + .14);
   }
   // ---- cockpit, shaped from this car's windscreen and roof
   const [b0] = s.belt, fA = b0[0], yA = b0[1], ttop = s.H;
@@ -134,37 +140,40 @@ G.setPlayerCar = (id, color) => {
   // matte black wiper cowl deck & full-width upper dash pad sealing both A-pillar bases cleanly
   const ex = s.eye[0], ey = s.eye[1], ez = z(s.eye[2]);
   const dz0 = z(fA) - 0.04, dz1 = Math.min(z(fA) + 0.58, ez - 0.56), dp = Math.min(0.24, (dz1 - dz0) * 0.5);   // dp: where the pad's crown sits (a seat far forward leaves a shallow dash)
-  box(s.W + 0.02, 0.08, 0.34, dark, 0, yA - 0.012, dz0 + 0.02);
+  const shroud = Math.max(.08,yA-ey+.34);
+  box(s.W - .26, shroud, .16, dark, 0, yA-shroud*.5+.006, dz0+.04);
+  const padY = Math.min(yA, ey-.251);
   // two-tone sculpted dashboard: soft-touch upper pad + warm slate lower knee panel + satin silver accent strip
-  G.add(prof([[dz0, yA - 0.005], [dz0 + dp, yA + 0.028], [dz1 - 0.02, yA + 0.034], [dz1 + 0.025, yA - 0.06], [dz1 - 0.01, yA - 0.14], [dz0, yA - 0.14]], wi * 2 + 0.12), soft, 0, 0, 0, car);
-  G.add(prof([[dz0 + 0.06, yA - 0.14], [dz1 + 0.02, yA - 0.14], [dz1 - 0.03, yA - 0.5], [dz0 + 0.06, yA - 0.5]], wi * 2 - 0.01, 0, 0.008), dashLow, 0, 0, 0, car);
-  box(wi * 2 - 0.04, 0.014, 0.02, silver, 0, yA - 0.072, dz1 + 0.024);
+  G.add(prof([[dz0, padY - 0.005], [dz0 + dp, padY + 0.028], [dz1 - 0.02, padY + 0.034], [dz1 + 0.025, padY - 0.06], [dz1 - 0.01, padY - 0.14], [dz0, padY - 0.14]], wi * 2 - 0.015), soft, 0, 0, 0, car);
+  G.add(prof([[dz0 + 0.06, padY - 0.14], [dz1 + 0.02, padY - 0.14], [dz1 - 0.03, padY - 0.5], [dz0 + 0.06, padY - 0.5]], wi * 2 - 0.01, 0, 0.008), dashLow, 0, 0, 0, car);
+  box(wi * 2 - 0.04, 0.014, 0.02, silver, 0, padY - 0.072, dz1 + 0.024);
   // small encouraging wakaba card resting on the far-left dashboard corner
-  { const wk = G.add(new T.PlaneGeometry(0.085, 0.10), wm, -(wi - 0.16), yA + 0.044, dz0 + dp, car); wk.rotation.set(-0.55, 0.28, -0.08); }
+  { const wk = G.add(new T.PlaneGeometry(0.085, 0.10), wm, -(wi - 0.16), padY + 0.044, dz0 + dp, car); wk.rotation.set(-0.55, 0.28, -0.08); }
   // driver's meter binnacle anchored at dz1 (well ahead of the steering wheel) so the live gauges are framed cleanly through the wheel rim
-  const gy = ey - 0.28;   // its hood stays 20 cm under the eye so the road shows over it (in a low car it sinks into the dash)
-  if (gy + 0.08 > yA + 0.05) G.add(prof([[dz1 - 0.22, yA + 0.02], [dz1 - 0.08, gy + 0.08], [dz1 + 0.015, gy + 0.078], [dz1 + 0.01, yA + 0.01]], 0.42, ex, 0.012), soft, 0, 0, 0, car);
+  const gy = ey - 0.232;   // its hood stays 20 cm under the eye so the road shows over it (in a low car it sinks into the dash)
+  if (gy + 0.08 > padY + 0.05) G.add(prof([[dz1 - 0.22, padY + 0.02], [dz1 - 0.08, gy + 0.08], [dz1 + 0.015, gy + 0.078], [dz1 + 0.01, padY + 0.01]], 0.42, ex, 0.012), soft, 0, 0, 0, car);
   box(0.384, 0.148, 0.016, dark, ex, gy - 0.002, dz1 + 0.028);
-  box(0.392, 0.006, 0.018, silver, ex, gy + 0.072, dz1 + 0.028);
-  box(wi * 1.15, 0.006, 0.045, dark, 0, yA + 0.026, dz0 + dp - 0.02);
+  box(0.392, 0.006, 0.018, rim || silver, ex, gy + 0.072, dz1 + 0.028);
+  box(wi * 1.15, 0.006, 0.045, dark, 0, padY + 0.026, dz0 + dp - 0.02);
   {
-    const cl = G.add(new T.PlaneGeometry(0.36, 0.135), clusterMat, ex, gy - 0.002, dz1 + 0.037, car);
-    cl.rotation.x = -0.04; drawCluster();
+    const cl = G.add(new T.PlaneGeometry(0.378, 0.14), clusterMat, ex, gy - 0.002, dz1 + 0.042, car);
+    drawCluster();
   }
   // side AC vents + floating center infotainment tablet display + hazard switch & climate dials
   for (const vx of [-wi + 0.11, wi - 0.11]) {
-    box(0.11, 0.055, 0.025, dark, vx, yA - 0.028, dz1 + 0.022);
-    box(0.118, 0.062, 0.012, silver, vx, yA - 0.028, dz1 + 0.018);
+    box(0.11, 0.055, 0.025, dark, vx, padY - 0.028, dz1 + 0.022);
+    box(0.118, 0.062, 0.012, silver, vx, padY - 0.028, dz1 + 0.018);
+    for(const h of [-.016,0,.016]) box(.102,.004,.004,dashLow,vx,padY-.028+h,dz1+.036);
   }
-  const cx = 0, ny = Math.max(yA + 0.068, gy - 0.005);
-  box(0.28, 0.175, 0.026, dark, cx, ny, dz1 - 0.01);
-  box(0.292, 0.186, 0.014, silver, cx, ny, dz1 - 0.016);
-  G.add(new T.PlaneGeometry(0.258, 0.152), naviMat, cx, ny, dz1 + 0.005, car);
-  box(0.32, 0.16, 0.06, trim, cx, yA - 0.08, dz1 + 0.005);
-  box(0.042, 0.03, 0.018, hazardM, cx, yA - 0.035, dz1 + 0.036);
+  const cx = 0, ny = Math.min(ey-.202,Math.max(padY + 0.068, gy - 0.005));
+  box(0.28, 0.175, 0.026, dark, cx, ny, dz1 + .056);
+  box(0.292, 0.186, 0.014, silver, cx, ny, dz1 + .052);
+  G.add(new T.PlaneGeometry(0.258, 0.152), naviMat, cx, ny, dz1 + .071, car);
+  box(0.32, 0.16, 0.06, trim, cx, padY - 0.08, dz1 + 0.005);
+  box(0.042, 0.03, 0.018, hazardM, cx, padY - 0.035, dz1 + 0.036);
   for (const dx of [-0.09, 0, 0.09]) {
     const knob = new T.Mesh(new T.CylinderGeometry(0.018, 0.018, 0.016, 16).rotateX(PI / 2), silver);
-    knob.position.set(cx + dx, yA - 0.12, dz1 + 0.036); car.add(knob);
+    knob.position.set(cx + dx, padY - 0.12, dz1 + 0.036); car.add(knob);
   }
   // center console & automatic shift gate between seats
   const conY = s.sill + 0.22;
@@ -177,18 +186,19 @@ G.setPlayerCar = (id, color) => {
 
   // floor, headliner, sun visors & overhead console, door trims with armrests
   box(s.W - 0.22, 0.04, s.L - 0.95, dark, 0, s.sill + 0.08, 0.1);
-  const ck = G.carGeoms(id).cockpit, ws = ck.wsTop, wsT = ws;
-  G.add(new T.PlaneGeometry(wi * 2, Math.max(0.5, (s.roof[1] - wsT[0]) + 0.14)).rotateX(PI / 2), liner, 0, ttop - 0.065, z((wsT[0] + s.roof[1]) / 2 + 0.04), car);
-  box(wi * 2 - 0.06, 0.04, 0.15, liner, 0, wsT[1] - 0.042, z(wsT[0]) + 0.07);
-  for (const sd of [-1, 1]) box(wi * 0.72, 0.018, 0.13, liner, sd * wi * 0.5, wsT[1] - 0.064, z(wsT[0]) + 0.14).rotation.x = 0.04;   // folded up, as while driving
+  const ck = G.carGeoms(id).cockpit, ws = model.windshield || ck.wsTop, wsT = ws;
+  const roofHalf = model.roofHalf || wi;
+  G.add(new T.PlaneGeometry(roofHalf * 2, Math.max(.35, s.roof[1] - wsT[0])).rotateX(PI / 2), liner, 0, ttop - 0.065, z((wsT[0] + s.roof[1]) / 2 + 0.04), car);
+  box(roofHalf * 2 - 0.035, 0.04, 0.15, liner, 0, wsT[1] - 0.018, z(wsT[0]) + 0.064);
+  for (const sd of [-1, 1]) box(roofHalf * 0.72, 0.018, 0.13, liner, sd * roofHalf * 0.5, wsT[1] - 0.031, z(wsT[0]) + 0.14).rotation.x = 0.04;   // folded up, as while driving
   for (const sd of [-1, 1]) {
     const dLen = Math.min(2.6, s.L - fA - 0.55), dZ = z(fA + dLen / 2 + 0.02);
     box(0.075, 0.44, dLen, trim, sd * (s.W / 2 - 0.095), yA - 0.18, dZ);
-    box(0.085, 0.07, dLen, soft, sd * (s.W / 2 - 0.09), yA + 0.01, dZ);
+    box(0.085, 0.07, dLen, soft, sd * (s.W / 2 - 0.111), yA - 0.022, dZ);
     box(0.065, 0.045, 0.48, dashLow, sd * (s.W / 2 - 0.135), yA - 0.16, ez - 0.12);
     // single seamless A-pillar covering the glasshouse edge cleanly (zero double-bar gap)
-    const a0 = new T.Vector3(sd * (ck.gBelt - 0.02), yA - 0.01, z(fA) + 0.01), a1 = new T.Vector3(sd * (ck.gRoof - 0.02), ws[1] - 0.02, z(ws[0]) + 0.01);
-    const len = a0.distanceTo(a1), pil = box(0.068, len + 0.04, 0.084, liner, (a0.x + a1.x) / 2, (a0.y + a1.y) / 2, (a0.z + a1.z) / 2);
+    const a0 = new T.Vector3(sd * (ck.gBelt - 0.02), yA - 0.01, z(fA) + 0.01), a1 = new T.Vector3(sd * (roofHalf - 0.02), ws[1] - 0.02, z(ws[0]) + 0.01);
+    const len = a0.distanceTo(a1), pil = box(0.061, len + 0.04, 0.074, id==='roadster'?trim:liner, (a0.x + a1.x) / 2, (a0.y + a1.y) / 2, (a0.z + a1.z) / 2);
     pil.lookAt(a1); pil.rotateX(PI / 2);
     const seal = box(0.016, len + 0.03, 0.022, dark, (a0.x + a1.x) / 2 - sd * 0.033, (a0.y + a1.y) / 2, (a0.z + a1.z) / 2 - 0.018);
     seal.lookAt(a1); seal.rotateX(PI / 2);
@@ -215,7 +225,7 @@ G.setPlayerCar = (id, color) => {
     box(0.26, 0.19, 0.095, seatM, sx, ey + 0.06, ez + 0.42);
   }
   // steering column, RHD turn-signal/wiper stalks, and contoured 3-spoke leather/silver steering wheel
-  const col = new T.Group(); col.position.set(ex, ey - 0.345, ez - 0.44); col.rotation.x = -0.35; car.add(col);
+  const col = new T.Group(); col.position.set(ex, ey - 0.286, ez - 0.44); col.rotation.x = -0.35; car.add(col);
   box(0.11, 0.10, 0.3, dark, 0, -0.015, -0.17, col);
   // left wiper stalk & right RHD blinker stalk
   {
@@ -227,10 +237,31 @@ G.setPlayerCar = (id, color) => {
   }
   const wheel = G.wheel = new T.Group(); col.add(wheel);
   wheel.add(new T.Mesh(new T.TorusGeometry(0.182, 0.022, 16, 48), leather));
+  // Padded grips, a stitched inner seam and twelve-o'clock wheel marker.
+  const accent = rim || (id==='roadster' ? hazardM : silver);
+  const stitches=[],grips=[],buttons=[];
+  for (const sign of [-1,1]) {
+    const grip=new T.SphereGeometry(1,12,12);
+    grip.scale(.029,.059,.025);grip.translate(sign*.17,.057,0);grips.push(grip);
+    const plate=new T.BoxGeometry(.061,.039,.018);
+    plate.translate(sign*.105,.006,.012);grips.push(plate);
+    for(let i=0;i<3;i++){
+      const key=new T.BoxGeometry(.011,.004,.002);
+      key.translate(sign*(.089+i*.016),.007,.022);buttons.push(key);
+    }
+  }
+  for(let i=0;i<60;i++){
+    const a=i*PI/30;
+    const stitch=new T.BoxGeometry(.0075,.0018,.0018);
+    stitch.translate(0,.17,.0188);stitch.rotateZ(a);stitches.push(stitch);
+  }
+  wheel.add(new T.Mesh(T.BufferGeometryUtils.mergeBufferGeometries(grips),leather));
+  wheel.add(new T.Mesh(T.BufferGeometryUtils.mergeBufferGeometries([...buttons,...stitches]),silver));
+  wheel.add(new T.Mesh(new T.TorusGeometry(.182,.0228,14,6,.083).rotateZ(PI/2-.0415),accent));
   box(0.32, 0.032, 0.022, leather, 0, -0.005, -0.002, wheel);
-  box(0.28, 0.01, 0.024, silver, 0, -0.016, 0, wheel);
+  box(0.28, 0.01, 0.024, rim || silver, 0, -0.016, 0, wheel);
   box(0.042, 0.155, 0.022, leather, 0, -0.088, -0.002, wheel);
-  box(0.016, 0.13, 0.025, silver, 0, -0.095, 0, wheel);
+  box(0.016, 0.13, 0.025, rim || silver, 0, -0.095, 0, wheel);
   {
     const hub = new T.Mesh(new T.CylinderGeometry(0.058, 0.066, 0.045, 24).rotateX(PI / 2), leather);
     hub.position.set(0, -0.006, 0.012); wheel.add(hub);
@@ -244,7 +275,7 @@ G.setPlayerCar = (id, color) => {
     const cam = new T.PerspectiveCamera(fov, pw / ph, 0.25, G.profile().mFar); cam.position.set(...cp); cam.rotation.y = cry; car.add(cam);
     const g = new T.Group(); g.position.set(...mp); g.rotation.y = mry; car.add(g);
     const glassM = new T.MeshBasicMaterial({ map: rt.texture, toneMapped: false });
-    g.add(new T.Mesh(new T.PlaneGeometry(pw, ph), glassM));
+    const glass = new T.Mesh(new T.PlaneGeometry(pw, ph), glassM); g.add(glass);
     const bz2 = extSide ? 0.014 : 0.012;
     box(pw + bz2, ph + bz2, 0.016, dark, 0, 0, -0.01, g);
     if (extSide) {
@@ -253,14 +284,17 @@ G.setPlayerCar = (id, color) => {
       cap.scale.set(pw * 0.56, ph * 0.58, 0.075); cap.position.set(0, 0, -0.014); g.add(cap);
       box(0.085, 0.026, 0.045, dark, extSide > 0 ? -0.03 : 0.03, -ph * 0.42, -0.03, car).position.set(extSide * (s.W / 2 - 0.01), mp[1] - 0.055, mp[2] - 0.03);
     }
-    G.mirrors.push({ rt, cam, side: extSide }); own.push(rt, glassM);
+    G.mirrors.push({ rt, cam, side: extSide, glass }); own.push(rt, glassM);
+    return g;
   };
   // the room mirror sits in the same place in the driver's view in every car (about 27° left and 15° up, as big as a
-  // 22.5 cm mirror 58 cm away); under a low or steeply raked windscreen it comes nearer and is made smaller to match
+  // 22.5 cm mirror 58 cm away); under a low or steeply raked windscreen it comes nearer and is made smaller to match.
+  // (a free drive looks a little further down, so there it hangs lower: at the lessons' height it would leave the
+  // screen, and at the free drive's height a phone's small left door mirror would lie over it in a lesson)
   const gb = (z(wsT[0]) - z(fA)) / (wsT[1] - yA), ga = z(fA) - gb * yA;   // the glass: z = ga + gb * y
   const k = Math.max(0.5, Math.min(1, (ez - ga - gb * ey - 0.07) / (0.58 + 0.16 * gb), (Math.min(ttop - 0.07, wsT[1]) - 0.05 - ey) / 0.16));
-  const rx = ex - 0.3 * k, ry = ey + 0.16 * k, rz = ez - 0.58 * k;
-  mirror(512, 144, 0.225 * k, 0.062 * k, 18, [0, ttop - 0.05, z(s.roof[1]) + 0.2], PI, [rx, ry, rz], 0.42, 0);
+  const rx = ex - 0.3 * k, ry = ey + 0.118 * k, rz = ez - 0.58 * k;
+  roomMirror = { g: mirror(512, 144, 0.225 * k, 0.062 * k, 18, [0, ttop - 0.05, z(s.roof[1]) + 0.2], PI, [rx, ry, rz], 0.42, 0), y: ry, up: 0.042 * k };
   { const top = Math.min(ttop - 0.07, wsT[1]), h = top - ry - 0.02; if (h > 0.03) box(0.018, h, 0.018, dark, rx, ry + 0.02 + h / 2, rz - 0.015); }
   // back monitor (バックモニター)
   if (G.backCam) { G.eye.remove(G.backCam.screen); G.eye.remove(G.backCam.frame); }
@@ -291,7 +325,7 @@ G.setPlayerCar = (id, color) => {
 
 // ---- spawn: parked at the kerb on a quiet two-sided residential/town street near the test centre (nth > 0: the
 // nth next best street, for a lesson that could not lay out its tasks from the first)
-G.spawn = (nth = 0) => {
+G.spawn = (nth = 0, inLane = false) => {
   const tgt = G.testCenter ? G.testCenter.gate : [0, 0];
   let best = null, bd = 1e9; const all = [];
   for (const ln of net.lanes) {
@@ -304,7 +338,7 @@ G.spawn = (nth = 0) => {
     if (nth) all.push({ ln, p, score });
   }
   if (nth) { const seen = new Set(), byStreet = all.sort((a, b) => a.score - b.score).filter(c => !seen.has(c.ln.e) && seen.add(c.ln.e)); best = byStreet[Math.min(nth, byStreet.length - 1)] || best; }
-  const { ln, p } = best, [lx, lz] = G.leftOf(p.dx, p.dz), off = Math.max(0, ln.e.lw / 2 - P.W / 2 - 0.3);
+  const { ln, p } = best, [lx, lz] = G.leftOf(p.dx, p.dz), off = inLane ? 0 : Math.max(0, ln.e.lw / 2 - P.W / 2 - 0.3);
   Object.assign(P, { x: p.x + lx * off, z: p.z + lz * off, yaw: G.face(p.dx, p.dz), v: 0, steer: 0, thr: 0, brk: 0, brkHold: 0, emerg: false, glanceT: 0, gear: 'P', pbrake: true, blink: 0, hazard: false });
   P.spawnLane = ln;
 };
@@ -389,6 +423,12 @@ G.updatePlayer = dt => {
   // the examiner's assist brake (exam.js): the car stops, whatever the driver does
   if (P.exBrake) { P.brk = Math.min(1, P.brk + dt * 14); P.thr = 0; }
   // brake override (as in real cars): with the brake on, the accelerator does nothing
+  // The relaxed drive starts with D selected. Hold the car until the driver's first throttle input.
+  const session = G.mode?.s;
+  if (session?.waitGas) {
+    if (P.thr > .02 || P.gear !== 'D') session.waitGas = false;
+    else P.brk = Math.max(P.brk, .42);
+  }
   const te = P.brk > 0.05 ? P.thr * Math.max(0, 1 - (P.brk - 0.05) / 0.05) : P.thr;
   if (P.thr > 0.2 && P.brk > 0.1) {
     P.bothT = (P.bothT || 0) + dt;
@@ -405,20 +445,21 @@ G.updatePlayer = dt => {
   if (P.blink && P.blinkMax > 0.35 && P.steer * P.blink < 0.08) { P.blink = 0; P.blinkMax = 0; }
 
   const dir = P.gear === 'D' ? 1 : P.gear === 'R' ? -1 : 0, vd = P.v * dir;
+  const kit = G.mode?.s?.cruise ? G.mode.s.performanceKit : null;
   let a = 0;
   if (dir) {
     // creep: strongest at a standstill, gone by about 6 km/h, so a light brake holds a steady crawl
     let drive = Math.max(0, Math.min(1.15, 1.15 * (1 - vd / 1.85)));
     // pull: limited by torque and grip off the line (more for a light car with a big engine), then by power
     const pw = P.kw * 1000 * 0.82 / P.kg, a0 = Math.min(3.8, 1.2 + pw * 0.03);   // W/kg at the wheels
-    drive += te * Math.min(dir > 0 ? a0 : Math.min(2, a0 * 0.6), pw / Math.max(1.5, vd) * (dir > 0 ? 1 : 0.5));
+    drive += te * (dir > 0 ? kit?.motor ?? 1 : 1) * Math.min(dir > 0 ? a0 : Math.min(2, a0 * 0.6), pw / Math.max(1.5, vd) * (dir > 0 ? 1 : 0.5));
     if (dir < 0 && vd > 5.5) drive = Math.min(drive, 0);
     a += drive * dir;
   }
   const drag = 0.00032 * (s.H * s.W / 2.4);
   a -= Math.sign(P.v) * (0.12 + drag * P.v * P.v + (P.curb ? 1.5 : 0));
   const grip = G.env ? G.env.grip : 1;
-  const bd = P.brk * 8.5 * grip + (P.pbrake ? 4.5 : 0) + (P.gear === 'P' ? 14 : 0);
+  const bd = P.brk * 8.5 * grip * (kit?.brake ?? 1) + (P.pbrake ? 4.5 : 0) + (P.gear === 'P' ? 14 : 0);
   let v = P.v + a * dt;
   v = Math.abs(v) <= bd * dt ? 0 : v - Math.sign(v) * bd * dt;
   P.acc = (v - P.v) / dt; P.v = v;
@@ -485,8 +526,14 @@ G.updatePlayer = dt => {
   const tgt = side * 1.25 + P.mlook + (pad && pad.look ? pad.look * 1.6 : 0);
   P.look += (tgt - P.look) * (set.inertia === false ? 1 : Math.min(1, dt * 8));   // (視点をなめらかに off: at once)
   const calm = 1 - (set.shake ?? 0.7);   // the part of the body's bounce the eye is spared
-  G.eye.rotation.set(-0.04 + (set.pitch || 0) - calm * B.p, P.look, calm * B.r, 'YXZ');
-  if (G.eyeBase) G.eye.position.set(G.eyeBase[0], G.eyeBase[1] + (set.seatY || 0) - calm * B.y, G.eyeBase[2] + (set.seatZ || 0));
+  const cruise = !!G.mode?.s?.cruise;
+  const pitch = (cruise ? -.106 : -.04) + (set.pitch || 0);
+  G.eye.rotation.set(pitch - calm * B.p, P.look, calm * B.r, 'YXZ');
+  if (roomMirror) roomMirror.g.position.y = roomMirror.y + (cruise ? 0 : roomMirror.up);
+  if (G.eyeBase) {
+    G.eye.position.set(G.eyeBase[0], G.eyeBase[1] + (set.seatY || 0) - calm * B.y, G.eyeBase[2] + (set.seatZ || 0));
+    const r = G.eyeRest = G.eyeRest || []; r[0] = G.eyeBase[0]; r[1] = G.eyeBase[1] + (set.seatY || 0); r[2] = G.eyeBase[2] + (set.seatZ || 0); r[3] = pitch;   // (looking straight ahead, the car still)
+  }
   model.setLights(P.brk > 0.05, P.blink, P.hazard);
 };
 G.playerWorld = world;

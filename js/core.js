@@ -171,10 +171,16 @@ G.soup = (pos, uv, col) => {
 };
 // chunked merge: one mesh per 300 m tile (opt.tile) so frustum culling keeps the draw cheap; opt.kind: the draw
 // distance its tiles keep (G.lodAdd), for small things that need not be drawn as far as the buildings
+// (The tiles never change, and nothing reads their points again: once a tile is on the graphics card the page lets its
+// own copy go. The town drawn so far would otherwise be held twice, some 300 MB, which a phone can ill spare. Should
+// the card lose them, the page loads again: main.js, webglcontextrestored)
+const NONE = new Float32Array(0), sent = function () { this.array = NONE; };
 G.chunked = (list, mat, opt = {}) => {
   const tiles = new Map(), size = opt.tile || 300;
   for (const g of list) { if (!g) continue; g.computeBoundingSphere(); const c = g.boundingSphere.center, k = `${Math.floor(c.x / size)}|${Math.floor(c.z / size)}`; if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(g); }
-  const out = []; for (const geos of tiles.values()) out.push(G.merged(geos, mat, opt)); return out;
+  const out = []; for (const geos of tiles.values()) out.push(G.merged(geos, mat, opt));
+  for (const m of out) for (const a of Object.values(m.geometry.attributes)) a.onUpload(sent);
+  return out;
 };
 
 // ---- photo textures from textures/*.jpg, with auto-derived PBR bump & roughness maps and painted fallbacks

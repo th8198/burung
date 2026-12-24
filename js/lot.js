@@ -389,6 +389,12 @@ function finish(how, hit) {
 
 function showResult(tr) {
   const box = $('report'), list = $('rlist'), how = tr.how, c = tr.contact;
+  // Career parking has a finish line. Free practice keeps the layout picker and repeated attempts.
+  if (G.mode.s?.opts?.chapter && !tr.demo && (how === 'parked' || G.mode.s.st.id === 'p1')) {
+    G.finishStage('done');
+    if (G.mode.s.st.id === 'p1') draw(tr);
+    return;
+  }
   $('rtitle').textContent = how === 'parked' ? L('주차 완료', '駐車できました') : how === 'touch' ? L('접촉했어요', 'ぶつかりました') : how === 'nosein' ? L('앞으로 넣었어요', '前から入れました') : L('다른 칸에 세웠어요', '別の枠に止めました');
   $('rtitle').className = how === 'parked' ? 'good' : 'bad';
   const t = tr.tight && tr.min[tr.tight];

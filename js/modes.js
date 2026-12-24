@@ -236,7 +236,7 @@ const startable = st => st && unlocked(st) && !(G.shop && G.shop.on && !G.shop.p
 G.recommend = () => {
   const out = [], add = (id, why, opts) => { const st = G.stageById(id); if (startable(st) && !out.some(o => o.id === id && !o.opts === !opts)) out.push({ id, st, why, opts }); };
   const day = 24 * 3600e3, now = Date.now();
-  if (!progress.t0) add('t0', 'はじめての方へ：ブレーキ・D・ゆっくり進んで止まる。1分で終わります');
+  if (!progress.t0) add('t0', '約1分で、発進から停車まで練習しよう。');
   if (!progress.p1a) add('p1', 'まっすぐバックで枠に入れる練習。位置はもう合わせてあります（1分）', { aligned: true });
   if (progress.firstAt && now - progress.firstAt > 28 * day && !progress.monthDone) add('m4', 'はじめてから1か月。最初のころの練習をもう一度やって、上達を確かめましょう');
   const lr = progress.lastRun;
@@ -625,6 +625,12 @@ G.startStage = (id, opts = {}) => {
       : 'スーパーでバック駐車の練習です。右側の緑の空き枠に、バックで入れてみましょう。ブレーキを踏んだままRに入れます', true);
     return S;
   }
+  if (id === 'free' && opts.cruise) {
+    S.cruise = true; S.steps = []; S.depart = false;
+    G.hazard.enabled = false;
+    G.drive.start(S, opts);
+    return S;
+  }
   if (st.where === 'course') G.spawnCourse(); else G.spawn();
   // (a stage whose tasks could not be laid out here, no suitable street found, drives as a plain start and stop: that
   // is not the lesson, so it ends without ★ or a pass, as an environment problem rather than the driver's)
@@ -643,9 +649,10 @@ G.startStage = (id, opts = {}) => {
   if (st.kind === 'tutorial') S.depart = false;   // (the first drive teaches the controls, not the departure checks yet)
   for (const m of S.steps) if (m.t === 'mark') m.line = markLine(m.u);
   // ここから練習: the lesson again from the start of the step a mistake came in, at the place the car was then (a
-  // similar moment: the traffic is not the same). It is practice of that part only, and nothing of it is kept
+  // similar moment: the traffic is not the same). It is practice of that part only, and nothing of it is kept.
+  // (はじめての運転's stop again is judged as the first drive is: the departure checks are not taught there yet)
   if (opts.drill && S.steps[opts.drill.i] && opts.drill.at) {
-    const [x, z, yaw] = opts.drill.at; S.i = opts.drill.i; S.drill = true; S.depart = true; S.needStartSig = false;
+    const [x, z, yaw] = opts.drill.at; S.i = opts.drill.i; S.drill = true; S.depart = st.kind !== 'tutorial'; S.needStartSig = false;
     // (間違えた所だけ: each such place up to the end of its own step, then on to the next one)
     if (opts.drill.to != null) { S.drillTo = opts.drill.to; S.drillQ = (opts.drill.queue || []).slice(); }
     if (S.steps[0] && S.steps[0].t === 'board') S.steps.splice(0, S.i), S.i = 0;
@@ -664,7 +671,7 @@ G.startStage = (id, opts = {}) => {
 // practice only remembers it for the feedback at the end
 G.pen = (key, extra = {}) => {
   const d = PEN[key] || { t: key, p: extra.p || 5 };
-  if (!S || (S.exam && S.over)) return 0;   // (once a test is stopped, nothing more is judged)
+  if (!S || S.cruise || (S.exam && S.over)) return 0;   // (once a test is stopped, nothing more is judged)
   const area = areaOf(S), pts = S.exam ? (extra.p ?? penPts(key, area)) : 0;
   S.score = Math.max(0, S.score - pts);
   if (S.st.where !== 'lot') clipAt(S.t);
@@ -698,6 +705,7 @@ G.finishStage = (result, why) => {
   // (everything done and the last words said: leaving in the moment before the card counts as finishing)
   else if (result === 'quit' && S.complete) result = 'done';
   S.finalizedAt = Date.now(); S.over = true; S.result = result; S.why = why || ''; G.LOT.leave();
+  if (S.cruise) { G.drive.end(S); return; }
   if (G.proc && G.proc.on) G.proc.stop();
   if (G.demo && G.demo.on) { G.demo.done(S, result); return; }   // お手本 ends: back to the lesson card (nothing kept)
   const r = S.outcome = G.sessionResult(S, result), id = S.st.id, keep = !G.devRun && !S.drill;
@@ -721,6 +729,13 @@ G.finishStage = (result, why) => {
   if (S.st.kind === 'tutorial' && keep && result === 'done') {
     const keys = [...new Set(S.log.filter(l => PEN[l.key] && PEN[l.key].p).map(l => l.key))];
     if ((S.checks || []).some(c => c.ok === false) && keys.length) progress.weak[id] = { t: Date.now(), keys }; else delete progress.weak[id];
+  }
+  // (its stop alone again, passed: that stop is no longer a weak point. Only that: a drill keeps nothing else, no other
+  // weak point, record or achievement)
+  else if (S.st.kind === 'tutorial' && S.drill && !G.devRun && result === 'done' && progress.weak[id] && (S.checks || []).some(c => c.ok && /白い線/.test(c.name))) {
+    const w = progress.weak[id]; w.keys = w.keys.filter(k => k !== 'markover');
+    if (!w.keys.length) delete progress.weak[id];
+    S.weakDone = true; S.unsaved = !saveProgress();
   }
   // the second stage's own measures (I04): on 路上の走り方 how steadily the car kept to its lane and how soon it eased
   // off for the car in front
@@ -762,6 +777,7 @@ G.finishStage = (result, why) => {
     }
     S.unsaved = !saveProgress();
   }
+  if (S.opts && S.opts.chapter) G.career.finish(S);
   G.showReport && G.showReport(S, passed);
 };
 
@@ -840,8 +856,13 @@ const leftRoom = la => { const e = la.lane.e, u = la.loc.u * (la.lane.dir > 0 ? 
 G.modeUpdate = dt => {
   if (!S || S.over) return;
   S.t += dt;
-  // (an exam's try counts against today's tickets once it has run a few seconds: shop.js)
-  if (S.exam && !S.ticket && S.t > 3 && !(G.demo && G.demo.on)) G.shop.takeTicket(S);
+  // (an exam's try counts against today's tickets from the first thing the driver does in it: a step of getting in
+  // (exam.js), a pedal, the lever, the wheel, an indicator, a look. A try left before that costs nothing: shop.js)
+  if (S.exam && !S.ticket && !(G.demo && G.demo.on)) {
+    if (S.gear0 == null) S.gear0 = P.gear;
+    if (!S.acted && (P.thr > 0.02 || P.brk > 0.02 || P.gear !== S.gear0 || Math.abs(P.steer) > 0.05 || P.blink || P.hazard || Math.abs(P.v) > 0.2 || G.time - Math.max(G.looks.left, G.looks.right) < 0.5)) S.acted = true;
+    if (S.acted) G.shop.takeTicket(S);
+  }
   if (S.st.where === 'lot' || S.inLot) { G.LOT.update(dt); return; }
   { const lt = S.trail[S.trail.length - 1]; if (!lt || hyp(P.x - lt[0], P.z - lt[1]) > 3) S.trail.push([P.x, P.z]); }
   // the replay's recording: ten poses a second
@@ -868,7 +889,7 @@ G.modeUpdate = dt => {
     S.drillMove = true; const s0 = S;
     G.fade(() => {
       if (G.mode.s !== s0 || s0.over) return;
-      Object.assign(s0, { i: nx.i, drillTo: nx.i + 1, task: null, depart: true, waitAtKerb: true, startSigSeen: false, needStartSig: false, drillMove: false });
+      Object.assign(s0, { i: nx.i, drillTo: nx.i + 1, task: null, depart: s0.st.kind !== 'tutorial', waitAtKerb: true, startSigSeen: false, needStartSig: false, drillMove: false });
       s0.announced && s0.announced.clear(); s0.route = null;
       G.spawnAt(nx.at[0], nx.at[1], nx.at[2]); say(`次の間違えた所です。あと${s0.drillQ.length + 1}か所`, true);
     });
@@ -967,12 +988,15 @@ G.modeUpdate = dt => {
     if (!S.task) S.task = { max: 0, t: 0, over: false };
     const k = S.task, g = G.stopGap(step.line);
     k.max = Math.max(k.max, P.v * 3.6);
-    if (g > 0.3 && !k.over) { k.over = true; G.pen('markover'); }
+    const chapterStop = S.opts?.chapter === 1;
+    if (g > (chapterStop ? 0 : 0.3) && !k.over) { k.over = true; G.pen('markover'); }
     if (Math.abs(P.v) < 0.05 && (g > -1.5 || k.over)) {
       k.t += dt;
       if (k.t > 0.6) {
+        S.stopCm = Math.round(-g * 100);
         if (!k.over) G.good('markok' + S.i, `ぴたり！ 線の${Math.max(0, Math.round(-g * 100))}cm手前で止まれました`);
-        check('白い線の手前で止まる', !k.over, k.over ? `線を約${Math.max(0.3, g).toFixed(1)}m越えた` : `${Math.max(0, Math.round(-g * 100))}cm手前`);
+        const over = chapterStop && g < 0.3 ? `線を約${Math.max(1, -S.stopCm)}cm越えた` : `線を約${Math.max(0.3, g).toFixed(1)}m越えた`;
+        check('白い線の手前で止まる', !k.over, k.over ? over : `${Math.max(0, S.stopCm)}cm手前`);
         if (step.fast && k.max < 15) say('次はもう少し加速してから止まってみましょう');
         S.task = null; S.i++; const nx = S.steps[S.i]; if (nx && nx.say) say(nx.say); else if (nx && nx.t === 'curbstop') say('左の合図を出し、左に寄せて止まりましょう');
       }
@@ -1254,7 +1278,7 @@ G.lessonIntro = (s, after) => {
   $('ldemo').className = can && demoFirst ? 'go' : 'go alt'; $('lgo').className = can && demoFirst ? 'go alt' : 'go';
   // (a car too big for this lesson: the way to a small one comes first)
   if (G.demo.tooBig(st) && G.chooseCar) { $('ldemo').hidden = false; $('ldemo').className = 'go'; $('lgo').className = 'go alt'; $('ldemo').textContent = `「${small}」に乗りかえる`; }
-  $('lmenu').onclick = () => { box.hidden = true; G.ui.menu(); };
+  $('lmenu').onclick = () => { box.hidden = true; G.hub.returnFromStage(); };
   box.hidden = false;
 };
 
@@ -1291,6 +1315,7 @@ G.renderStages = (root, onPick) => {
     b.addEventListener('click', () => onPick(st));
     root.appendChild(b);
   }
+  if (root.id === "stagelist") G.hub?.draw();
 };
 
 // ---- report card: exams get the score; practice gets the one thing to look at next time
@@ -1300,16 +1325,21 @@ const PRACTICE = { red: 'c2', yellow: 'c2', stop: 'c2', stoproll: 'c2', stopover
   sig: 'c7', siglate: 'c7', turncheck: 'c7', makikomi: 'c7', yield: 'c7', block: 'c7', offc: 'c4', curbc: 'c4', pole: 'c4', polebig: 'c4', wall: 'c4',
   kiri: 'c5', kiriover: 'c5', close: 'd1', wrong: 'd1', lcsig: 'd2', lclate: 'd2', cutin: 'd2', bike: 'd4', bikehit: 'd4' };
 const groupLog = log => { const groups = new Map(); for (const l of log) { const g = groups.get(l.key) || { ...l, n: 0, sum: 0 }; g.n++; g.sum += l.p; groups.set(l.key, g); } return [...groups.values()]; };
+const HOME_WAY = '夕方の帰り道';   // (m5, as the buttons on to it name it)
 G.showReport = (s, passed) => {
   const box = $('report'), list = $('rlist'), exam = s.exam, quit = s.result === 'quit', oc = (s.outcome || {}).outcome || (passed ? 'cleared' : 'interrupted');
   const redo = oc === 'needsPractice';   // (a goal not met or something serious: no praise and no next stage, the retry first)
   // a lesson's next is the next lesson (when it has opened); otherwise the next stage that is open
-  const idx = STAGES.indexOf(s.st), next = s.st.no && s.st.no < LESSONS.length ? LESSONS[s.st.no] : s.st.no2 && s.st.no2 < LESSONS2.length ? LESSONS2[s.st.no2] : STAGES.slice(idx + 1).find(st => unlocked(st));
+  const idx = STAGES.indexOf(s.st), next = s.chapterResult ? null : s.st.no && s.st.no < LESSONS.length ? LESSONS[s.st.no] : s.st.no2 && s.st.no2 < LESSONS2.length ? LESSONS2[s.st.no2] : STAGES.slice(idx + 1).find(st => unlocked(st));
   list.innerHTML = '';
   // (act: a button on the line that replays that moment)
   const item = (head, body, extra, cls, act) => { const li = document.createElement('li'); if (cls) li.className = cls; const b = document.createElement('b'); b.textContent = head; li.appendChild(b); if (extra) { const p = document.createElement('span'); p.className = 'pts'; p.textContent = extra; li.appendChild(p); } const sm = document.createElement('small'); sm.textContent = body; li.appendChild(sm); if (act) { const a = document.createElement('button'); a.className = 'see'; a.textContent = '▶ この場面'; a.onclick = act; li.appendChild(a); } list.appendChild(li); };
   const num = n => n < 20 ? String.fromCharCode(0x2460 + n) : `(${n + 1})`;
   const canReplay = !!(G.replay && s.st.where !== 'lot' && s.rec && s.rec.length > 20) && G.shop.replayOK();
+  // (where the replay is not there to watch, the words send the player to 「ここから練習」 when the result offers it,
+  // or simply to the next try)
+  const drillTo = s.lesson && !s.drill && s.stepAt && (s.log || []).some(l => l.step != null && s.stepAt[l.step]);
+  const seeIt = canReplay ? 'リプレイでその場面を見てから、もう一度走ってみましょう' : drillTo ? '「ここから練習」で、その場面の手前からもう一度走ってみましょう' : 'その場面に気をつけて、もう一度走ってみましょう';
   const replayAt = (l, n) => () => { box.hidden = true; G.replay.play(s, () => { box.hidden = false; }, { at: l.time, n }); };
   const mins = Math.floor(s.t / 60), secs = Math.round(s.t % 60), time = L(`${mins}분 ${secs}초`, `${mins}分${secs}秒`);
   const groups = groupLog(s.log);
@@ -1374,8 +1404,8 @@ G.showReport = (s, passed) => {
     for (const m of s.missed || []) item(`できなかった課題：${m.t}`, m.tip || '次の練習でもう一度出てきます', '', 'tip');
     // each task as it went (✓ done, ✗ not, − not counted)
     if (s.checks && s.checks.length) item(`課題ごとの結果（${s.checks.filter(c => c.ok).length} / ${s.checks.filter(c => c.ok !== null).length}）`, s.checks.map(c => `${c.ok === false ? '✗' : c.ok === null ? '−' : '✓'} ${c.name}${c.note ? '（' + c.note + '）' : ''}`).join('\n'), '', 'tip checks');
-    if (redo) item(sev ? '検定なら中止になるミスがあったので、今回は★がつきません' : '課題がそろわなかったので、今回は★がつきません', best ? `これまでの最高 ${starText(best)} はそのまま残ります` : 'リプレイでその場面を見てから、もう一度走ってみましょう', '', 'tip');
-    else if (!quit && (s.st.no || s.st.no2) && stars < 2) item('★2以上で次のレッスンが開きます', `${STAR_RULE}。リプレイで、ミスの場所を見てから走ってみましょう`, '', 'tip');
+    if (redo) item(sev ? '検定なら中止になるミスがあったので、今回は★がつきません' : '課題がそろわなかったので、今回は★がつきません', best ? `これまでの最高 ${starText(best)} はそのまま残ります` : seeIt, '', 'tip');
+    else if (!quit && (s.st.no || s.st.no2) && stars < 2) item('★2以上で次のレッスンが開きます', `${STAR_RULE}。${canReplay ? 'リプレイで、ミスの場所を見てから走ってみましょう' : drillTo ? '「ここから練習」で、ミスの場所の手前からもう一度走ってみましょう' : 'ミスの場所に気をつけて、もう一度走ってみましょう'}`, '', 'tip');
     // 危険予測: how the questions went
     if (s.quiz && s.quiz.length) item(`危険予測クイズ ${s.quiz.filter(q => q.ok).length} / ${s.quiz.length} 問正解`, s.quiz.map(q => `${q.ok ? '○' : '×'} ${q.short}`).join('　'), '', 'tip');
   } else {
@@ -1384,18 +1414,22 @@ G.showReport = (s, passed) => {
     const toDest = s.st.kind === 'free', arr = s.arrived || 0;
     // (はじめての運転: the controls learnt and the stop at the line are two things; a stop past the line is offered again alone)
     const stopMiss = s.st.kind === 'tutorial' && oc === 'cleared' && (s.checks || []).find(c => c.ok === false && /白い線/.test(c.name));
-    $('rtitle').textContent = s.drill ? '止まる練習：おわり（記録なし）' : oc === 'interrupted' ? '練習おわり' : redo ? 'もう一度練習しましょう' : stopMiss ? '操作はできました' : toDest ? '運転おわり' : '練習完了';
+    // (and that stop alone again, passed: said with how far before the line the car stopped)
+    const stopOK = s.st.kind === 'tutorial' && s.drill && oc === 'cleared' && !stopMiss && (s.checks || []).find(c => c.ok && /白い線/.test(c.name));
+    $('rtitle').textContent = stopOK ? '止まれました' : s.drill && stopMiss ? '止まる練習：もう一度' : s.drill ? '止まる練習：おわり（記録なし）' : oc === 'interrupted' ? '練習おわり' : redo ? 'もう一度練習しましょう' : stopMiss ? '操作はできました' : toDest ? '運転おわり' : '練習完了';
     $('rtitle').className = stopMiss ? 'neutral' : oc === 'cleared' ? 'good' : redo ? 'bad' : 'neutral';
     if (toDest) { $('rscore').textContent = arr; $('runit').textContent = '回 到着'; }
     else if (stopMiss) { $('rscore').textContent = '✓'; $('runit').textContent = '線の手前で止まるのは、もう一度'; }
+    else if (stopOK) { $('rscore').textContent = '✓'; $('runit').textContent = `線の${stopOK.note}`; }
     else { $('rscore').textContent = groups.length ? groups.length : '✓'; $('runit').textContent = groups.length ? L('가지 확인할 점', '件の見直す点') : L('확인할 점 없음', '見直す点なし'); }
     $('rsub').textContent = `${s.st.name} · ${time}${s.kiri ? L(` · 다시 꺾기 ${s.kiri}번`, `・切り返し${s.kiri}回`) : ''}`;
     groups.sort((a, b) => (b.big - a.big) || (b.n - a.n));
+    if (stopOK) item(`線の${stopOK.note}で止まれました`, `線が近づいたら早めに、ブレーキを少しずつ。${s.weakDone ? '「はじめての運転」の止まる課題も、これでできました' : 'この止まり方は、ほかの練習でもそのまま使います'}`, '', 'clean');
     if (stopMiss) {
-      item('できたこと', 'ブレーキ・D・パーキングブレーキ、ゆっくり進む。最初の操作ができました。次のレッスンに進めます', '', 'clean');
+      if (!s.drill) item('できたこと', 'ブレーキ・D・パーキングブレーキ、ゆっくり進む。最初の操作ができました。' + (s.chapterResult ? '' : '次のレッスンに進めます'), '', 'clean');
       item('もう一度：白い線の手前で止まる', `${stopMiss.note || '線を越えた'}。線が近づいたら早めにブレーキを少しずつ踏んで、線の手前で止まります`, '', 'focus');
       const mi = s.steps.findIndex(x => x.t === 'mark'), at = s.stepAt && s.stepAt[mi];
-      if (at) { const b = document.createElement('button'); b.className = 'see'; b.textContent = '▶ 止まるところだけもう一度'; b.onclick = () => G.ui.begin(s.st.id, { noIntro: true, drill: { i: mi, at } }); list.lastChild.appendChild(b); }
+      if (at) { const b = document.createElement('button'); b.className = 'see'; b.textContent = '▶ 止まるところだけもう一度'; b.onclick = () => G.ui.begin(s.st.id, { chapter: s.opts?.chapter, noIntro: true, drill: { i: mi, at } }); list.lastChild.appendChild(b); }
     }
     const rest = stopMiss ? groups.filter(o => o.key !== 'markover') : groups;
     if (rest.length) {
@@ -1407,7 +1441,7 @@ G.showReport = (s, passed) => {
     // the supermarket mission: the drive and the parking each on their own line; a safe finish only without a serious
     // mistake on the road; then the way home at dusk, where the map has one
     if (s.st.scene === 'market' && s.inLot) item('道路', s.outcome && s.outcome.severe ? '検定なら中止になるミスがありました。安全な完走にはなりません' : groups.length ? `見直す点 ${groups.length}件（上のとおり）` : '見直す点なし。安全に走れました', '', s.outcome && s.outcome.severe ? 'big' : '');
-    if (s.st.scene === 'market' && oc === 'cleared' && G.SCENES.home && G.SCENES.home.ok()) { item('次は夕方に家へ帰る', '同じ道を、夕方の光で家まで走ります', '', 'tip'); const li = list.lastChild, b = document.createElement('button'); b.className = 'see'; b.textContent = '▶ 帰り道へ'; b.onclick = () => G.ui.begin('m5'); li.appendChild(b); }
+    if (!s.chapterResult && s.st.scene === 'market' && oc === 'cleared' && G.SCENES.home && G.SCENES.home.ok()) { item('次は夕方に家へ帰る', '同じ道を、夕方の光で家まで走ります', '', 'tip'); const li = list.lastChild, b = document.createElement('button'); b.className = 'see'; b.textContent = G.shop.on && !G.shop.pack && !G.shop.free(G.stageById('m5')) ? `▶ ${HOME_WAY}（有料）` : '▶ 帰り道へ'; b.onclick = () => G.ui.begin('m5'); li.appendChild(b); }
     if (s.inLot) { const ls = G.LOT.stats; item('スーパーでの駐車', ls.parked ? `${ls.tries}回中 ${ls.parked}回 枠に入れました` : `スーパーには着きました。枠に入れられたら完了です（${ls.tries}回中 0回）`, '', ls.parked ? '' : 'tip'); }
     else if (s.st.scene === 'market' && oc === 'interrupted') item('スーパーに着くと記録されます', '案内に従って走り、駐車場で枠にバックで入れたら完了です', '', 'tip');
     // (a drive about town ends with what it found: the signs met for the first time on it)
@@ -1416,8 +1450,10 @@ G.showReport = (s, passed) => {
     // (交差点の通行: each right turn again, the other cars' lines in red: went after them, or made one brake)
     if (canReplay) (s.rTurns || []).forEach((q, k) => { const made = s.log.slice(q.log).some(l => (l.key === 'block' || l.key === 'yield') && l.time <= q.t + 1); item(`右折 ${k + 1}回目${made ? '：対向車にブレーキを踏ませました' : '：対向車を先に行かせられました'}`, 'リプレイでは、オレンジがあなた、赤が対向車など相手の車の動きです', '', made ? '' : 'clean', replayAt({ time: q.t }, -1)); });
     if (toDest && !arr) item('目的地に着くと記録されます', '緑の枠の横に左を寄せて止め、PかパーキングブレーキをかけるとOKです', '', 'tip');
-    if (redo && s.outcome.severe) item('重大なミスがあったので、今回は完了になりません', 'リプレイでその場面を見てから、もう一度走ってみましょう', '', 'tip');
-    if (groups.length || redo) { /* the mistakes are listed above */ } else if (oc === 'cleared' || (toDest && arr)) item(L('깔끔했어요!', 'ばっちりでした！'), next ? `次は「${next.name}」をやってみましょう` : 'ほかの時間帯や天気でも走ってみましょう', '', 'clean');
+    if (redo && s.outcome.severe) item('重大なミスがあったので、今回は完了になりません', seeIt, '', 'tip');
+    if (s.chapterResult) {
+      if (s.st.id === 't0' && s.chapterResult.n && !stopOK) item('停止位置', `白線の${Math.max(0,s.stopCm)}cm手前で止まれました`, '', 'clean');
+    } else if (groups.length || redo) { /* the mistakes are listed above */ } else if (oc === 'cleared' || (toDest && arr)) item(L('깔끔했어요!', 'ばっちりでした！'), next ? `次は「${next.name}」をやってみましょう` : 'ほかの時間帯や天気でも走ってみましょう', '', 'clean');
     else item('ここまでは問題なし', '最後まで走ると記録されます', '', 'clean');
   }
   if (s.grew && (s.grew.skills.length || s.grew.ach.length)) item('成長', [...s.grew.skills.map(x => 'スキル ' + x), ...s.grew.ach.map(k => k === 'postcard' ? '今週3日練習：旅の絵はがきが届きました' : `達成「${(ACH.find(a => a[0] === k) || [])[1]}」：${(ACH.find(a => a[0] === k) || [])[3]}`)].join('\n'), '', 'focus checks');
@@ -1452,9 +1488,11 @@ G.showReport = (s, passed) => {
   // needs practising again has the retry first. (The card stays until the next stage has really started: a
   // stage the 合格パック opens shows its offer over it, and closing that offer comes back here)
   const canNext = next && unlocked(next) && passed && s.st.where !== 'lot';
+  // (a next one the 合格パック opens, where the app sells it, says so on its button: pressing it opens the offer)
+  const paidNext = canNext && G.shop.on && !G.shop.pack && !next.exam && !G.shop.free(next);
   // (after the first drive, the next step is the car park with the car already lined up)
   const first = s.st.id === 't0', nextOpts = first ? { aligned: true } : undefined;
-  $('rnext').hidden = !canNext; $('rnext').textContent = first ? '次へ：まっすぐバックで駐車' : L('다음 단계', '次へ');
+  $('rnext').hidden = !canNext; $('rnext').textContent = first ? '次へ：まっすぐバックで駐車' : paidNext ? `次へ：${next.id === 'm5' ? HOME_WAY : next.name}（有料）` : L('다음 단계', '次へ');
   $('rnext').onclick = () => G.ui.begin(next.id, nextOpts);
   $('rretry').textContent = L('다시 하기', 'もう一度'); $('rmenu').textContent = L('메뉴로', 'メニューへ');
   $('rretry').className = canNext ? 'go alt' : 'go';
@@ -1462,7 +1500,9 @@ G.showReport = (s, passed) => {
   // the replay: the drive again from above, stopping at each mistake (and the お手本's line, if it was watched)
   const rp = $('rreplay'); rp.hidden = !canReplay;
   rp.onclick = () => { box.hidden = true; G.replay.play(s, () => { box.hidden = false; }); };
-  $('rmenu').onclick = () => { box.hidden = true; G.ui.menu(); };
-  box.hidden = false; G.ui.paused(true); (canNext ? $('rnext') : $('rretry')).focus();
+  $('rmenu').onclick = () => { box.hidden = true; G.hub.returnFromStage(); };
+  $('rDrive').hidden = !passed || !!s.chapterResult || s.drill || s.st.kind === 'free';
+  if (s.chapterResult) G.career.report(s);
+  box.hidden = false; G.ui.paused(true); ($('rnext').hidden ? $('rretry') : $('rnext')).focus();
 };
 }
