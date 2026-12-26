@@ -136,15 +136,22 @@ const mask = (rects) => {
   t.encoding = T.sRGBEncoding; return t;
 };
 const WIN = {
-  house: mask([[0.30, 0.28, 0.49, 0.71, 0.92], [0.51, 0.28, 0.70, 0.71, 0.88]]),
-  apt: mask([[0.28, 0.18, 0.72, 0.55, 0.95], [0.06, 0.58, 0.94, 0.84, 0.24]]),
-  office: mask([[0.05, 0.16, 0.23, 0.84, 0.9, '235,242,255'], [0.29, 0.16, 0.47, 0.84, 0.65, '255,232,195'], [0.53, 0.16, 0.71, 0.84, 0.92, '235,242,255'], [0.77, 0.16, 0.95, 0.84, 0.35, '255,224,180']]),
-  shop: mask([[0.03, 0.10, 0.24, 0.90, 1, '255,244,214'], [0.27, 0.10, 0.49, 0.90, 1, '255,244,214'], [0.51, 0.10, 0.73, 0.90, 1, '255,244,214'], [0.76, 0.10, 0.97, 0.90, 1, '255,244,214']]),
-  // the second faces: the dark house's one window, the office's band of windows, the shuttered shop's glass door
-  house2: mask([[0.36, 0.34, 0.49, 0.61, 0.9], [0.51, 0.34, 0.64, 0.61, 0.82]]),
-  office2: mask([[0.0, 0.33, 1.0, 0.57, 0.75, '235,242,255']]),
-  shop2: mask([[0.78, 0.32, 0.94, 0.96, 0.8, '255,244,214']])
+  house:mask([[.271,.293,.487,.655,.95],[.508,.293,.727,.655,.81]]),
+  house2:mask([[.267,.31,.488,.645,.88],[.506,.31,.733,.645,.96]]),
+  apt:mask([[.265,.164,.489,.912,.82],[.509,.164,.735,.912,.95],[.096,.168,.13,.25,.63]]),
+  office:mask(Array.from({length:5},(_,j)=>[j*.2+.006,.267,(j+1)*.2-.006,.664,.76,'214,234,255'])),
+  office2:mask([[0,.33,1,.57,.75,'235,242,255']]),
+  porch:mask([[.329,.114,.39,.926,.85],[.217,.256,.265,.335,.9],[.492,.063,.534,.115,1]]),
+  shop:mask([[.025,.23,.972,.941,1,'255,245,223'],[0,.03,1,.17,.68,'214,248,250']]),
+  shop2:mask([[.056,.21,.221,.857,.94],[.271,.189,.961,.743,1],[.256,.34,.966,.413,.6]])
 };
+// Keep the photographed interiors and mullions readable even with the lights on.
+for(const k of ['shop','shop2','porch']){
+  G.mats[k].onBeforeCompile=sh=>{
+    sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+      totalEmissiveRadiance *= .055+diffuseColor.rgb*1.22;`);
+  };
+}
 // homes and offices at night: not every window lit alike. Each window tile of a wall (its texture repeat, a storey
 // high) is lit or not, and brighter or dimmer (a curtain drawn, nobody home), steadily from where it is; shops stay lit
 for (const k of ['house', 'apt', 'office', 'house2', 'office2']) {
@@ -152,14 +159,20 @@ for (const k of ['house', 'apt', 'office', 'house2', 'office2']) {
   m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   #ifdef USE_EMISSIVEMAP
   // Reuse the illuminated windows' mask to shade the actual panes by day.
-  { float h = fract(sin(dot(floor(vUv), vec2(12.9898, 78.233))) * 43758.5453);
+  { vec3 wallRay = inverseTransformDirection(normalize(vViewPosition), viewMatrix);
+    vec3 wallEye = cameraPosition-wallRay*length(vViewPosition);
+    vec3 wallN = inverseTransformDirection(normal,viewMatrix);
+    float block=floor(abs(dot(wallEye.xz,wallN.xz))*.48);
+    float h = fract(sin(dot(floor(vUv)+block, vec2(12.9898, 78.233))) * 43758.5453);
     float pane = smoothstep(.03, .48, emissiveColor.r);
-    vec3 dir = inverseTransformDirection(normalize(vViewPosition), viewMatrix);
+    vec3 dir = wallRay;
     float skyline = smoothstep(-.085,.04,-dir.y+.047*sin(dir.x*17.+dir.z*29.));
     vec3 reflection = mix(vec3(.029,.054,.095),vec3(.21,.32,.45),skyline);
-    diffuseColor.rgb = mix(diffuseColor.rgb, .19*diffuseColor.rgb+reflection*(.39+.36*h),pane);
+    float grazing=pow(1.-abs(dot(normalize(vViewPosition),normal)),3.);
+    vec3 curtain=diffuseColor.rgb;
+    diffuseColor.rgb = mix(curtain, .68*curtain+reflection*(.13+.12*h+grazing*.8),pane);
     roughnessFactor = mix(roughnessFactor, .17, pane);
-    totalEmissiveRadiance *= step(0.3, h) * (0.55 + 0.67 * fract(h * 13.7)); }
+    totalEmissiveRadiance *= step(0.3, h) * (0.43 + 0.71 * fract(h * 13.7)) * (.4+curtain*1.85); }
   #endif`); };
 }
 // player's headlights: one pair per car. They are rebuilt only for a new car (a stage start used to add a pair
@@ -264,7 +277,7 @@ env.set = (time, weather) => {
   pools.material.opacity = dark ? (wet ? 0.5 : 0.36) : 0; pools.visible = dark;
   lampHead.material.color.copy(G.C(dark ? 0xfff0c8 : 0x8d8f90)); lampHead.material.toneMapped = !dark;
   const M = G.carMat; M.head.emissive.copy(G.C(dark ? 0xfff6e0 : 0x899aae)); M.head.emissiveIntensity = dark ? 1.6 : 1; M.tailOff.emissive.copy(G.C(dark ? 0x5a0a06 : 0x000000));
-  for (const k of ['house', 'apt', 'office', 'shop', 'house2', 'office2', 'shop2']) { const m = G.mats[k]; if (!m) continue; m.emissiveMap = WIN[k]; m.emissive.copy(G.C(dark ? 0xffffff : 0x000000)); m.emissiveIntensity = dark ? (k.startsWith('shop') ? 0.9 : 0.55) : 0; m.needsUpdate = true; }
+  for (const k of ['house', 'apt', 'office', 'shop', 'house2', 'office2', 'shop2','porch']) { const m = G.mats[k]; if (!m) continue; m.emissiveMap = WIN[k]; m.emissive.copy(G.C(dark ? 0xffffff : 0x000000)); m.emissiveIntensity = dark ? (k.startsWith('shop') ? 0.9 : 0.55) : 0; m.needsUpdate = true; }
   headlights(dark || wet);
   // wet asphalt & sidewalks shine with patchy puddle variation; grip drops (and puddles lie along the kerbs, where
   // the water runs to on a flat street: built the first time it rains)

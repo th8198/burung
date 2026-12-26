@@ -112,7 +112,7 @@ G.setPlayerCar = (id, color, rim) => {
   // physics from the spec, power and mass for acceleration, and the steering lock from the turning circle: the
   // catalogue's minimum turning radius is the circle of the outer front wheel at full lock, and the turn is
   // about a centre in line with the rear axle, whose middle runs wheelbase / tan(lock) from it
-  const ht = s.W / 2 - s.tw * 0.55;                                    // half the track (as the wheels are placed)
+  const ht = s.W / 2 - s.tw * 0.55;                                    // nominal half track for steering, independent of the visual inset
   P.maxSteer = Math.atan(s.wb / (Math.sqrt(Math.max(1, s.turn * s.turn - s.wb * s.wb)) - ht));
   P.wb = s.wb; P.kw = s.kw; P.kg = s.kg;
   P.dr = s.fo + s.wb - s.L / 2;                                         // the rear axle, behind the body's centre
@@ -193,9 +193,12 @@ G.setPlayerCar = (id, color, rim) => {
   for (const sd of [-1, 1]) box(roofHalf * 0.72, 0.018, 0.13, liner, sd * roofHalf * 0.5, wsT[1] - 0.031, z(wsT[0]) + 0.14).rotation.x = 0.04;   // folded up, as while driving
   for (const sd of [-1, 1]) {
     const dLen = Math.min(2.6, s.L - fA - 0.55), dZ = z(fA + dLen / 2 + 0.02);
-    box(0.075, 0.44, dLen, trim, sd * (s.W / 2 - 0.095), yA - 0.18, dZ);
-    box(0.085, 0.07, dLen, soft, sd * (s.W / 2 - 0.111), yA - 0.022, dZ);
-    box(0.065, 0.045, 0.48, dashLow, sd * (s.W / 2 - 0.135), yA - 0.16, ez - 0.12);
+    // Keep the cabin liner inside the concave lower side, even at the
+    // deepest point of the roadster's door. Preserve the driver's eye point.
+    const inner = s.W / 2 - (id==='roadster'||id==='prius' ? .046 : .023);
+    box(0.064, 0.44, dLen, trim, sd * (inner - 0.095), yA - 0.18, dZ);
+    box(0.085, 0.07, dLen, soft, sd * (inner - 0.111), yA - 0.022, dZ);
+    box(0.065, 0.045, 0.48, dashLow, sd * (inner - 0.135), yA - 0.16, ez - 0.12);
     // single seamless A-pillar covering the glasshouse edge cleanly (zero double-bar gap)
     const a0 = new T.Vector3(sd * (ck.gBelt - 0.02), yA - 0.01, z(fA) + 0.01), a1 = new T.Vector3(sd * (roofHalf - 0.02), ws[1] - 0.02, z(ws[0]) + 0.01);
     const len = a0.distanceTo(a1), pil = box(0.061, len + 0.04, 0.074, id==='roadster'?trim:liner, (a0.x + a1.x) / 2, (a0.y + a1.y) / 2, (a0.z + a1.z) / 2);
@@ -282,7 +285,8 @@ G.setPlayerCar = (id, color, rim) => {
       // sculpted body-colored aerodynamic cap behind the glass (-Z in local mirror group) + door stalk arm
       const cap = new T.Mesh(new T.SphereGeometry(1, 18, 12, 0, PI * 2, 0, PI * 0.55).rotateX(-PI / 2), bodyPaint);
       cap.scale.set(pw * 0.56, ph * 0.58, 0.075); cap.position.set(0, 0, -0.014); g.add(cap);
-      box(0.085, 0.026, 0.045, dark, extSide > 0 ? -0.03 : 0.03, -ph * 0.42, -0.03, car).position.set(extSide * (s.W / 2 - 0.01), mp[1] - 0.055, mp[2] - 0.03);
+      const stalk=box(.19, .029, .044, dark, extSide*(s.W/2-.035), mp[1]-.065, mp[2]-.019);
+      stalk.rotation.z=extSide*.27;
     }
     G.mirrors.push({ rt, cam, side: extSide, glass }); own.push(rt, glassM);
     return g;

@@ -209,8 +209,8 @@ function buildPbrMaps(srcImg, kind, bumpTex, roughTex) {
         if (inWin) rv = lum < 165 || b > r + 6 ? 26 : lum > 215 ? 95 : 46;
         else rv = Math.max(195, Math.min(242, 232 - (lum - 210) * 0.35));
       } else if (kind === 'apt') {
-        const inDoor = u > 0.24 && u < 0.76 && v > 0.14 && v < 0.58;
-        const inRail = u > 0.03 && u < 0.97 && v >= 0.56 && v < 0.84;
+        const inDoor = u > 0.24 && u < 0.76 && v > 0.16 && v < 0.91;
+        const inRail = u > 0.79 && u < 0.95 && v >= 0.69 && v < 0.91;
         if (inDoor) rv = lum < 155 ? 24 : 58;
         else if (inRail) rv = b >= r - 6 && lum > 135 ? 64 : 165;
         else rv = 224;
@@ -260,8 +260,8 @@ G.photo = (file, avg, fallback, opt = {}) => {
 const paintAsphalt = () => G.tex(512, 512, (g, w, h) => { g.fillStyle = '#4a4d51'; g.fillRect(0, 0, w, h); blot(g, w, h, 40, 'rgba(30,32,35,.22)', 'rgba(115,117,120,.12)', 30, 120); noise(g, w, h, 30000, 50, 100, 1.5, 0.8); });
 X.asphalt = G.photo('asphalt.jpg', '#55575a', paintAsphalt, { bump: true, rough: true, pbr: 'asphalt' });
 X.walk = G.photo('sidewalk.jpg', '#a9a59c', () => G.tex(256, 256, (g, w, h) => { g.fillStyle = '#aaa59b'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(70,66,60,.6)'; for (let k = 0; k <= 8; k++) { g.fillRect(k * 32 - 1, 0, 2, h); g.fillRect(0, k * 32 - 1, w, 2); } noise(g, w, h, 6000, 100, 205, 1.4, 0.3); }), { bump: true });
-X.house = G.photo('house_wall.jpg', '#e6e3dc', () => G.tex(256, 192, (g, w, h) => { g.fillStyle = '#f0eee8'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 16) { g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(0, y, w, 2); } g.fillStyle = '#9da3a8'; g.fillRect(76, 54, 104, 82); g.fillStyle = '#5f7080'; g.fillRect(82, 60, 92, 70); }), { bump: true, rough: true, pbr: 'house' });
-X.apt = G.photo('apartment.jpg', '#b9b3aa', () => G.tex(256, 192, (g, w, h) => { g.fillStyle = '#d8d2c8'; g.fillRect(0, 0, w, h); g.fillStyle = '#4f5d68'; g.fillRect(78, 36, 100, 70); g.fillStyle = '#c9cdd0'; g.fillRect(0, 104, w, 66); g.fillStyle = '#a7a7a2'; g.fillRect(0, 170, w, 22); }), { bump: true, rough: true, pbr: 'apt' });
+X.house = G.photo('facade-ivory.webp', '#e6e3dc', () => G.tex(256, 192, (g, w, h) => { g.fillStyle = '#f0eee8'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 16) { g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(0, y, w, 2); } g.fillStyle = '#9da3a8'; g.fillRect(76, 54, 104, 82); g.fillStyle = '#5f7080'; g.fillRect(82, 60, 92, 70); }), { bump: true, rough: true, pbr: 'house' });
+X.apt = G.photo('facade-balcony.webp', '#b9b3aa', () => G.tex(256, 192, (g, w, h) => { g.fillStyle = '#d8d2c8'; g.fillRect(0, 0, w, h); g.fillStyle = '#4f5d68'; g.fillRect(78, 36, 100, 70); g.fillStyle = '#c9cdd0'; g.fillRect(0, 104, w, 66); g.fillStyle = '#a7a7a2'; g.fillRect(0, 170, w, 22); }), { bump: true, rough: true, pbr: 'apt' });
 X.roof = G.photo('roof.jpg', '#6b6f75', () => G.tex(256, 256, (g, w, h) => { g.fillStyle = '#7d8085'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 32) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, y, w, 3); } for (let x = 0; x < w; x += 32) { g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(x, 0, 2, h); } }), { bump: true, rough: true, pbr: 'roof' });
 X.block = G.photo('block_wall.jpg', '#9b9a95', () => G.tex(256, 128, (g, w, h) => { g.fillStyle = '#8f8d87'; g.fillRect(0, 0, w, h); for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) { g.fillStyle = '#a9a7a1'; g.fillRect(x * 51 + 2, y * 25.6 + 2, 47, 22); } }), { bump: true });
 X.grass = G.photo('grass.jpg', '#5b7f3c', () => G.tex(256, 256, (g, w, h) => { g.fillStyle = '#5f8a3c'; g.fillRect(0, 0, w, h); noise(g, w, h, 12000, 40, 120, 1.5, 0.45, [10, 50, -20]); }));
@@ -279,7 +279,7 @@ X.pole = G.photo('pole_concrete.jpg', '#aaa9a2', noisy('#aaa9a2', 140, 200), { b
 X.dash = G.photo('int_dash.jpg', '#2c2e32', noisy('#2c2e32', 30, 60), { bump: true });
 X.trimTex = G.photo('int_trim.jpg', '#b8b4ac', noisy('#b8b4ac', 160, 200));
 X.lining = G.photo('int_headliner.jpg', '#c3bcaf', noisy('#c3bcaf', 170, 205));
-X.house2 = G.photo('house_wall_2.jpg', '#3d3f42', () => G.tex(256, 192, (g, w, h) => { g.fillStyle = '#3d3f42'; g.fillRect(0, 0, w, h); for (let x = 0; x < w; x += 8) { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x, 0, 2, h); } g.fillStyle = '#16181a'; g.fillRect(92, 62, 72, 60); g.fillStyle = '#c9ced1'; g.fillRect(96, 66, 64, 52); }), { bump: true, rough: true, pbr: 'house2' });
+X.house2 = G.photo('facade-graphite.webp', '#3d3f42', () => G.tex(256, 192, (g, w, h) => { g.fillStyle = '#3d3f42'; g.fillRect(0, 0, w, h); for (let x = 0; x < w; x += 8) { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x, 0, 2, h); } g.fillStyle = '#16181a'; g.fillRect(92, 62, 72, 60); g.fillStyle = '#c9ced1'; g.fillRect(96, 66, 64, 52); }), { bump: true, rough: true, pbr: 'house2' });
 // (transparent until loaded; on a file:// page there are none, and props.js keeps the drawn trees)
 X.trees = G.photo('trees.webp', 'rgba(0,0,0,0)', null, { wrap: false });
 X.far = ['far_city_1.webp', 'far_city_2.webp'].map(f => { const t = G.photo(f, 'rgba(0,0,0,0)', null); t.wrapT = T.ClampToEdgeWrapping; return t; });
@@ -357,7 +357,7 @@ const paintOffice = () => G.tex(512, 256, (g, w, h) => {
   }
   g.fillStyle = 'rgba(0,0,0,.1)'; g.fillRect(0, 208, w, 4);
 });
-X.office = G.photo('office.jpg', '#dedad2', paintOffice, { bump: true, rough: true, pbr: 'office' });
+X.office = G.photo('facade-ribbon.webp', '#dedad2', paintOffice, { bump: true, rough: true, pbr: 'office' });
 X.siding = G.tex(256, 256, (g, w, h) => { g.fillStyle = '#c7ccce'; g.fillRect(0, 0, w, h); for (let x = 0; x < w; x += 16) { g.fillStyle = 'rgba(0,0,0,.13)'; g.fillRect(x, 0, 3, h); g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(x + 4, 0, 2, h); } noise(g, w, h, 2000, 150, 230, 1.2, 0.15); });
 const paintShop = () => G.tex(512, 256, (g, w, h) => {
   g.fillStyle = '#efefeb'; g.fillRect(0, 0, w, h);
@@ -369,10 +369,12 @@ const paintShop = () => G.tex(512, 256, (g, w, h) => {
   }
   g.fillStyle = '#c8ccd0'; g.fillRect(0, 232, w, 24);
 });
-X.shop = G.photo('storefront.jpg', '#cfd6dc', paintShop, { rough: true, pbr: 'shop' });
+X.shop = G.photo('facade-market.webp', '#cfd6dc', paintShop, { rough: true, pbr: 'shop' });
 // second faces for offices (a band of windows in tan tiles) and shops (a closed shutter)
 X.office2 = G.photo('office_2.jpg', '#c8b79a', paintOffice, { bump: true, rough: true, pbr: 'office' });
-X.shop2 = G.photo('storefront_2.jpg', '#b8b7b1', paintShop, { rough: true, pbr: 'shutter' });
+X.porch = G.photo('facade-porch.webp', '#bbad99', paintShop);
+X.shutter = G.photo('facade-shutter.webp', '#706f6d', paintShop);
+X.shop2 = G.photo('facade-cafe.webp', '#b8b7b1', paintShop, { rough: true, pbr: 'shop' });
 const paintVendFront = () => G.tex(256, 512, (g, w, h) => {
   g.fillStyle = '#f3f4f5'; g.fillRect(0, 0, w, h);
   g.fillStyle = '#1b2228'; g.fillRect(18, 26, w - 36, 248);

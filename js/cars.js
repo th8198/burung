@@ -572,7 +572,9 @@ function geoms(id) {
   }
   o.alloy = U.mergeBufferGeometries(alloy.map(g => g.index ? g.toNonIndexed() : g));
   o.wheelPos = [];
-  for (const f of [s.fo, s.fo + s.wb]) for (const sd of [-1, 1]) o.wheelPos.push([sd * (W / 2 - s.tw * 0.55), s.tr, f - HL, sd, f === s.fo]);
+  // Keep one track width for traffic, the player's car and the showroom.
+  const trackInset = ['nbox','sienta','alphard'].includes(id) ? .033 : G.PLAYABLE.includes(id) ? .021 : 0;
+  for (const f of [s.fo, s.fo + s.wb]) for (const sd of [-1, 1]) o.wheelPos.push([sd * (W / 2 - s.tw * 0.55 - trackInset), s.tr, f - HL, sd, f === s.fo]);
   o.shadow = new T.PlaneGeometry(W + 0.68, L + 0.78).rotateX(-PI / 2).translate(0, 0.02, 0);
   // cockpit reference points: top of the windscreen and the glasshouse half-width at belt / roof
   const ws = s.prof.find(p => p[0] > b0[0] && p[1] >= s.H - 0.07) || [s.roof[0], s.H];
@@ -645,14 +647,65 @@ G.pearlCol = pearlCol;
 const paintOf = G.carPaint = c => paints[c] || (paints[c] = new T.MeshPhysicalMaterial({ color: pearlCol(c), metalness: 0.39, roughness: 0.245, clearcoat: 1, clearcoatRoughness: 0.068, envMapIntensity: 1.59 }));
 const taxiSign = G.tex(128, 64, (g) => { g.fillStyle = '#f7f3e3'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#1d2340'; g.font = '900 30px "M PLUS 1p",Arial'; g.textAlign = 'center'; g.fillText('TAXI', 64, 44); }, false);
 
-// build a car; opt.detail adds spinning wheels (player)
+// Clear lacquer and tinted glass use a local panoramic reflection layer in
+// addition to PMREM. Traffic shares the original cheap material; the circuit
+// supplies its own per-track sky. Keep cache keys independent of paint colour.
+const finishes={city:new WeakMap(),studio:new WeakMap()};
+function finish(src,studio,glazing){
+  const scene=studio?'studio':'city', cache=finishes[scene];
+  if(cache.has(src))return cache.get(src);
+  const mat=src.clone();
+  const probe=studio?(X.bayStudio ||= G.photo('bay-studio.webp','#161c28',null,{wrap:false})):
+    (X.streetProbe ||= G.photo('street-probe.webp','#303846',null,{wrap:false}));
+  mat.envMapIntensity=glazing?.83:studio?1.12:1.19;
+  mat.roughness=glazing?.082:.217;
+  if(!glazing){
+    mat.metalness=.51;
+    mat.clearcoatRoughness=.062;
+    if(mat.color.r>mat.color.g*2.1)mat.color.multiply(new T.Color(1.07,.54,.63));
+  }
+  mat.customProgramCacheKey=()=>scene+(glazing?' glass':' pearl');
+  mat.onBeforeCompile=sh=>{
+    if(glazing)src.onBeforeCompile(sh);
+    sh.uniforms.uProbe={value:probe};
+    sh.uniforms.uProbeLight=G.glassLight ||= {value:1};
+    sh.fragmentShader='uniform sampler2D uProbe; uniform float uProbeLight;\n'+sh.fragmentShader.replace('#include <tonemapping_fragment>',`
+      vec3 specDir=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+      float az=atan(specDir.x,-specDir.z)*.159155+.5;
+      float elev=asin(clamp(specDir.y,-1.,1.))*.31831;
+      float fresnel=pow(1.-max(0.,dot(normalize(vViewPosition),normal)),3.);
+      ${studio?`
+      vec2 coord=vec2(1.-abs(2.*az-1.),clamp(.42+elev*1.26,.012,.988));
+      vec3 localSky=pow(texture2D(uProbe,coord).rgb,vec3(2.2));
+      float strip=1.-smoothstep(.007,.016,abs(elev-.109-.029*cos(az*18.85)));
+      localSky+=vec3(1.22,1.39,1.6)*strip*smoothstep(.13,.27,abs(specDir.x));
+      `:`
+      vec2 coord=vec2(az,.464+elev*.95);
+      vec3 localSky=pow(texture2D(uProbe,coord).rgb,vec3(2.2));
+      localSky*=mix(vec3(.08,.116,.187),vec3(1.),uProbeLight);
+      `}
+      ${glazing?`
+      gl_FragColor.rgb=gl_FragColor.rgb*.38+localSky*(.23+.36*fresnel);
+      gl_FragColor.a=clamp(gl_FragColor.a+.09,.71,1.);
+      `:`
+      float lower=smoothstep(-.54,.42,specDir.y);
+      gl_FragColor.rgb*=.56+.31*lower;
+      gl_FragColor.rgb+=localSky*(.074+.38*fresnel+.23*diffuseColor.rgb);
+      `}
+      #include <tonemapping_fragment>`);
+  };
+  cache.set(src,mat);return mat;
+}
+// Build the player's car and the lower-detail traffic fleet.
 G.buildCar = (id, color, opt = {}) => {
   const s = lookOf(id), base = geoms(id), g = new T.Group();
   const o = opt.interior || opt.showroom ? G.touringBody(id,s,base) : base;
   const mesh = (geo, mat, cast) => { if (!geo) return null; const m = new T.Mesh(geo, mat); m.castShadow = !!cast; m.receiveShadow = !!cast; g.add(m); return m; };
-  const paint = paintOf(color ?? s.colors[0]);
+  const detailed=!!o.body,coat=detailed&&!opt.circuit;
+  const basePaint=paintOf(color ?? s.colors[0]);
+  const paint=coat?finish(basePaint,opt.showroom,false):basePaint;
   mesh(opt.interior ? o.paintOpen : o.paint, paint, true); if (o.roof) mesh(o.roof, s.roofCol ? G.std(s.roofCol, { roughness: 0.8 }) : paint, true);
-  mesh(opt.interior ? o.trim : o.trimCab, M.trim, true); mesh(o.glass, M.glass, true); mesh(o.grille, M.grille); mesh(o.chrome, M.chrome);
+  mesh(opt.interior ? o.trim : o.trimCab, M.trim, true); mesh(o.glass, coat?finish(M.glass,opt.showroom,true):M.glass, true); mesh(o.grille, M.grille); mesh(o.chrome, M.chrome);
   mesh(o.head, M.head); mesh(o.plate, M.plates[s.kei ? 'yellow' : s.taxi || id === 'elf' ? 'green' : 'white']);
   if (o.body) {
     mesh(o.slat, M.hub); mesh(o.seam, M.trim);
@@ -662,10 +715,13 @@ G.buildCar = (id, color, opt = {}) => {
   }
   mesh(o.bed, M.bed, true); mesh(o.cargo, M.cargo, true);
   if (s.taxi) { const sign = new T.Mesh(new T.BoxGeometry(0.5, 0.2, 0.22).translate(0, s.H + 0.1, 0.1 - s.L / 2 + s.roof[0] + 0.4), [M.trim, M.trim, M.trim, M.trim, G.std(0xffffff, { map: taxiSign, emissive: G.C(0x403a20) }), G.std(0xffffff, { map: taxiSign, emissive: G.C(0x403a20) })]); sign.castShadow = true; g.add(sign); }
-  if(opt.showroom && !o.detailDisc){
+  if(detailed && !o.detailDisc){
     // Cache the machined hardware on the detailed vehicle, never on traffic.
     const ring=(radius,tube)=>new T.TorusGeometry(radius,tube,6,44).rotateY(PI/2);
     const parts=[ring(s.tr*.51,.005),ring(s.tr*.64,.004)];
+    // Rounded shoulders, two raised sidewall rings and four circumferential grooves.
+    const section=[[.60,-.47],[.65,-.49],[.74,-.51],[.745,-.526],[.765,-.526],[.77,-.51],[.865,-.496],[.88,-.5],[.92,-.472],[.979,-.409],[1,-.316],[1,-.245],[.98,-.227],[1,-.21],[1,-.096],[.98,-.076],[1,-.057]];
+    o.tyre=new T.LatheGeometry([...section,...section.slice().reverse().map(([r,t])=>[r,-t])].map(([r,t])=>new T.Vector2(r*s.tr,t*s.tw)),44).rotateZ(PI/2);
     for(let i=0;i<20;i++){
       const a=i*PI/10;
       parts.push(new T.CylinderGeometry(.004,.004,.003,5).rotateZ(PI/2).translate(0,s.tr*.446*Math.sin(a),s.tr*.446*Math.cos(a)));
@@ -680,9 +736,9 @@ G.buildCar = (id, color, opt = {}) => {
     const t = new T.Mesh(o.tyre, M.tyre); t.castShadow = true; spin.add(t);
     const h = new T.Mesh(o.hub, M.hub); spin.add(h);
     const r = new T.Mesh(opt.interior || opt.showroom ? G.touringWheel(o,s,opt.rim?.userData.wheelDesign) : o.rimFace, opt.rim || M.rim); r.rotation.y = sd > 0 ? PI / 2 : -PI / 2; r.position.x = sd * s.tw * 0.42; spin.add(r);
-    if(opt.showroom){
+    if(detailed){
       const disc=new T.Mesh(o.detailDisc,M.chrome);disc.position.x=sd*s.tw*.50;spin.add(disc);
-      const caliper=new T.Mesh(o.caliper,M.tailOff);caliper.position.set(sd*s.tw*.414,.02,s.tr*.39);w.add(caliper);
+      const caliper=new T.Mesh(o.caliper,M.tailOff);caliper.position.set(sd*s.tw*.423,.02,s.tr*.39);w.add(caliper);
     }
     wheels.push({ w, spin, front });
   }

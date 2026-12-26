@@ -107,7 +107,7 @@ const WALL = [0xf3f0e8, 0xe9dfcc, 0xdcd7cf, 0xcdbb9f, 0xeae5da, 0xbcc6ca, 0xa89a
 const APT = [0xf2efe9, 0xe6ddd0, 0xd8d9d6, 0xcbb9a6, 0xe8e2d4];
 const ROOF = [0x5d6670, 0x6b5242, 0x3c3f45, 0x4f5b63, 0x7b7f86, 0x8a5040, 0x4b5a4a];
 const houseG = [], aptG = [], officeG = [], shopG = [], sidingG = [], roofG = [], flatG = [], signG = [], plinthG = [];
-const facadeTrim = [];
+const facadeTrim = [], porchG=[], shutterG=[];
 const house2G = [], office2G = [], shop2G = [];   // second faces: dark metal siding, a window band in tan tiles, a closed shutter
 // a steady 0..1 for a place (the second faces and the tree kinds come from here, so the town's random numbers, and
 // with them its layout, stay as they were)
@@ -117,10 +117,30 @@ function walls(list, pts, y0, y1, tu, tv, col, vOff = 0, rng = R) {
   const pos = [], uv = []; let run = rng() * tu;
   const ccw = area(pts) > 0, tall = y1 - y0 > 0.8 && y0 < 0.5;
   const ym = tall ? Math.min(y1 - 0.2, y0 + 1.05) : null;
+  const house=list===houseG||list===house2G, apt=list===aptG;
+  const office=list===officeG||list===office2G, shop=list===shopG||list===shop2G;
+  const modular=house||apt||office||shop;
+  // Fit complete glazed bays between corners. Retain the one original random
+  // draw above for the simulation, using stable spatial variation for decor.
+  const floors=modular?Math.max(1,Math.round((y1-y0)/tv)):1;
+  if(modular){tv=(y1-y0)/floors;vOff=-y0/tv;}
+  let front=-1, best=-1;
+  if(house||apt){
+    for(let i=0;i<pts.length;i++){
+      const [x,z]=pts[i],[ex,ez]=pts[(i+1)%pts.length],L=hyp(ex-x,ez-z);
+      if(L<3.1)continue;
+      const r=(ccw?1:-1)*6/L;
+      const at=net.locate((x+ex)*.5+(ez-z)*r,(z+ez)*.5-(ex-x)*r);
+      const score=Math.min(16,L)+(at.kind==='road'||at.kind==='junc'?25:at.kind==='walk'?15:0);
+      if(score>best){front=i;best=score;}
+    }
+  }
   for (let i = 0; i < pts.length; i++) {
     let a = pts[i], b = pts[(i + 1) % pts.length]; if (!ccw) { a = pts[(i + 1) % pts.length]; b = pts[i]; }
     const L = hyp(b[0] - a[0], b[1] - a[1]); if (L < 0.05) continue;
-    const u0 = run / tu, u1 = (run + L) / tu;
+    const bays=Math.max(1,Math.round(L/tu)), bay=L/bays;
+    const narrow=modular&&L<2.25;
+    const u0 = modular?0:run/tu, u1 = modular?(narrow?.16:bays):(run + L)/tu;
     const band = (ya, yb) => {
       const va = vOff + ya / tv, vb = vOff + yb / tv;
       const q = [[a[0], ya, a[1], u0, va], [a[0], yb, a[1], u0, vb], [b[0], ya, b[1], u1, va], [b[0], yb, b[1], u1, vb]];
@@ -133,33 +153,62 @@ function walls(list, pts, y0, y1, tu, tv, col, vOff = 0, rng = R) {
       if (eave > ym + .2) { band(ym, eave); band(eave, y1); }
       else band(ym, y1);
     }
-    // Relief on the longest residential walls. The front of a CCW wall is
-    // its right normal in XZ. All trim shares a unit box in nearby tiles.
-    if (L >= 5 && y1 > 3 && (list === houseG || list === house2G || list === aptG)) {
+    if(modular&&!narrow&&tv>1.65) {
       const dx=(b[0]-a[0])/L, dz=(b[1]-a[1])/L;
-      const trim = (along,y,out,w,h,d,color) => {
-        facadeTrim.push({ x: a[0]+along*dx+out*dz, y, z: a[1]+along*dz-out*dx,
-          yaw: -Math.atan2(dz,dx), w, h, d, c: color });
+      const trim = (along,y,out,w,h,d,c) => {
+        facadeTrim.push({ x:a[0]+along*dx+out*dz, y, z:a[1]+along*dz-out*dx,
+          yaw:-Math.atan2(dz,dx),w,h,d,c });
       };
-      const dark = list === house2G, apt = list === aptG;
-      if (!apt) {
-        trim(.16,(y0+y1)/2,.05,.088,y1-y0,.094,dark ? 0x525961 : 0xb0aaa1);
-        // Keep window hoods aligned with the four-metre siding texture, excluding corners.
-        const metal=dark ? 0x344457 : 0x75797b;
-        for(let x=(Math.floor(u0-.5)+1.5-u0)*tu;x<L-1.04;x+=tu){
-          if(x<1.04) continue;
-          for(let y=y0+tv*.73;y<y1-.25;y+=tv){
-            trim(x,y,.15,1.97,.09,.31,metal);
-            trim(x,y-1.37,.07,1.87,.085,.15,metal);
+      const dark=list===house2G,metal=dark?0x323844:0x605856;
+      const shade=vary(a[0],a[1],5),entry=i===front?Math.floor(shade*bays):-1;
+      if(entry>=0){
+        const garage=dark&&bays>=2&&shade<.54;
+        const end=y0+tv, start=bay*entry, center=start+bay/2;
+        const pos=[],uv=[];
+        for(const k of [0,1,2,2,1,3]){
+          const u=k>>1,v=k&1,x=start+bay*u;
+          pos.push(a[0]+dx*x+dz*.045,v?end:.086,a[1]+dz*x-dx*.045);uv.push(u,v);
+        }
+        (garage?shutterG:porchG).push(G.soup(pos,uv,0xffffff));
+        trim(center,end-.05,.26,bay+.04,.115,.57,metal);
+        trim(center,.083,.17,bay*.98,.154,.36,0x898684);
+        for(const d of [-1,1])trim(center+d*(bay-.09)/2,(end+.12)/2,.06,.088,end-.12,.16,metal);
+      }
+      if(house){
+        trim(.12,(y0+y1)/2,.05,.09,y1-y0,.108,dark?0x272932:0xb1aa9e);
+        trim(L/2,y1-.09,.066,L,.166,.15,metal);
+        for(let j=0;j<Math.min(5,floors);j++){
+          if(j)trim(L/2,y0+tv*j,.024,L,.055,.065,dark?0x262a2d:0x948b7c);
+          for(let k=0;k<bays;k++){
+            if(!j&&k===entry)continue;
+            const x=(k+.5)*bay, y=y0+tv*j;
+            trim(x,y+tv*(dark?.735:.77),.105,bay*.55,.065,.24,metal);
+            trim(x,y+tv*.296,.056,bay*.523,.056,.128,metal);
           }
         }
-        trim(L/2,y0+.13,.04,L,.26,.09,dark?0x454650:0x948f89);
-        if (y1 > 4.2) trim(L/2,y0+tv,.032,L,.105,.08,dark ? 0x30353d : 0x918779);
-      } else if (L > 7) {
-        for (let y=y0+tv; y < Math.min(17,y1-1.6); y+=tv) {
-          trim(L/2,y,.27,L-.46,.18,.56,0xcec7bf);
-          trim(L/2,y+.43,.51,L-.5,.78,.08,0x838b92);
-          trim(L/2,y+.86,.51,L-.46,.065,.11,0x3d4549);
+      }
+      if(apt&&L>4){
+        const paint=shade>.52?0x505864:0x7b7068;
+        for(let j=1;j<Math.min(floors,8);j++){
+          const y=y0+tv*j;
+          trim(L/2,y,.33,L-.18,.165,.7,0xc8c2b7);
+          trim(L/2,y+.44,.62,L-.18,.69,.076,paint);
+          trim(L/2,y+.95,.62,L-.14,.056,.094,0x282e36);
+          for(let k=0;k<=bays;k++)trim(.13+k*(L-.26)/bays,y+.52,.62,.054,.9,.079,0x333b41);
+          for(let k=1;k<bays;k++)trim(k*bay,y+tv*.46,.28,.06,tv*.86,.52,0xbab9b4);
+        }
+      }
+      if(office||shop){
+        for(let j=0;j<Math.min(floors,9);j++){
+          const y=y0+tv*j;
+          trim(L/2,y+tv-.055,.09,L,.11,.22,0x4c555a);
+          if(office)trim(L/2,y+tv*.31,.068,L,.07,.154,0x636c78);
+        }
+        for(let j=0;j<=bays;j++)trim(.054+(L-.108)*j/bays,(y1+y0)/2,.071,.112,y1-y0,.155,shop?0x383b3f:0x88959e);
+        if(shop){
+          const cafe=list===shop2G;
+          trim(L/2,y0+tv*.853,.23,L,.157,.48,cafe?0xb37436:0x146567);
+          trim(L/2,y0+tv*.829,.46,L,.139,.052,cafe?0xdf9c48:0x138280);
         }
       }
     }
@@ -245,7 +294,8 @@ function pitched(o, y, col, wallCol, hip) {
         face([r0b, r1b, r1, r0], [[0, 0], [sw / 2, 0], [sw / 2, th], [0, th]], [s * o.ax[0], 0, s * o.ax[1]], fPos, fUv);
       }
     }
-    houseG.push(G.soup(tp, tu, wallCol));
+    // No half-windows on triangular gable ends.
+    flatG.push(G.soup(tp, tu, wallCol));
   }
   if (fPos.length) flatG.push(G.soup(fPos, fUv, 0x46484c));
 }
@@ -328,8 +378,8 @@ for (const b of blds) {
     flatRoof(pts, H, 0xb9b8b2, 0.65);
   } else if (k === 'c') {
     walls(plinthG, pOut, -0.02, 0.14, 2, 2, 0x8f8e88);
-    // a shop that is not a convenience store has its shutter down now and then; upper floors are one of two offices
-    walls(b.shop !== 'conv' && vary(b.c[0], b.c[1], 2) < 0.35 ? shop2G : shopG, pts, 0.12, Math.min(H, 3.6), 7.5, 3.48, 0xffffff, -0.12 / 3.48);
+    // Glazed street-level market or cafe. Upper floors retain two office styles.
+    walls(b.shop !== 'conv' && vary(b.c[0], b.c[1], 2) < 0.57 ? shop2G : shopG, pts, 0.12, Math.min(H, 3.6), 7.5, 3.48, 0xffffff, -0.12 / 3.48);
     if (H > 3.7) walls(vary(b.c[0], b.c[1], 3) < 0.5 ? office2G : officeG, pts, 3.6, H, 8, 3.6, 0xe9e6df, 0);
     flatRoof(pts, H, 0xb9b8b2, 0.45);
     if (b.shop === 'conv') walls(signG, pts.map(p => [p[0] + (p[0] - b.c[0]) * 0.015, p[1] + (p[1] - b.c[1]) * 0.015]), H - 0.95, H + 0.18, 6, 1.13, 0xffffff);
@@ -397,6 +447,10 @@ G.noMirror(G.inst(new T.BoxGeometry(), G.std(0xffffff, {roughness:.77}), facadeT
   {kind:'small', cast:false, margin:40}));
 facadeTrim.length = 0;
 G.noMirror(G.chunked(plinthG, G.std(0xffffff, { ...vc, map: X.concrete, roughness: 0.88 }), { cast: false }));
+// Door panels occupy the street-facing bay; the wall behind remains continuous.
+for(const [list,key] of [[porchG,'porch'],[shutterG,'shutter']]){
+  G.chunked(list,G.mats[key]=G.std(0xffffff,{...vc,map:X[key],roughness:.67,envMapIntensity:.62}),{cast:false});
+}
 G.chunked(houseG, G.mats.house = G.std(0xffffff, { ...vc, map: X.house, bumpMap: X.house.bump, bumpScale: 0.015, roughnessMap: X.house.rough, roughness: 1.0, envMapIntensity: 1.2 }), { cast: true });
 G.chunked(aptG, G.mats.apt = G.std(0xffffff, { ...vc, map: X.apt, bumpMap: X.apt.bump, bumpScale: 0.016, roughnessMap: X.apt.rough, roughness: 1.0, envMapIntensity: 1.2 }), { cast: true });
 G.chunked(officeG, G.mats.office = G.std(0xffffff, { ...vc, map: X.office, bumpMap: X.office.bump, bumpScale: 0.014, roughnessMap: X.office.rough, roughness: 1.0, envMapIntensity: 1.3 }), { cast: true });

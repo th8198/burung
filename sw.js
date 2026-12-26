@@ -4,7 +4,7 @@
 // first time they load, and without them the device's own fonts are used. On localhost (development) the network comes first, so edits
 // show at once and the cache is only the offline copy. Not used inside the Claude viewer (it allows no service
 // workers) nor from a file:// page.
-const VERSION = '758abc80b412';
+const VERSION = 'db244e900fbf';
 const FILES = [
   'index.html',
   'hub.css',
@@ -49,8 +49,17 @@ const FILES = [
   'maps/fuchu.js',
   'textures/apartment.jpg',
   'textures/asphalt.jpg',
+  'textures/bay-studio.webp',
   'textures/block_wall.jpg',
   'textures/course-panels.jpg',
+  'textures/facade-balcony.webp',
+  'textures/facade-cafe.webp',
+  'textures/facade-graphite.webp',
+  'textures/facade-ivory.webp',
+  'textures/facade-market.webp',
+  'textures/facade-porch.webp',
+  'textures/facade-ribbon.webp',
+  'textures/facade-shutter.webp',
   'textures/far_city_1.webp',
   'textures/far_city_2.webp',
   'textures/fuchu-spring.jpg',
@@ -80,6 +89,7 @@ const FILES = [
   'textures/sky_overcast.jpg',
   'textures/storefront.jpg',
   'textures/storefront_2.jpg',
+  'textures/street-probe.webp',
   'textures/title.jpg',
   'textures/trees.webp',
   'textures/vending.jpg',

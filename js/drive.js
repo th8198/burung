@@ -123,6 +123,7 @@ function card(s, done, message='') {
     <small>${message || '街巡り '+s.stamps.size+' エリア　·　各エリアを40m走って発見'}</small>
     </div></div><div class="dv-buttons">
     <button id="dvLeft" class="go alt">${done?'ホームへ':'ここで終了'}</button>
+    ${done?'':'<button id="dvLook" class="go alt">愛車を眺める</button>'}
     <button id="dvRight" class="go">${done?'もう一度走る':'運転を続ける'}</button>
     </div></div>`);
   const [x,z] = s.trail[0];
@@ -147,6 +148,7 @@ function card(s, done, message='') {
     G.env.set(time,weather); G.env.resetHeadlights();
     if (!G.devRun) G.store.set('pd.drive.settings',{...G.store.get('pd.drive.settings',{}),time,weather});
   };
+  if(!done)$('dvLook').onclick=()=>look(s);
   $('dvLeft').onclick = () => { if (done) back(); else G.finishStage('done'); };
   $('dvRight').onclick = () => { if (done) { back(); setup(); } else back(); };
   $('dvRight').focus({preventScroll:true});
@@ -174,13 +176,81 @@ function end(s) {
   }
   card(s,true,message);
 }
+// Park the simulation while the player frames the actual city and vehicle.
+// The original view, weather, trip timer and reward state are left untouched.
+let orbit=null;
+function look(s){
+  if(orbit||screen!=='pause'||s.finalizedAt)return;
+  const state=orbit={s,previous:G.camOverride,angle:2.46,raise:.19,zoom:1,drag:null,dirty:3};
+  document.body.classList.add('drive-look');popup.classList.add('dv-look');
+  show('look',`<div id="dvOrbit" aria-label="ドラッグして回転"></div>
+    <div class="look-tools"><button id="dvReturn" aria-label="休憩に戻る">‹　戻る</button>
+    <span>FUCHU　/　${G.carName(P.id)}</span>
+    <button id="dvHide">表示を隠す</button></div>
+    <div class="look-lens"><button id="dvFront">前</button><button id="dvSide">横</button><button id="dvRear">後</button>
+    <label>− <input id="dvZoom" aria-label="拡大" type="range" min="72" max="148" value="100"> ＋</label>
+    <small>ドラッグで回転</small></div>`);
+  const zone=$('dvOrbit');
+  const hide=()=>popup.classList.toggle('clean');
+  $('dvHide').onclick=hide;
+  $('dvReturn').onclick=back;
+  for(const [k,v] of [['Front',Math.PI],['Side',Math.PI/2],['Rear',0]]){
+    $('dv'+k).onclick=()=>{state.angle=v;state.raise=.2;state.dirty=2};
+  }
+  $('dvZoom').oninput=e=>{state.zoom=Number(e.target.value)/100;state.dirty=2;};
+  zone.onpointerdown=e=>{
+    if(state.drag)return;
+    state.drag={id:e.pointerId,x:e.clientX,y:e.clientY,a:state.angle,h:state.raise};
+    zone.setPointerCapture(e.pointerId);
+  };
+  zone.onpointermove=e=>{
+    const d=state.drag;if(!d||d.id!==e.pointerId)return;
+    state.dirty=2;
+    state.angle=d.a-(e.clientX-d.x)*Math.PI*2/innerWidth;
+    state.raise=Math.min(.97,Math.max(.023,d.h+(e.clientY-d.y)*1.35/innerHeight));
+  };
+  zone.onpointerup=e=>{
+    const d=state.drag;if(!d||d.id!==e.pointerId)return;
+    state.drag=null;
+    if(popup.classList.contains('clean')&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<7)hide();
+  };
+  zone.onlostpointercapture=zone.onpointercancel=e=>{if(state.drag?.id===e.pointerId)state.drag=null;};
+  G.camOverride=cam=>{
+    state.dirty=Math.max(0,state.dirty-1);
+    state.cam=cam;
+    const a=P.yaw+state.angle, dx=Math.sin(a), dz=Math.cos(a);
+    const target=G.carSpec.H*.43;
+    const desired=Math.max(4.8,P.len*1.42),near=Math.abs(Math.cos(state.angle))*P.len*.45+1.04;
+    let dist=desired;
+    // Move the lens closer where a building or pole is directly in the way.
+    for(let t=near;t<desired+.25;t+=.25){
+      if(G.hitSolid(P.x+dx*t,P.z+dz*t,.15)){dist=Math.max(near,t-.35);break;}
+    }
+    cam.position.set(P.x+dx*dist,target+state.raise*dist,P.z+dz*dist);
+    cam.lookAt(P.x,target,P.z);
+    // Leave clearance for the lens controls on tall kei cars and short displays.
+    const height=G.carSpec.H+(.22+Math.max(0,state.raise-.2)*.55)*P.len;
+    const frame=Math.min(.61/height,.74*cam.aspect/P.len)*(innerHeight<350?.89:1);
+    cam.zoom=Math.max(.37,2*Math.tan(cam.fov*Math.PI/360)*frame*dist*state.zoom);
+    cam.updateProjectionMatrix();
+  };
+  $('dvReturn').focus({preventScroll:true});
+}
+function stopLook(){
+  if(!orbit)return;
+  const {previous,cam}=orbit;orbit=null;G.camOverride=previous;
+  if(cam){cam.zoom=1;cam.updateProjectionMatrix();}
+  document.body.classList.remove('drive-look');popup.classList.remove('dv-look','clean');
+}
 function back() {
   if (!popup.open) return;
+  if(orbit){const {s}=orbit;stopLook();card(s,false);return;}
   popup.close();
   if (screen === 'pause') G.ui.resume();
   if (screen === 'summary') G.ui.menu();
 }
 function leave(s) {
+  stopLook();
   if (popup.open) popup.close();
   if (!s?.cruise || oldView == null) return;
   P.view = oldView; oldView = null;
@@ -192,5 +262,5 @@ popup.oncancel = e => { e.preventDefault(); back(); };
 $('qDrive').onclick = () => setup();
 $('rDrive').onclick = () => { G.ui.menu(); setup(G.career.fleet().current); };
 $('driveHud').onclick = () => { if (G.running && G.mode.s?.cruise) { G.press('KeyV'); hud(G.mode.s); } };
-G.drive = { setup, start, tick, hud, pause, end, back, leave, follow, active:()=>popup.open };
+G.drive = { setup, start, tick, hud, pause, end, back, leave, follow, inspecting:()=>!!orbit, movingCamera:()=>!!orbit?.dirty, active:()=>popup.open };
 }

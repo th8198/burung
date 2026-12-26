@@ -1581,15 +1581,15 @@ G.buildSettings($('setform'), key => {
 // ---- car picker with a studio turntable showroom preview (starts at 3/4 front hero angle)
 const preview = (() => {
   const pc = $('preview'), pr = new T.WebGLRenderer({ canvas: pc, antialias: true, alpha: true });
-  pr.setPixelRatio(Math.min(devicePixelRatio, G.mobile ? 1.5 : 2)); pr.outputEncoding = T.sRGBEncoding; pr.toneMapping = T.ACESFilmicToneMapping; pr.toneMappingExposure = 0.68;
+  pr.setPixelRatio(Math.min(devicePixelRatio, G.mobile ? 1.5 : 2)); pr.outputEncoding = T.sRGBEncoding; pr.toneMapping = T.ACESFilmicToneMapping; pr.toneMappingExposure = 0.62;
   pr.shadowMap.enabled = true; pr.shadowMap.type = G.mobile ? T.PCFShadowMap : T.PCFSoftShadowMap;
   const sc = new T.Scene();
-  sc.add(new T.HemisphereLight(0xeef4ff, 0x191f2b, 0.55));
-  const dl = new T.DirectionalLight(0xfff7ec, 1.85); dl.position.set(-4.5, 7.2, 5.5);
+  sc.add(new T.HemisphereLight(0xeef4ff, 0x191f2b, 0.49));
+  const dl = new T.DirectionalLight(0xfff7ec, 1.64); dl.position.set(-4.5, 7.2, 5.5);
   dl.castShadow = true; dl.shadow.mapSize.set(G.mobile ? 512 : 1024, G.mobile ? 512 : 1024); dl.shadow.bias = -0.0005;
   Object.assign(dl.shadow.camera, { left: -3.5, right: 3.5, top: 3.5, bottom: -3.5, near: 1, far: 18 });
   sc.add(dl);
-  const rim = new T.DirectionalLight(0xb8d8ff, 1.55); rim.position.set(5.2, 3.8, -5.2); sc.add(rim);
+  const rim = new T.DirectionalLight(0xb8d8ff, 1.37); rim.position.set(5.2, 3.8, -5.2); sc.add(rim);
   // The road renderer's PMREM is a GPU render target in another context.
   // Bake a small studio once, on the first visible garage frame.
   function lightStudio() {
@@ -1602,8 +1602,8 @@ const preview = (() => {
       m.position.set(x,y,z); m.lookAt(0,0,0); studio.add(m);
     }
     panel(0,5,0,7,1.2,1.6);
-    panel(-2.8,3,-4,2.9,2.1,3,0xff663c);
-    panel(3.2,2,0,7,.15,6,0xd2ecff);
+    panel(-2.8,3,-4,3,.27,3.7,0xff673f);
+    panel(3.2,2,0,7,.21,5,0xd2ecff);
     panel(-3,2.85,1,7,.1,4.8);
     panel(0,1.05,-5,7,.16,4);
     panel(-4,2,0,8,.55,2.4);
@@ -1628,7 +1628,7 @@ const preview = (() => {
     }
   },false);
   const floor=new T.Mesh(new T.CircleGeometry(3.65,96).rotateX(-PI/2),new T.MeshStandardMaterial({
-    map:padTex,transparent:true,opacity:.77,metalness:.34,roughness:.44,envMapIntensity:.26
+    map:padTex,transparent:true,opacity:.805,metalness:.34,roughness:.44,envMapIntensity:.26
   }));
   floor.receiveShadow=true;floor.renderOrder=-1;sc.add(floor);
   const pcam = new T.PerspectiveCamera(29, 1.6, 0.1, 50);
@@ -1639,32 +1639,13 @@ const preview = (() => {
     ang+=(e.clientX-drag.x)*.014; pitch=Math.min(1.6,Math.max(-.8,pitch+(e.clientY-drag.y)*.009));drag.x=e.clientX;drag.y=e.clientY;
   });
   pc.addEventListener('lostpointercapture',()=>{drag=null});
-  // A single backlit wall replaces the individual strip and panel meshes.
-  const wallTex=G.tex(2048,512,(g,w,h)=>{
-    const halo=g.createRadialGradient(w*.5,h*.74,7,w*.5,h*.74,710);
-    halo.addColorStop(0,'#707b8d');halo.addColorStop(.49,'#222d40');halo.addColorStop(1,'#060d16');
-    g.fillStyle=halo;g.fillRect(0,0,w,h);
-    for(let x=0;x<w;x+=80){
-      g.fillStyle='#07122496';g.fillRect(x,0,3,h);
-      g.fillStyle='#dceaff23';g.fillRect(x+3,0,1,h);
-    }
-    for(const side of [-1,1]){
-      for(let i=0;i<3;i++){
-        const x=w/2+side*(332+i*39);
-        g.save();g.translate(x,0);g.transform(1,0,-.32,1,0,0);
-        g.shadowColor=side===1?'#ff402a':'#a2c7ff';g.shadowBlur=26;g.fillStyle=side===1?'#ff5c48':'#d2e7ff';
-        g.fillRect(103,268,11,202);g.restore();
-      }
-    }
-    g.fillStyle='#f4faffb0';g.textAlign='center';g.font='italic 900 29px Arial';g.fillText('F U C H U    /    D R I V E',1024,345);
-    g.fillStyle='#0b101a';g.fillRect(0,h-19,w,19);
-    g.shadowBlur=15;g.shadowColor='#a4c9ff';g.fillStyle='#e6f4ff';g.fillRect(0,h-22,w,3);
-  },false);
-  const wall=new T.Group(); sc.add(wall);wall.rotation.y=.5;
-  const cove=new T.Mesh(new T.PlaneGeometry(28,7),new T.MeshBasicMaterial({map:wallTex,toneMapped:false}));
-  cove.position.set(0,3.45,-5);wall.add(cove);
-  const base=new T.Mesh(new T.RingGeometry(3.63,32,112).rotateX(-PI/2),new T.MeshStandardMaterial({color:G.C(0x131a25),roughness:.38,envMapIntensity:.21}));
-  base.position.y=-.009;base.receiveShadow=true;sc.add(base);
+  // A perspective-matched backdrop. The moving vehicle, floor, reflection,
+  // shadow and lights stay in world space during camera orbit.
+  const studioView=G.T.bayStudio ||= G.photo('bay-studio.webp','#101823',null,{wrap:false});
+  sc.background=studioView;
+  const base=new T.Mesh(new T.RingGeometry(3.64,30,96).rotateX(-PI/2),
+    new T.MeshStandardMaterial({color:G.C(0x0b0f1a),transparent:true,opacity:.28,roughness:.41,envMapIntensity:.18}));
+  base.position.y=-.009;base.renderOrder=-2;base.receiveShadow=true;sc.add(base);
   const fixed=matchMedia('(prefers-reduced-motion: reduce)');
   let goal=null, spin=!fixed.matches, pitch=0;
   function angle(which){
@@ -1698,7 +1679,7 @@ const preview = (() => {
       if(Math.abs(diff)<.001){ang=goal;goal=null;}
     } else if (!drag && spin) ang+=dt*.115;
     if (pcam.aspect !== w / h || pc.width !== Math.floor(w * pr.getPixelRatio())) { pr.setSize(w, h, false); pcam.aspect = w / h; pcam.updateProjectionMatrix(); }
-    if (show) { mirrored.rotation.y=show.g.rotation.y = ang; const s = show.s, d = Math.max(2.28+s.L*.89, (s.L+.55)*2.05/pcam.aspect); pcam.position.set(Math.sin(0.5) * d, .90 + s.H * .36 + pitch, Math.cos(0.5) * d); pcam.lookAt(0, s.H * .53, 0); }
+    if (show) { mirrored.rotation.y=show.g.rotation.y = ang; const s = show.s, d = Math.max(2.28+s.L*.89,s.H*3.39, (s.L+.55)*2.05/pcam.aspect)*(s.H>1.9?1.07:1); pcam.position.set(Math.sin(0.5) * d, .72 + s.H * .42 + pitch, Math.cos(0.5) * d); pcam.lookAt(0, s.H * .48, 0); }
     pr.render(sc, pcam);
   };
   return { set, angle, start() { last = performance.now(); if (!raf) raf = requestAnimationFrame(frame); }, stop() { cancelAnimationFrame(raf); raf = 0; } };
@@ -1792,7 +1773,7 @@ function loop(now) {
   // the menu covers the whole screen: after a couple of frames behind it (shaders warmed up) the city is not drawn;
   // paused under a result card it is redrawn only now and then
   const menu = startEl.style.display !== 'none';
-  if (menu ? ++menuFrames > 2 : !running && frame % 12) { frame++; return; }
+  if (menu ? ++menuFrames > 2 : !running && !G.drive.movingCamera() && frame % 12) { frame++; return; }
   if (!menu) menuFrames = 0;
   G.car.updateMatrixWorld(true);
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);

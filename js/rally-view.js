@@ -254,7 +254,7 @@ G.rallyView=function(a,car,pb){
    const instances=new T.InstancedMesh(keep(geo),keep(mat),items.length);
    items.forEach((matrix,i)=>instances.setMatrixAt(i,matrix));scene.add(keep(instances));
  }
- const model=G.buildCar(car.id,car.color,{noAdd:true,showroom:true,rim:car.rim});
+ const model=G.buildCar(car.id,car.color,{noAdd:true,showroom:true,circuit:true,rim:car.rim});
  scene.add(model.g);
  // Match paint and glass reflections to the active course, independent of city weather.
  const chrome=keep(new T.MeshBasicMaterial({color:G.C(0xff2414),toneMapped:false}));

@@ -491,3 +491,21 @@ body.cruising.cockpit #driveHud{padding-inline:5px;font-variant-numeric:tabular-
  #circuit #rxGuide{top:16dvh;left:50%}
  #home .today{width:43vw}
 }
+/* Free-drive vehicle inspection uses the live game renderer behind the dialog. */
+body.drive-look #hud{visibility:hidden}
+#drivePanel.dv-look[open]{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;max-width:none;max-height:none;width:100%;height:100dvh;box-sizing:border-box;margin:0;padding:max(10px,var(--st)) max(15px,var(--sr)) max(10px,var(--sb)) max(15px,var(--sl));border:0;border-radius:0;background:none;box-shadow:none;outline:none;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#drivePanel.dv-look::backdrop{background:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+#dvOrbit{position:absolute;inset:0;touch-action:none;cursor:grab}
+#dvOrbit:active{cursor:grabbing}
+.dv-look :is(.look-tools,.look-lens){position:relative;display:flex;align-items:center;gap:6px;color:white;font:750 clamp(12px,1.4vw,20px) var(--txt);text-shadow:0 2px 6px #000;pointer-events:none}
+.dv-look .look-tools{justify-content:space-between}
+.dv-look .look-lens{align-self:center;background:#09111cd9;border-radius:9px;padding:4px}
+.dv-look :is(button,label){pointer-events:auto}
+.dv-look button{font:inherit;color:white;background:var(--glass);border:1px solid #eef5ff55;border-radius:6px;padding:0 13px;min-height:42px;min-width:44px;cursor:pointer}
+.dv-look .look-lens button{background:#ffffff0e}
+.dv-look button:active{background:var(--signal)}
+.dv-look :is(label,small){display:flex;gap:6px;padding:0 8px}
+.dv-look input{width:17vw;accent-color:var(--signal)}
+.dv-look.clean :is(.look-tools,.look-lens){display:none}
+#drivePanel #dvLook{white-space:nowrap}
+@media(max-width:740px){.dv-look small{display:none}#drivePanel #dvLook{font-size:13px;padding-inline:9px}}
