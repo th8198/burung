@@ -17,7 +17,8 @@ const paints = [
   { name: '夕焼け', hex: 0xff652e, cost: 100 }, { name: '藤色', hex: 0x9478ee, cost: 120 },
   ...G.tour.rewards.map(([name,hex],i)=>({name,hex,cost:0,trophy:i+1})),
   ...G.tour.clubs.map(c=>({name:c.paint,hex:c.hex,cost:0,club:c.index})),
-  {name:'星空',hex:0x3f4895,cost:0,atlas:true}
+  {name:'星空',hex:0x3f4895,cost:0,atlas:true},
+  ...['潮騒','琥珀','ネオン'].map((name,venue)=>({name,venue,cost:0,hex:[0x26ecd3,0xff9728,0xe399ff][venue]}))
 ];
 const rims = [
   { name: 'シルバー', hex: 0xd4d8dc, cost: 0 }, { name: 'ブロンズ', hex: 0xd69451, cost: 120 },
@@ -294,6 +295,7 @@ function map(d) {
 function requirement(part,d){
   if(part.trophy && !d.best[rounds.filter(r=>r.chapter===part.trophy).at(-1).key])return '第'+part.trophy+'章クリアで開放';
   if(part.club!=null && d.clubs?.[part.club]!==3)return 'CLUB '+no(part.club)+' 完走で開放';
+  if(part.venue!=null && ![0,1,2].every(j=>d.circuits?.[part.venue*3+j]?.medal))return 'サーキット '+(part.venue+1)+' の3種目クリア';
   if(part.atlas && (d.atlas?.length||0)<12)return 'ドライブで12エリアを発見';
 }
 function choices(list, key, d, from=0,to=list.length) {
@@ -366,13 +368,13 @@ function garage(d) {
     <div class="cr-parts"><span>ホイール・内装 <small>${rims[tune.rim].name}</small></span>${choices(rims,'rim',d)}</div></div>
     <div class="kitBody" ${tab==='prizes'?'':'hidden'}>
     <div class="cr-parts"><span>CLUB</span>${choices(paints,'paint',d,11,18)}</div>
-    <div class="cr-parts"><span>街巡り　${Math.min(12,d.atlas?.length||0)} / 12</span>${choices(paints,'paint',d,18)}</div>
-    <small>${paints[tune.paint].name}　／　各クラブ完走で1色。12エリアで星空。</small></div>
+    <div class="cr-parts"><span>街巡り・レース</span>${choices(paints,'paint',d,18)}</div>
+    <small>${paints[tune.paint].name}　／　街巡り ${Math.min(12,d.atlas?.length||0)}/12　各コース3種目で1色。</small></div>
     <div class="kitBody" ${tab==='kit'?'':'hidden'}>${tuning(d)}</div>
     <div class="kitBody" ${loan?'':'hidden'}><b>練習用カラー</b><div class="cr-parts">${carSpec.colors.map((v,i)=>`<button data-loan="${i}" aria-label="カラー ${i+1}" aria-pressed="${paintIndex===i}"><i style="background:#${v.toString(16).padStart(6,'0')}"></i></button>`).join('')}</div><small>教習・検定は全車種無料。標準の性能で走ります。</small>
       <button class="cr-go" id="useLoan">練習車に設定　→</button></div>
     <div ${loan?'hidden':''}>
-      <small>${tab==='kit'?'車種別・ドライブ専用。下位レベルを含む価格。':'外装パーツは全車共通。'}${total && price?'　車両 '+money(price)+' ＋ パーツ '+money(total-price):''}</small>
+      <small>${tab==='kit'?'車種別・ドライブとサーキット用。下位レベルを含む価格。':'外装パーツは全車共通。'}${total && price?'　車両 '+money(price)+' ＋ パーツ '+money(total-price):''}</small>
       <div class="cr-actions"><button class="cr-go" id="crEquip" ${left>0||busy?'disabled':''}></button>
       ${canBuy?'<button id="crCash"></button>':''}${confirming?'<button id="crCancel">取消</button>':''}</div>
       <button id="crDrive" ${owns(d,car)?'':'hidden'} ${busy||!same?'disabled':''}>愛車でドライブ　→</button>
@@ -440,6 +442,8 @@ function commit(d,e){
 }
 G.career = { start,startClub,rounds,
   rewardDrive:e=>commit(read(),e),
+  circuitRecords:()=>read().circuits||{},
+  circuitFinish:(a,car)=>commit(read(),{kind:'circuit',id:a.id,medal:a.medal,score:a.score,trace:a.trace,splits:a.splits,car}),
   mileage(car){
     const d=read(),mission=G.tour.mission();
     return {...mission,atlas:d.atlas?.length||0,...G.tour.daily(d,mission.day),carMeters:d.odometer?.[car]||0};

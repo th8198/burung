@@ -96,6 +96,7 @@ function replay(r){
   return Math.round(r.pay/5);
 }
 function apply(d,e){
+  if(e.kind==='circuit')return G.rallyModel.apply(d,e);
   if(e.kind==='club'){
     const c=clubState(d,e.index);
     if(!c || c.count!==e.leg || c.round!==e.round || c.count>=3)return {gain:0,duplicate:true};

@@ -322,3 +322,46 @@
  #career .tour-route b{font-size:1.15em}
  #career #crInventory{grid-template-columns:repeat(7,minmax(0,1fr))}
 }
+
+/* Circuit mode uses the world canvas and its own landscape controls. */
+@media(orientation:landscape){#start .quick{grid-template-columns:repeat(7,minmax(0,1fr))}}
+#circuit{--rim:max(4vw,var(--sl),var(--sr));position:fixed;inset:0;box-sizing:border-box;width:100vw;height:100dvh;max-width:none;max-height:none;overflow:hidden;margin:0;border:0;padding:0 var(--rim);background:linear-gradient(118deg,#0a203b,#0e1833);color:#fff;font:750 clamp(12px,3.4dvh,24px) var(--txt);touch-action:none;user-select:none;-webkit-user-select:none}
+#circuit[open]{display:flex;flex-direction:column;justify-content:space-evenly}
+#circuit::backdrop{background:transparent}
+#circuit button{font:inherit;background:#1a3657;color:#e4f4ff;border:1px solid #88baff4d;border-radius:1.6dvh;padding:.5em 1em;min-height:10dvh;cursor:pointer;touch-action:none}
+#circuit button:active{filter:brightness(1.45)}
+#circuit button[hidden]{display:none}
+#circuit header,#circuit footer,#circuit .rx-tabs,#circuit .rx-deck,#circuit .rx-list button,#circuit .rx-status,#circuit .rx-pad{display:flex;align-items:center;gap:1.3vw}
+#circuit header span,#circuit em,#circuit strong,#circuit small{color:var(--accent)}
+#circuit header span,#circuit footer button,#circuit .rx-list small,#circuit .rx-status canvas,#circuit [data-action=brake]{margin-left:auto}
+#circuit .rx-tabs button{flex:1}
+#circuit button[aria-pressed=true]{background:#123c52;border-color:var(--accent);color:var(--accent)}
+#circuit .rx-deck{height:52dvh;align-items:stretch}
+#circuit article{flex:1;position:relative;display:grid;place-items:center;border-radius:2dvh;background:linear-gradient(#89bbff11 1px,transparent 1px),linear-gradient(90deg,#89bbff11 1px,transparent 1px),#091429;background-size:5dvh 5dvh}
+#circuit article canvas{position:absolute;width:100%;height:80%;object-fit:contain;filter:drop-shadow(0 0 8px #23ffec55)}
+#circuit article strong,#circuit article small{position:absolute;left:1.2vw;letter-spacing:.12em;font:900 3.6dvh var(--num)}
+#circuit article strong{top:1.4dvh}#circuit article small{bottom:1.4dvh;color:white;font-size:3dvh}
+#circuit .rx-list{flex:1.2;display:flex;flex-direction:column;justify-content:space-between}
+#circuit .rx-list button{min-height:10dvh}
+#circuit p{margin:0;color:#d5e2f6;line-height:1.5;font-size:clamp(10px,3.05dvh,22px)}
+#circuit .rx-go,#circuit [data-action=gas]{background:linear-gradient(#ffe26d,#ffb620);color:#122445;border:0;font-weight:950}
+#circuit footer button{width:30%;font-size:4dvh}
+#circuit[data-state=run]{background:transparent;justify-content:space-between;padding-block:max(2dvh,var(--st)) max(4dvh,var(--sb));text-shadow:0 2px 5px #03132c;line-height:1.15}
+#circuit .rx-status{align-items:start}
+#circuit .rx-status>* ,#rxGuide,#rxTip{padding:1.5dvh 1.4vw;border-radius:1.6dvh;background:#07182ddd;box-sizing:border-box}
+#circuit .rx-status b{font:900 4.5dvh var(--num)}
+#circuit .rx-status canvas{width:18vw;height:22dvh;padding:0;object-fit:contain}
+#rxGuide,#rxTip{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
+#rxGuide{top:15dvh;color:#fff392;font-size:4.5dvh}
+#rxTip{bottom:max(4dvh,var(--sb));font-size:3.1dvh}
+#circuit .rx-pad button{width:min(12vw,22dvh);height:19dvh;font-size:4dvh;border:2px solid #ffffff97;background:#0d2045c9;color:white;border-radius:4dvh}
+#circuit .rx-pad [data-action=brake]{font-size:3dvh;background:#c8384ccc}
+#circuit .rx-pad [data-action=gas]{background:#ffcd2aef;color:#10203b}
+#circuit .rx-progress{position:absolute;left:0;bottom:0;background:#16213a;width:100vw;height:1.3dvh}
+#circuit .rx-progress i{display:block;height:100%;background:var(--accent)}
+#circuit[data-state=overlay]{background:#020d21aa;align-items:center}
+#circuit .rx-card{padding:5dvh 5vw;background:#0d2243f7;border:1px solid #92dbff77;border-radius:3dvh;text-align:center;display:grid;gap:3dvh}
+#circuit .rx-splits{display:flex;gap:1.2vw;color:var(--accent);font:800 3dvh var(--num)}
+#circuit .rx-splits span{background:#07182e;padding:1.6dvh .9vw;border-radius:6px}
+#circuit .rx-card strong{font:900 7dvh var(--num)}
+@media(max-width:700px){#start .quick button{font-size:11px}#circuit button{padding-inline:1.3vw}#circuit footer span{font-size:10px}}

@@ -113,6 +113,12 @@ function spawnOne(n, near) {
   const P = G.player, fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
   const spot = randomLane((p, ln) => {
     const d = hyp(p.x - P.x, p.z - P.z);
+    // Scene setup precedes traffic spawning. Keep the bicycle turn and exit clear at departure.
+    const m=G.mode?.s;
+    if(near && m?.opts?.club!=null && m.st.scene==='bike' && m.sc?.turn){
+      const exit=m.sc.turn.to.pts[0];
+      if(hyp(p.x-exit[0],p.z-exit[1])<190)return false;
+    }
     if (near ? (d < 40 || d > 380) : (d < 220 || d > 430)) return false;
     if (!near && ((p.x - P.x) * fx + (p.z - P.z) * fz) / d > 0.35 && d < 330) return false;   // pop in out of sight
     return !npcs.some(o => o !== n && hyp(o.x - p.x, o.z - p.z) < 16);

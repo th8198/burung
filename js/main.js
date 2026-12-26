@@ -630,7 +630,14 @@ function rules(dt) {
     }
   }
   for (const p of G.peds) {
-    const dx = p.x - P.x, dz = p.z - P.z; if (Math.abs(dx) > 9 || Math.abs(dz) > 9) continue;
+    const dx = p.x - P.x, dz = p.z - P.z;
+    if(m?.opts?.chapter && P.v>1 && (p.crossing||p.onRoad) && G.time>=(m.walkerCue||0)){
+      const ahead=dx*fx+dz*fz,lateral=Math.abs(dx*fz-dz*fx);
+      if(ahead>P.len/2 && ahead<Math.min(32,6+P.v*2.6) && lateral<3.5){
+        G.toast('歩行者に注意　減速して安全確認');G.sfx('tick');m.walkerCue=G.time+6;
+      }
+    }
+    if (Math.abs(dx) > 9 || Math.abs(dz) > 9) continue;
     const al = dx * fx + dz * fz, la = dx * fz - dz * fx;
     if (Math.abs(al) < P.len / 2 + 0.3 && Math.abs(la) < P.W / 2 + 0.25 && Math.abs(P.v) > 0.3) {
       // the car's leading end reaching someone is 人身事故, and so is the inner side sweeping over someone standing
@@ -1113,7 +1120,7 @@ function createEngine() {
   };
   const exhaust = tone([0,.86,.80,.46,.29,.34,.2,.14,.17,.09,.05,.04,.02], low);
   const induction = tone([0,.18,.12,.48,.64,.33,.21,.38,.19,.12,.08,.11,.07,.04], intake);
-  return t => {
+  return (t,P=G.player,active=running) => {
     const sport = P.id === 'roadster', hybrid = P.id === 'prius';
     const triple = P.id === 'nbox' || P.id === 'jimny' || P.id === 'yaris' || P.id === 'sienta';
     const load = Math.max(0,Math.min(1,P.thr)), revs = Math.min(1,P.rpm/5400);
@@ -1124,7 +1131,7 @@ function createEngine() {
     intake.gain.setTargetAtTime(.09 + load*(sport ? .78 : .47) + revs*.16,t,.085);
     low.frequency.setTargetAtTime(195 + revs*(sport ? 1160 : 790) + load*325,t,.068);
     const gain = (.048 + .068*load + .027*revs) * (hybrid ? .59 : sport ? 1.12 : 1);
-    gate.gain.setTargetAtTime(running && !P.engineOff ? gain : 0,t,.06);
+    gate.gain.setTargetAtTime(active && !P.engineOff ? gain : 0,t,.06);
   };
 }
 function initAudio() {
@@ -1167,6 +1174,13 @@ function tyreSurface() {
   return out;
 }
 G.tyreSurface = tyreSurface;   // (dev checks)
+G.circuitAudio=(car,speed=0,gas=false)=>{
+  if(car&&(!ac||ac.state==='suspended'))initAudio();
+  if(!ac)return;
+  master.gain.setTargetAtTime(G.muted?0:SET.volume,ac.currentTime,.04);
+  const gear=speed<12?1:speed<22?1.75:2.6;
+  engine(ac.currentTime,{id:car,rpm:850+speed*320/gear,thr:Number(gas)},!!car);
+};
 function audio(dt) {
   if (!ac) return;
   master.gain.setTargetAtTime(G.muted ? 0 : SET.volume, ac.currentTime, 0.05);
@@ -1232,7 +1246,7 @@ const tp = G.touchPed = { thr: null, brk: null }, pedBtns = [];
 const letGo = G.letGo = () => { for (const k in keys) keys[k] = false; for (const b of pedBtns) b.release(); G.touchSteer = null; if (G.cancelGearDrag) G.cancelGearDrag(); };
 addEventListener('blur', letGo);
 // leaving the page (another app, a call, the screen off) pauses the drive and lets go of every pedal
-const away = () => { letGo(); if (running) pause(); if (ac && ac.state === 'running') ac.suspend().catch(() => {}); };
+const away = () => { G.rally.pause(); letGo(); if (running) pause(); if (ac && ac.state === 'running') ac.suspend().catch(() => {}); };
 G.platform.onPause(away);   // (web: the page hidden or left)
 // the touch steering wheel: turned by the finger, three quarters of a turn to full lock; let go, it stays where it
 // is (and comes back by itself as the car rolls, like a real wheel)
@@ -1398,6 +1412,7 @@ function pause() {
 // nothing to go back to: their buttons start the next one)
 function back() {
   if (rot.open) return;
+  if(G.rally.active())return G.rally.back();
   if (G.drive.active()) return G.drive.back();
   if (G.career.active()) return G.career.close();
   if ((G.replay && G.replay.on) || !$('adBox').hidden || !destDlg.hidden) return;   // (the replay has its own; an ad plays to its end; where to drive waits for a choice)
@@ -1539,6 +1554,7 @@ const portrait = () => {
   if (innerHeight <= innerWidth || G.dev) { if (rot.open) rot.close(); return; }
   // (a phone or tablet is turned; a PC's window is made wider)
   rot.querySelector('strong').textContent = G.mobile ? '画面を横向きにしてください' : 'ウィンドウを横長にしてください';
+  G.rally.pause();
   if (running) pause();
   if (!rot.open) rot.showModal();
 };
@@ -1737,6 +1753,7 @@ function loop(now) {
   const cap = +SET.fpsCap || 0; if (cap && now - capT < 1000 / cap - 1.5) return; capT = now;
   const real = Math.min(0.25, (now - last) / 1000), dt = Math.min(0.05, real); last = now;   // (a longer gap: the tab was away)
   fpsT += real; fpsN++; if (fpsT > 1) { G.fps = Math.round(fpsN / fpsT); fpsT = 0; fpsN = 0; }
+  if(G.rally.active()){G.rally.frame(real);return;}
   G.pollPad(dt, togglePause);
   const prof = G.profile();
   if (running) {

@@ -978,6 +978,9 @@ button.go:enabled:active,#career button:enabled:active,#drivePanel button:active
         <path fill="#fff" stroke="#ee9720" stroke-width="1.6" d="m32 11 3 6 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1Z"/>
         <path fill="#fb753d" d="M20 44h24l2 8H18Z"/><path stroke="#fff7ad" d="M18 9h6M28 48h8"/>
       </svg><b>チャレンジ</b><small id="hRounds">0/40</small></button>
+      <button id="circuitOpen"><svg viewBox="0 0 64 56" aria-hidden="true">
+        <path fill="#35ead5" d="M13 50 20 5h37l-5 31H21l-2 14z"/><path fill="#fff" d="M24 9h28l-4 23H20Z"/><path stroke="none" fill="#152746" d="M24 9h9l-2 11h-9zm9 11h9l-2 12h-9zm10-11h9l-2 11h-9z"/>
+      </svg><b>サーキット</b></button>
       <button id="crGarage"><svg viewBox="0 0 64 56" aria-hidden="true">
         <path fill="#fff1d8" d="M7 22 32 6l25 16v28H7Z"/><path fill="#ff794e" d="M3 19 32 3l29 16-3 7L32 12 6 26Z"/>
         <path fill="#48567c" d="M14 25h36v25H14Z"/><path fill="#50dfea" d="m15 39 4-8q1-3 5-3h16q4 0 5 3l4 8v11H15Z"/>
@@ -1127,10 +1130,13 @@ button.go:enabled:active,#career button:enabled:active,#drivePanel button:active
 <script src="js/shop.js"></script>
 <script src="js/replay.js"></script>
 <script src="js/exam.js"></script>
+<script src="js/rally-model.js"></script>
+<script src="js/rally-view.js"></script>
 <script src="js/tour.js"></script>
 <script src="js/career.js"></script>
 <script src="js/drive.js"></script>
 <script src="js/hub.js"></script>
+<script src="js/rally.js"></script>
 <script src="js/main.js"></script>
 <script>if (location.protocol === 'file:') { document.documentElement.classList.add('no-photos'); document.getElementById('fileNote').textContent = G.L('지금은 파일로 열어서 사진 텍스처 대신 그린 텍스처를 써요. VS Code의 Live Server로 열면 실사 텍스처가 나와요.', 'いまはファイルとして開いているので、写真のかわりに描いたテクスチャを使っています。VS CodeのLive Serverで開くと写真のテクスチャになります。'); }</script>
 <!-- a start that did not come up (a file not loaded, no connection on the first visit): what happened, with a code
