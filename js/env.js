@@ -150,7 +150,17 @@ const WIN = {
 for (const k of ['house', 'apt', 'office', 'house2', 'office2']) {
   const m = G.mats[k]; if (!m) continue;
   m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  { float h = fract(sin(dot(floor(vUv), vec2(12.9898, 78.233))) * 43758.5453); totalEmissiveRadiance *= step(0.3, h) * (0.6 + 0.55 * fract(h * 13.7)); }`); };
+  #ifdef USE_EMISSIVEMAP
+  // Reuse the illuminated windows' mask to shade the actual panes by day.
+  { float h = fract(sin(dot(floor(vUv), vec2(12.9898, 78.233))) * 43758.5453);
+    float pane = smoothstep(.03, .48, emissiveColor.r);
+    vec3 dir = inverseTransformDirection(normalize(vViewPosition), viewMatrix);
+    float skyline = smoothstep(-.085,.04,-dir.y+.047*sin(dir.x*17.+dir.z*29.));
+    vec3 reflection = mix(vec3(.029,.054,.095),vec3(.21,.32,.45),skyline);
+    diffuseColor.rgb = mix(diffuseColor.rgb, .19*diffuseColor.rgb+reflection*(.39+.36*h),pane);
+    roughnessFactor = mix(roughnessFactor, .17, pane);
+    totalEmissiveRadiance *= step(0.3, h) * (0.55 + 0.67 * fract(h * 13.7)); }
+  #endif`); };
 }
 // player's headlights: one pair per car. They are rebuilt only for a new car (a stage start used to add a pair
 // each time, so lamps piled up, burnt people out to white at night and stayed lit, unseen but drawn, by day).
@@ -174,7 +184,28 @@ const poolTex = G.tex(256, 256, (g, w, h) => {
   g.fillStyle = side; g.fillRect(0, 0, w, h);
 }, false);
 const poolMat = new T.MeshBasicMaterial({ map: poolTex, color: G.C(0xffe9c4), transparent: true, opacity: 0.3, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false });
+// One decal shared between cars. Split it into two streaks at the actual lamp spacing.
+const wake = new T.Mesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),new T.MeshBasicMaterial({
+  map:G.tex(128,128,(g,w,h)=>{
+    const pix=g.createImageData(w,h);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const t=y/h, dx=(Math.abs(x/w-.5)-.259)/(.046+t*.075);
+      const a=Math.exp(-dx*dx)*Math.pow(1-t,1.55)*Math.min(1,t*15);
+      const grain=.61+.26*Math.sin(y*1.65+x*.14)+.12*Math.cos(x*.31-y*2.57);
+      pix.data.set([255,52,32,255*a*grain],4*(x+y*w));
+    }
+    g.putImageData(pix,0,0);
+  },false),transparent:true,depthWrite:false,toneMapped:false,blending:T.AdditiveBlending
+}));
+wake.visible=false;wake.renderOrder=4;
 function headlights(on) {
+  wake.visible=on && env.weather==='rain' && !!G.car;
+  if(wake.visible){
+    const {s,lamps}=G.carModel;
+    wake.scale.set((lamps?.rear?.x||s.W*.34)/.259,1,3.4);
+    wake.position.set(0,.034,s.L*.5+1.52);
+    if(wake.parent!==G.car)G.car.add(wake);
+  }else wake.parent?.remove(wake);
   if (heads && headCar !== G.car) {
     for (const l of heads) { l.parent && l.parent.remove(l); l.target.parent && l.target.parent.remove(l.target); if (l.dispose) l.dispose(); }
     if (pool) { pool.parent && pool.parent.remove(pool); pool.geometry.dispose(); }
@@ -211,11 +242,11 @@ env.set = (time, weather) => {
   env.time = time; env.weather = weather; env.night = time === 'night';
   const wet = weather === 'rain', key = wet ? (env.night ? 'nightrain' : 'rain') : time;
   const P = {
-    day: { sun: 2.22, sunC: 0xffefd9, dir: G.sunDir, hemi: 0.73, hs: 0xc0dcff, hg: 0x726556, fog: 0xbbd2e6, near: 76, far: 940, exp: .94 },
-    dusk: { sun: 1.8, sunC: 0xffb27a, dir: duskDir, hemi: 0.58, hs: 0xe7d7e6, hg: 0x666074, fog: 0xc99a86, near: 180, far: 1100, exp: 1.05 },
+    day: { sun: 2.16, sunC: 0xffe7c6, dir: G.sunDir, hemi: 0.77, hs: 0xaaccff, hg: 0x77675e, fog: 0xc0d5ef, near: 60, far: 830, exp: .9 },
+    dusk: { sun: 1.96, sunC: 0xffae6d, dir: duskDir, hemi: 0.58, hs: 0xc5caff, hg: 0x705c72, fog: 0xe0aa94, near: 180, far: 1100, exp: 1.05 },
     night: { sun: 0.23, sunC: 0xaabdf4, dir: moonDir, hemi: 0.40, hs: 0x829bd1, hg: 0x514c59, fog: 0x192537, near: 40, far: 560, exp: 1.25 },
     rain: { sun: 0.75, sunC: 0xdde4ea, dir: G.sunDir, hemi: 0.95, hs: 0xc8d0d6, hg: 0x5c5c58, fog: 0x9aa3a8, near: 30, far: 520, exp: 1.05 },
-    nightrain: { sun: 0.095, sunC: 0x97aeda, dir: moonDir, hemi: 0.49, hs: 0x839fd0, hg: 0x535364, fog: 0x1a293b, near: 25, far: 380, exp: 1.3 }
+    nightrain: { sun: 0.095, sunC: 0x97aeda, dir: moonDir, hemi: 0.54, hs: 0x80aeef, hg: 0x525170, fog: 0x233853, near: 25, far: 380, exp: 1.3 }
   }[key];
   const prof = G.profile();
   (G.glassLight ||= {value:1}).value=env.night ? .09 : wet ? .44 : time==='dusk' ? .58 : 1;
@@ -233,11 +264,11 @@ env.set = (time, weather) => {
   pools.material.opacity = dark ? (wet ? 0.5 : 0.36) : 0; pools.visible = dark;
   lampHead.material.color.copy(G.C(dark ? 0xfff0c8 : 0x8d8f90)); lampHead.material.toneMapped = !dark;
   const M = G.carMat; M.head.emissive.copy(G.C(dark ? 0xfff6e0 : 0x899aae)); M.head.emissiveIntensity = dark ? 1.6 : 1; M.tailOff.emissive.copy(G.C(dark ? 0x5a0a06 : 0x000000));
-  for (const k of ['house', 'apt', 'office', 'shop', 'house2', 'office2', 'shop2']) { const m = G.mats[k]; if (!m) continue; m.emissiveMap = dark ? WIN[k] : null; m.emissive.copy(G.C(dark ? 0xffffff : 0x000000)); m.emissiveIntensity = dark ? (k.startsWith('shop') ? 0.9 : 0.55) : 0; m.needsUpdate = true; }
+  for (const k of ['house', 'apt', 'office', 'shop', 'house2', 'office2', 'shop2']) { const m = G.mats[k]; if (!m) continue; m.emissiveMap = WIN[k]; m.emissive.copy(G.C(dark ? 0xffffff : 0x000000)); m.emissiveIntensity = dark ? (k.startsWith('shop') ? 0.9 : 0.55) : 0; m.needsUpdate = true; }
   headlights(dark || wet);
   // wet asphalt & sidewalks shine with patchy puddle variation; grip drops (and puddles lie along the kerbs, where
   // the water runs to on a flat street: built the first time it rains)
-  const road = G.mats.road; if (G.roadWet) G.roadWet.value = wet ? 1 : 0; road.roughness = wet ? 0.36 : 0.9; road.metalness = wet ? 0.08 : 0; road.envMapIntensity = wet ? 1.23 : 0.65; road.color.copy(G.C(wet ? 0xb1bec8 : 0xdfe4eb));
+  const road = G.mats.road; if (G.roadWet) G.roadWet.value = wet ? 1 : 0; road.roughness = wet ? 0.36 : 0.9; road.metalness = wet ? 0.08 : 0; road.envMapIntensity = wet ? (env.night ? 2.5 : 1.46) : 0.65; road.color.copy(G.C(wet ? 0xb1bec8 : 0xdfe4eb));
   if (G.mats.walk) { G.mats.walk.roughness = wet ? 0.32 : 0.88; G.mats.walk.envMapIntensity = wet ? 1.25 : 0.75; }
   rain.visible = wet; env.grip = wet ? 0.72 : 1;
   if (wet && !puddles) puddles = makePuddles(); if (puddles) puddles.visible = wet;
@@ -247,6 +278,7 @@ env.set = (time, weather) => {
 };
 let wipeT = 0;
 env.update = (dt, cam) => {
+  if(wake.visible)wake.material.opacity=(env.night?.78:.24)*(G.carModel.stop?.material===G.carMat.tailOn?1.65:1);
   if (env.weather === 'rain') {
     rain.position.set(Math.round(cam.position.x), 0, Math.round(cam.position.z));
     const a = rainG.attributes.position.array, fall = 14 * dt;

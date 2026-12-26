@@ -512,6 +512,37 @@ for (const e of net.edges) {
     for (let i = 1; i < row.length; i++) for (let s = row[i - 1] + 2.6; s < row[i] - 2.4; s = nextShrub(e, s, 13 + side)) { const [x, z] = at(e, s, u); shrub(x, z, 0.15); }
   }
 }
+// Short clumps near park edges. Stable per-location noise avoids consuming the
+// simulation RNG. No collider or shadow draw, and the mirror camera omits them.
+{
+  const tufts=[];
+  for(const {k,pts} of G.areaPolys){
+    if(!['pa','ce','gr','sb','fo'].includes(k)||tufts.length>=6000)continue;
+    for(let i=0;i<pts.length&&tufts.length<6000;i++){
+      const [x,z]=pts[i],[ex,ez]=pts[(i+1)%pts.length],dx=ex-x,dz=ez-z,L=Math.hypot(dx,dz);
+      for(let n=0;n<Math.min(65,L*.85)&&tufts.length<6000;n++){
+        const f=(n+vary(x,z,n))/Math.ceil(Math.min(65,L*.85)),r=.36+vary(z,x,n+2)*1.1;
+        const cx=x+dx*f,cz=z+dz*f;
+        let px=cx+dz*r/L,pz=cz-dx*r/L;
+        if(!G.inPoly(pts,px,pz)){px=2*cx-px;pz=2*cz-pz;if(!G.inPoly(pts,px,pz))continue;}
+        const loc=net.locate(px,pz);
+        if(loc.kind!=='off'||loc.e&&Math.abs(loc.u)<loc.e.W/2+1.05)continue;
+        tufts.push([px,pz,vary(px,pz,0),vary(px,pz,1)]);
+      }
+    }
+  }
+  const blades=[],tint=[];
+  for(let i=0;i<34;i++){
+    const x=vary(i,1,0)-.5,z=vary(i,2,0)*.42-.21,h=.058+vary(i,3,0)*.17;
+    blades.push(x-.027,0,z,x+.027,0,z,x+.13*x,h,z+.06);
+    tint.push(.06,.11,.023,.08,.13,.026,.36,.45,.12);
+  }
+  const patch=new T.BufferGeometry();
+  patch.setAttribute('position',new T.Float32BufferAttribute(blades,3));
+  patch.setAttribute('color',new T.Float32BufferAttribute(tint,3));patch.computeVertexNormals();
+  G.noMirror(inst(patch,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),tufts,
+    ([x,z,r,s])=>m4.compose(v3.set(x,-.015,z),q.setFromAxisAngle(up,r*PI),sc.set(.8+s,.65+s,.8+r)),false));
+}
 // park, forest and cemetery planting; graves in tidy rows
 const graves = [];
 const density = { fo: 55, pa: 160, ce: 140, gr: 500, sb: 120, sc: 900, pt: 0, sp: 400 };

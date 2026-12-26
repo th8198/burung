@@ -80,9 +80,9 @@ function follow(cam,s,dt) {
   const a = P.yaw - s.followYaw;
   const lag = Math.atan2(Math.sin(a), Math.cos(a)) * Math.exp(-dt * 6);
   s.followYaw = P.yaw - Math.max(-.32, Math.min(.32,lag));
-  const dist = P.len + 3.85 + Math.min(1.4, Math.abs(P.v)*.09);
-  cam.position.set(P.x + Math.sin(s.followYaw)*dist, G.carSpec.H+2.15, P.z + Math.cos(s.followYaw)*dist);
-  cam.lookAt(P.x - Math.sin(P.yaw)*5.5, .8, P.z - Math.cos(P.yaw)*5.5);
+  const dist = P.len + 3.4 + Math.min(1.4, Math.abs(P.v)*.09);
+  cam.position.set(P.x + Math.sin(s.followYaw)*dist, G.carSpec.H+1.35, P.z + Math.cos(s.followYaw)*dist);
+  cam.lookAt(P.x - Math.sin(P.yaw)*5.8, .53, P.z - Math.cos(P.yaw)*5.8);
 }
 function tick(s,dt) {
   if (s.finalizedAt) return;
@@ -106,7 +106,7 @@ function tick(s,dt) {
   }
 }
 function hud(s) {
-  const label = distance(s.meters) + '　◆ '+Math.min(4,s.stamps.size)+'/4'+(s.area&&!s.stamps.has(s.area)?' · '+Math.ceil(40-s.sectors.get(s.area))+'m':'') + '　·　' + views[P.view] + ' ↻';
+  const label = P.view===0 ? distance(s.meters)+'  ◆ '+Math.min(4,s.stamps.size)+'/4 ↻' : distance(s.meters) + '　◆ '+Math.min(4,s.stamps.size)+'/4'+(s.area&&!s.stamps.has(s.area)?' · '+Math.ceil(40-s.sectors.get(s.area))+'m':'') + '　·　' + views[P.view] + ' ↻';
   if ($('driveHud').textContent !== label) $('driveHud').textContent = label;
 }
 function snapshot(s) {

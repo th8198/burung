@@ -17,7 +17,7 @@ function open(num){
  a=M.create(id,car);
  const {track:t,type,index,marks,par}=a;
  const info=['1周 '+(par*1.8).toFixed(1)+'秒以内。接触は '+a.limit+'回まで（+2秒）。','緑の門を '+(marks.length-2)+' / '+marks.length+' 以上通過。ミスは +5秒。','全 '+marks.length+' か所のオレンジ帯で各1秒停止。'][type];
- dlg.dataset.state=page;dlg.style.setProperty('--accent',t.v.color);
+ dlg.dataset.state=page;dlg.style.setProperty('--accent',t.v.color);dlg.style.setProperty('--scene',index*50+'%');
  dlg.innerHTML=`<header><button id="rxExit" aria-label="ホームへ">←</button><b>CIRCUIT <em>／</em> 閉鎖コース</b><span>◆ ${Object.keys(records).length} / 9</span></header>
  <div class="rx-tabs">${M.venues.map((v,j)=>`<button data-v="${j}" aria-pressed="${j===index}">0${j+1}　${v.name}</button>`).join('')}</div>
  <section class="rx-deck"><article><strong>${t.v.tag}</strong><canvas width="540" height="350"></canvas><small>${t.L.toLocaleString()} m　／　${[0,1,2].filter(j=>records[3*index+j]).length}/3 限定色</small></article>
@@ -54,9 +54,9 @@ function race(continuing){
  G.circuitAudio(car.id);if(continuing===true)G.circuitAudio();
  if(!view)view=G.rallyView(a,car,pb);
  $('start').style.visibility='hidden';page='run';dlg.dataset.state='run';
- dlg.innerHTML=`<div class="rx-status"><button id="rxPause" aria-label="一時停止">Ⅱ</button><b id="rxSpeed"></b><span id="rxTime"></span><canvas width="220" height="156"></canvas></div>
+ dlg.innerHTML=`<div class="rx-status"><button id="rxPause" aria-label="一時停止">Ⅱ</button><div class="rx-meter"><b id="rxSpeed"></b> km/h<i></i></div><div class="rx-clock"><b id="rxTime"></b><span id="rxDist"></span></div><canvas width="220" height="156"></canvas></div>
  <div id="rxGuide"></div><div id="rxTip">アクセルで発進　／　← → 操舵　↑ 加速　↓ ブレーキ</div>
- <div class="rx-pad">${['◀','▶','BRAKE','GO'].map((s,i)=>`<button data-action="${['left','right','brake','gas'][i]}" aria-label="${['左','右','ブレーキ','アクセル'][i]}">${s}</button>`).join('')}</div>
+ <div class="rx-pad">${['‹','›','BRAKE','GAS'].map((s,i)=>`<button data-action="${['left','right','brake','gas'][i]}" aria-label="${['左','右','ブレーキ','アクセル'][i]}">${s}</button>`).join('')}</div>
  <div class="rx-progress"><i></i></div>`;
  for(const b of dlg.querySelectorAll('[data-action]')){
    b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);pressed.set(e.pointerId,b.dataset.action);};
@@ -68,8 +68,13 @@ function race(continuing){
 function hud(){
  const m=a.marks[a.next],d=m?m.s-a.s:Infinity;
  const split=a.splits.length-1,delta=pb&&split>=0?a.splits[split]-pb.splits[split]:null;
- $('rxSpeed').textContent=Math.round(a.v*3.6)+' km/h';
- $('rxTime').textContent=fmt(Math.round((a.t+a.penalty)*100))+'　'+Math.floor(a.s)+' / '+a.track.L+' m';
+ const speed=Math.round(a.v*3.6);
+ if($('rxSpeed').textContent!==String(speed)){
+   $('rxSpeed').textContent=speed;
+   $('rxSpeed').parentElement.style.setProperty('--pace',Math.min(100,speed/1.6)+'%');
+ }
+ $('rxTime').textContent=fmt(Math.round((a.t+a.penalty)*100));
+ $('rxDist').textContent=Math.floor(a.s)+' / '+a.track.L+' m';
  const look=a.track.at(a.s+Math.max(16,a.v*1.25)).bend;
  const guide=Math.abs(look)<.008?'直進':(look>0?'◀ 左':'右 ▶')+(Math.abs(look)>.032?'　急カーブ':'　カーブ');
  $('rxGuide').textContent=m&&d<90?(a.type===1?(m.x<0?'◀ 左ゲート':'右ゲート ▶')+' '+Math.ceil(d)+'m':

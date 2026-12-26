@@ -68,7 +68,8 @@ for (const k of ['ce', 'fa', 'ri', 'fo', 'sb', 'gr', 'pa', 'sc', 'sp', 'br', 'rw
     sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       vec3 tuft = texture2D(map, mat2(.183,.107,-.107,.183)*vUv).rgb;
       float clumps=smoothstep(.28,.58,tuft.g + .09*sin(vUv.x*.8+vUv.y));
-      diffuseColor.rgb *= mix(vec3(.48,.62,.63),vec3(1.06,1.,.80),clumps);
+      float bands = .5+.5*sin(vUv.x*3.8+vUv.y*2.7+tuft.g*.77);
+      diffuseColor.rgb *= mix(vec3(.35,.52,.62),vec3(.94,.94,.88),clumps)*(.88+.12*bands);
     `);
   };
   for (const m of G.chunked(areaGeo[k], mat, { order: ord })) m.renderOrder = ord;
@@ -79,7 +80,13 @@ for (const k of ['ce', 'fa', 'ri', 'fo', 'sb', 'gr', 'pa', 'sc', 'sp', 'br', 'rw
 const roadG = [], walkG = [], curbG = [];
 const AT = 6, WT = 2;   // asphalt / paving tile metres
 // (shade: [at u0, at u1], a darkening of the vertex colour from one side of the strip to the other)
-function ribbon(list, pts, u0, u1, y0, y1, tile, along, col, shade) {
+// Lane centre in metres. Junctions and kerbs use -1 so the longitudinal wear ends
+// at the crossing. One scalar per road vertex, shared by all weather variants.
+function laneCentre(g, metres) {
+  g.setAttribute('laneCentre', new T.BufferAttribute(new Float32Array(g.attributes.position.count).fill(metres), 1));
+  return g;
+}
+function ribbon(list, pts, u0, u1, y0, y1, tile, along, col, shade, centre = -1) {
   const L = G.polyOffset(pts, u0), Rr = G.polyOffset(pts, u1), cum = G.polyLen(pts), pos = [], uv = [], sh = [];
   for (let i = 1; i < pts.length; i++) {
     const a = L[i - 1], b = Rr[i - 1], c = L[i], d = Rr[i], va = cum[i - 1] / tile, vb = cum[i] / tile;
@@ -89,7 +96,7 @@ function ribbon(list, pts, u0, u1, y0, y1, tile, along, col, shade) {
   if (!pos.length) return;
   const g = G.soup(pos, uv, col);
   if (shade) { const c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * sh[i], c.getY(i) * sh[i], c.getZ(i) * sh[i]); }
-  list.push(g);
+  list.push(list === roadG ? laneCentre(g, centre) : g);
 }
 // the asphalt darkens a little towards a kerb or a gutter's lids (dirt and shade where the road meets them), and a
 // sidewalk towards the walls and hedges at its back: thin bands, under the markings, in the surfaces' own colours
@@ -100,7 +107,7 @@ function roadStrip(e) {
   const inL = cut[0] === null ? e.W / 2 : e.W / 2 - cut[0] - BAND, inR = cut[1] === null ? -e.W / 2 : -(e.W / 2 - cut[1] - BAND);
   if (inL - inR < 1) { ribbon(roadG, e.mid, e.W / 2, -e.W / 2, 0, 0, AT, true); return; }
   if (cut[0] !== null) { if (cut[0]) ribbon(roadG, e.mid, e.W / 2, e.W / 2 - cut[0], 0, 0, AT, true, undefined, [EDGE, EDGE]); ribbon(roadG, e.mid, e.W / 2 - cut[0], inL, 0, 0, AT, true, undefined, [EDGE, 1]); }
-  ribbon(roadG, e.mid, inL, inR, 0, 0, AT, true);
+  ribbon(roadG, e.mid, inL, inR, 0, 0, AT, true, undefined, undefined, e.W < 5.3 ? 0 : Math.min(e.W / 4, 1.78));
   if (cut[1] !== null) { ribbon(roadG, e.mid, inR, -(e.W / 2 - cut[1]), 0, 0, AT, true, undefined, [1, EDGE]); if (cut[1]) ribbon(roadG, e.mid, -(e.W / 2 - cut[1]), -e.W / 2, 0, 0, AT, true, undefined, [EDGE, EDGE]); }
 }
 // vertical kerb face between two offsets; faces away from the side given by 'outSign'
@@ -130,7 +137,7 @@ for (const e of net.edges) {
 }
 for (const J of net.juncs) {
   if (!J.poly) continue;
-  const g = polyGeo(J.poly, 0, AT); if (g) roadG.push(g);
+  const g = polyGeo(J.poly, 0, AT); if (g) roadG.push(laneCentre(g, -1));
   // corner sidewalks follow the curb curve between neighbouring ends
   for (const c of J.corners) {
     const o = c.from, w = c.to;
@@ -182,7 +189,8 @@ G.chunked(roadG, G.mats.road = G.std(0xffffff, { map: X.asphalt, bumpMap: X.asph
 G.roadWet = { value: 0 };
 G.mats.road.onBeforeCompile = sh => {
   sh.uniforms.uWet = G.roadWet;
-  sh.fragmentShader = 'uniform float uWet;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  sh.vertexShader = 'attribute float laneCentre; varying float vLane;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLane = laneCentre;');
+  sh.fragmentShader = 'uniform float uWet; varying float vLane;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   { vec2 q = vUv * 0.35, i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
     vec4 h = fract(sin(vec4(dot(i, vec2(12.9898, 78.233)), dot(i + vec2(1.0, 0.0), vec2(12.9898, 78.233)), dot(i + vec2(0.0, 1.0), vec2(12.9898, 78.233)), dot(i + vec2(1.0, 1.0), vec2(12.9898, 78.233)))) * 43758.5453);
     float patchN = mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y), edge = 1.0 - smoothstep(0.7, 0.98, vColor.r);
@@ -193,8 +201,10 @@ G.mats.road.onBeforeCompile = sh => {
     diffuseColor.rgb *= mix(vec3(.56,.60,.66),vec3(.99,1.,1.03),wear)
       * (1. - .23 * edge) * clamp(1.+(aggregate-.40)*.68,.82,1.19);
     float water = uWet * max(edge, 1. - smoothstep(.28,.65,wear));
-    diffuseColor.rgb *= 1.-.35*water;
-    roughnessFactor = clamp(roughnessFactor * (.87 + .26 * wear) * (1. - .62*water), .12, 1.0); }`);
+    float ruts = abs(abs(abs(vUv.x*6.) - vLane + (grain-.45)*.19) - .72);
+    float tracks = step(0., vLane) * (1.-smoothstep(.044,.30,ruts)) * (.56+.44*wear);
+    diffuseColor.rgb *= vec3(.86,.895,.93)*(1.-.43*water-.16*tracks);
+    roughnessFactor = clamp(roughnessFactor * (.87 + .26 * wear - .18*tracks) * (1. - .62*water), .095, 1.0); }`);
 };
 G.chunked(walkG, G.mats.walk = G.std(0xffffff, { map: X.walk, bumpMap: X.walk.bump, bumpScale: 0.02, vertexColors: true, roughness: 0.88 }));
 G.chunked(medG, G.std(0xc8d8b0, { map: X.grass, vertexColors: true, roughness: 0.95 }));

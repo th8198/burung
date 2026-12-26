@@ -41,7 +41,7 @@
 <link rel="canonical" href="https://th8198.github.io/burung/">
 <meta name="claude:search" content="A Japanese driving practice game on the real streets of Fuchu, Tokyo, built from OpenStreetMap: back-in parking at a supermarket, driving to real places by day, at dusk, at night and in the rain, the driving-school course lessons in 第一段階 order (start and stop, turns, signals, crosswalk, level crossing, S-curve, crank) and the 第二段階 road lessons (driving on the road, lane changes, signalised right turns, crosswalks, stopping at the kerb, 方向変換, 縦列駐車, hazard prediction with stop-and-ask questions, finding your own way), each with a demo drive and replays; the exams scored like the police test standard, from getting in to getting out, with an examiner, a score sheet and the assist brake: 修了検定, 卒業検定 (4.5 km on the road with a stretch of 自主経路設定, then a bay on the course), the 本免 test at the test centre, and the 外免切替 skill check with its crosswalk task; and a road-sign book (標識図鑑) filled as signs are seen, with true-or-false questions. Japanese, with spoken directions. Made-up car names and looks by default, sized like common Japanese cars. Also called a paper driver trainer, ペーパードライバー練習 or 教習所 game.">
 <meta name="theme-color" content="#102e59">
-<link rel="preload" as="image" href="textures/fuchu-spring.jpg">
+<link rel="preload" as="image" href="textures/redline.webp">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -618,7 +618,7 @@ body.cruising #status,body.cruising #hint,body.cruising #sub,body.cruising #stop
   overflow:hidden;isolation:isolate;color:white
 }
 .skyline,.petals{position:absolute;inset:0;pointer-events:none;z-index:-1}
-.skyline{z-index:-2;bottom:calc(var(--dock)*.56);background:url('textures/fuchu-spring.jpg') 40% 78%/cover;mask-image:linear-gradient(#000 84%,transparent)}
+.skyline{z-index:-2;bottom:calc(var(--dock)*.56);background:url('textures/redline.webp') 40% 78%/cover;mask-image:linear-gradient(#000 84%,transparent)}
 #home:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#051734 0%,#0b2446ee calc(var(--dock)*.56),transparent calc(var(--dock)*1.25)),linear-gradient(90deg,#0923556b,transparent 44%),linear-gradient(#07357633,transparent 22%);pointer-events:none}
 #home button{font-family:var(--txt);color:white;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .15s,filter .15s}
 #home button:focus-visible{outline:3px solid #fff;outline-offset:3px}
@@ -717,7 +717,7 @@ body.cruising #status,body.cruising #hint,body.cruising #sub,body.cruising #stop
 }
 /* Shared surfaces and controls for the course, studio, drive and results */
 :root{--navy:#102c56;--sea:#1761bc;--mist:#eaf2ff;--rim:#c3d6ed;--sun:linear-gradient(165deg,#ffe977,#ffc323 80%);--ocean:linear-gradient(128deg,#194b91,#102649)}
-#start:not(.home){background:linear-gradient(#0d254a99,#081e3cdb),url('textures/fuchu-spring.jpg') center/cover;align-items:safe center}
+#start:not(.home){background:linear-gradient(#0d254a99,#081e3cdb),url('textures/redline.webp') center/cover;align-items:safe center}
 .card,.rcard,.lcard,.qcard,#career,#drivePanel{color:var(--navy);background:linear-gradient(155deg,#fafcff,#e5effd);border:1px solid #ffffffba;box-shadow:0 16px 56px #03183355,0 4px 0 #9eb8d7;scrollbar-width:thin}
 #career,#drivePanel{color-scheme:light;--deep:var(--navy);--leaf:#1759ae;--gold:#ffda49}
 #career::backdrop,#drivePanel::backdrop{background:#07193499;backdrop-filter:blur(9px)}
@@ -734,7 +734,7 @@ button.go:enabled:active,#career button:enabled:active,#drivePanel button:active
 #career .cr-head button[aria-pressed=true]{color:#122e54;background:var(--sun)}
 #career #crClose,#dvClose{background:#ffffff1a;color:white;border:1px solid #ffffff66;border-radius:50%;width:40px;min-width:40px;padding:0}
 #crFunds{color:#ffde60;background:#051e48;border:1px solid #4c6890}
-.cr-hero,.hero-art{background:linear-gradient(90deg,#072351eb,#193e7180 44%,transparent 82%),url('textures/fuchu-spring.jpg') center 56%/cover}
+.cr-hero,.hero-art{background:linear-gradient(90deg,#072351eb,#193e7180 44%,transparent 82%),url('textures/redline.webp') center 56%/cover}
 .cr-hero h2{letter-spacing:.03em;text-shadow:0 2px 6px #0c264e}
 .cr-hero small,.dv-hero small{letter-spacing:.15em}
 .cr-track:before{background:#adbfd8;border-top:2px dashed #ffffff99;border-bottom:2px solid #adc4e1}
@@ -762,7 +762,7 @@ button.go:enabled:active,#career button:enabled:active,#drivePanel button:active
 #crNotice:not(:empty){background:#163967;color:white}
 .dv-hero{position:relative;isolation:isolate;background:linear-gradient(100deg,#112e58,#2369ab);overflow:hidden}
 .dv-hero:before,.dv-hero:after{content:'';position:absolute;inset:0;z-index:-1}
-.dv-hero:before{background:url('textures/fuchu-spring.jpg') 50% 55%/cover;transition:filter .25s}
+.dv-hero:before{background:url('textures/redline.webp') 50% 55%/cover;transition:filter .25s}
 .dv-hero:after{background:linear-gradient(90deg,#082651f7,#102e58d6 40%,#0d2e5111 78%)}
 .dv-hero[data-sky^=dusk]:before{filter:sepia(.65) saturate(2.2) hue-rotate(331deg) brightness(.85)}
 .dv-hero[data-sky^=night]:before{filter:grayscale(.7) brightness(.7);mix-blend-mode:luminosity;opacity:.66}
@@ -938,7 +938,17 @@ button.go:enabled:active,#career button:enabled:active,#drivePanel button:active
   <div id="touch">
     <button class="tzone" id="zL" data-k="KeyZ" aria-label="左を確認" data-ko-label="왼쪽 확인">◀</button>
     <button class="tzone" id="zR" data-k="KeyC" aria-label="右を確認" data-ko-label="오른쪽 확인">▶</button>
-    <div id="twheel" data-k="Steer" role="slider" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-label="ハンドル（指で回します）" data-ko-label="핸들 (손가락으로 돌려요)"><svg viewBox="-50 -50 100 100" aria-hidden="true"><g id="twg"><circle r="42" fill="none" stroke="#e6e8eb" stroke-width="9"/><path d="M-38 6 L-11 9 M38 6 L11 9 M0 15 L0 38" stroke="#e6e8eb" stroke-width="8" stroke-linecap="round"/><circle r="13" fill="#262b31" stroke="#e6e8eb" stroke-width="3"/><circle cy="-42" r="5" fill="#ffd400"/></g></svg></div>
+    <div id="twheel" data-k="Steer" role="slider" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-label="ハンドル（指で回します）" data-ko-label="핸들 (손가락으로 돌려요)"><svg viewBox="-50 -50 100 100" aria-hidden="true"><defs>
+      <linearGradient id="alcantara" x2="0" y2="1"><stop stop-color="#545a65"/><stop offset=".35" stop-color="#191e25"/><stop offset="1" stop-color="#0b0e15"/></linearGradient>
+      <linearGradient id="titanium" x2=".3" y2="1"><stop stop-color="#f6f8ff"/><stop offset="1" stop-color="#808895"/></linearGradient>
+    </defs>
+    <g id="twg"><circle r="42" fill="#060c1644" stroke="#dce7ff99" stroke-width="11"/>
+      <circle r="42" fill="none" stroke="url(#alcantara)" stroke-width="10"/>
+      <circle r="38" fill="none" stroke="#c8d0e466" stroke-dasharray="2 2"/>
+      <path d="M-41 -5L-14 -9H14L41 -5V5L13 13L6 40H-6L-13 13L-41 5Z" fill="url(#titanium)"/>
+      <path d="M-39 -5H39V2L12 7L4 37H-4L-12 7L-39 2Z" fill="#161d27"/>
+      <circle r="15" fill="url(#alcantara)" stroke="#9caab9"/><path d="M-8 4L-4 -4H-1L-5 4ZM-3 4L1 -4H4L0 4ZM2 4L6 -4H9L5 4Z" fill="#eef1f6"/>
+      <path d="M-2 -47H2V-37H-2Z" fill="#ff3348"/></g></svg></div>
     <button class="tsig" id="tQ" data-k="KeyQ" aria-label="左ウインカー" data-ko-label="왼쪽 깜빡이">◁</button>
     <button class="tsig" id="tE" data-k="KeyE" aria-label="右ウインカー" data-ko-label="오른쪽 깜빡이">▷</button>
     <div id="tgear" role="slider" aria-label="シフトレバー（P・R・N・D）" data-ko-label="기어 레버 (P·R·N·D)" aria-valuetext="P"><i id="tknob"></i><span data-k="Digit1">P</span><span data-k="Digit2">R</span><span data-k="Digit3">N</span><span data-k="Digit4">D</span></div>
@@ -971,37 +981,13 @@ button.go:enabled:active,#career button:enabled:active,#drivePanel button:active
       <button type="button" id="todayOther" title="ほかの練習にする" aria-label="ほかの練習にする"><svg viewBox="0 0 24 24"><path d="M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 16.3-.6M20 15a8.5 8.5 0 0 1-16.3.6"/></svg></button>
     </section>
     <nav class="quick" aria-label="モードを選ぶ">
-      <button id="crOpen"><svg viewBox="0 0 64 56" aria-hidden="true">
-        <path fill="#ffad25" d="M17 10H5q-1 21 19 21h16q20 0 19-21H47l-1 6h6q0 8-11 9H23Q12 24 12 16h6Z"/>
-        <path fill="#ffbe23" d="M28 31h8v10l7 4H21l7-4Z"/><path fill="#ffdf35" d="M15 6h34q0 30-17 30T15 6Z"/>
-        <path fill="#ffad12" stroke="none" d="M43 8q-2 22-17 25 18 6 21-25Z"/>
-        <path fill="#fff" stroke="#ee9720" stroke-width="1.6" d="m32 11 3 6 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1Z"/>
-        <path fill="#fb753d" d="M20 44h24l2 8H18Z"/><path stroke="#fff7ad" d="M18 9h6M28 48h8"/>
-      </svg><b>チャレンジ</b><small id="hRounds">0/40</small></button>
-      <button id="circuitOpen"><svg viewBox="0 0 64 56" aria-hidden="true">
-        <path fill="#35ead5" d="M13 50 20 5h37l-5 31H21l-2 14z"/><path fill="#fff" d="M24 9h28l-4 23H20Z"/><path stroke="none" fill="#152746" d="M24 9h9l-2 11h-9zm9 11h9l-2 12h-9zm10-11h9l-2 11h-9z"/>
-      </svg><b>サーキット</b></button>
-      <button id="crGarage"><svg viewBox="0 0 64 56" aria-hidden="true">
-        <path fill="#fff1d8" d="M7 22 32 6l25 16v28H7Z"/><path fill="#ff794e" d="M3 19 32 3l29 16-3 7L32 12 6 26Z"/>
-        <path fill="#48567c" d="M14 25h36v25H14Z"/><path fill="#50dfea" d="m15 39 4-8q1-3 5-3h16q4 0 5 3l4 8v11H15Z"/>
-        <path fill="#e2fcff" d="m20 38 4-8h16l4 8Z"/><path d="M18 52h4m20 0h4M29 46h6"/><path stroke="white" d="M20 43h3m18 0h3"/>
-      </svg><b>ガレージ</b></button>
-      <button id="qDrive"><svg viewBox="0 0 64 56" aria-hidden="true">
-        <circle cx="33" cy="22" r="17" fill="#ffce30"/><path fill="#67d290" d="M3 35 14 14l17 18 9-4 10-13 11 20v13H3Z"/>
-        <path fill="#fff" d="M5 52c2-19 36-13 24-25h8c20 8 6 15 22 25Z"/><path fill="#507fbf" stroke="none" d="M11 50c1-11 35-13 20-22h5c16 7 5 15 16 22Z"/><path stroke="white" stroke-width="2.5" d="m36 35-1 2m-3 6-3 5"/>
-      </svg><b>ドライブ</b></button>
-      <button id="qPark"><svg viewBox="0 0 64 56" aria-hidden="true">
-        <path fill="#b3dfff" d="M28 36h8v15h-8Z"/><rect x="12" y="3" width="40" height="39" rx="9" fill="#3c9aff"/><path stroke="white" stroke-width="5.5" fill="none" d="M26 33V12h8a6.5 6.5 0 0 1 0 13h-8"/><path stroke="#cbe6ff" d="M21 7h7"/><path stroke="#ffc647" d="M19 51h26"/>
-      </svg><b>駐車だけ</b></button>
-      <button id="qFree"><svg viewBox="0 0 64 56" aria-hidden="true">
-        <path fill="#91e7ba" d="m5 21 17-6 20 7 14-5 5 29-20 6-19-6-19 6Z"/><path fill="#ffeb9d" d="m22 15 20 7-1 30-19-6Z"/>
-        <path stroke="white" stroke-width="4" fill="none" d="m7 35 10-4 12 9 25-9"/>
-        <path fill="#ff6560" d="M41 36Q27 22 27 15a14 14 0 0 1 28 0q0 8-14 21Z"/><circle cx="41" cy="15" r="5" fill="#fff"/>
-      </svg><b>目的地へ</b></button>
-      <button id="qMenu"><svg viewBox="0 0 64 56" aria-hidden="true">
-        <rect x="9" y="5" width="20" height="20" rx="5" fill="#e7f4ff"/><rect x="35" y="5" width="20" height="20" rx="5" fill="#ffcb40"/>
-        <rect x="9" y="31" width="20" height="20" rx="5" fill="#6ad7ee"/><rect x="35" y="31" width="20" height="20" rx="5" fill="#e7f4ff"/>
-      </svg><b>コース選択</b></button>
+      <button id="crOpen"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 4H23V11Q23 19 16 20Q9 19 9 11ZM9 7H4Q4 15 10 15M23 7H28Q28 15 22 15M16 20V27M10 28H22"/></svg><b>チャレンジ</b><small id="hRounds">0/40</small></button>
+      <button id="circuitOpen"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 28 8 4H29L26 20H5.5M15 4 12.5 20M22 4 19.5 20M7 12H27M8 6H14M8 8H14M8 10H14M21 6H28M21 8H28M21 10H27M14 14H20M14 16H20M13 18H19"/></svg><b>サーキット</b></button>
+      <button id="crGarage"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 13 16 4 30 13M5 12V28M27 12V28M9 26V21L12 15H20L23 21V26ZM10 21H22M11 26V28M21 26V28"/></svg><b>ガレージ</b></button>
+      <button id="qDrive"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 17 10 7 17 15 23 9 30 17M2 20H30M13 20 6 28M19 20 26 28M16 24V27"/></svg><b>ドライブ</b></button>
+      <button id="qPark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 3H26Q29 3 29 6V26Q29 29 26 29H6Q3 29 3 26V6Q3 3 6 3ZM12 24V9H17C25 9 25 18 17 18H12"/></svg><b>駐車だけ</b></button>
+      <button id="qFree"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M25 13Q25 19 16 29Q7 19 7 13A9 9 0 1 1 25 13ZM19 13A3 3 0 1 1 13 13A3 3 0 1 1 19 13Z"/></svg><b>目的地へ</b></button>
+      <button id="qMenu"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 5H13V14H4ZM19 5H28V14H19ZM4 19H13V28H4ZM19 19H28V28H19Z"/></svg><b>コース選択</b></button>
     </nav>
     <p class="hnote">練習用のゲームです。合格を保証するものではありません。運転中は使用しないでください。<span>地図 © OpenStreetMap contributors (ODbL)</span></p>
   </div>

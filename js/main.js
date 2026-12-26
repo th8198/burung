@@ -1581,10 +1581,10 @@ G.buildSettings($('setform'), key => {
 // ---- car picker with a studio turntable showroom preview (starts at 3/4 front hero angle)
 const preview = (() => {
   const pc = $('preview'), pr = new T.WebGLRenderer({ canvas: pc, antialias: true, alpha: true });
-  pr.setPixelRatio(Math.min(devicePixelRatio, G.mobile ? 1.5 : 2)); pr.outputEncoding = T.sRGBEncoding; pr.toneMapping = T.ACESFilmicToneMapping; pr.toneMappingExposure = 0.79;
+  pr.setPixelRatio(Math.min(devicePixelRatio, G.mobile ? 1.5 : 2)); pr.outputEncoding = T.sRGBEncoding; pr.toneMapping = T.ACESFilmicToneMapping; pr.toneMappingExposure = 0.68;
   pr.shadowMap.enabled = true; pr.shadowMap.type = G.mobile ? T.PCFShadowMap : T.PCFSoftShadowMap;
   const sc = new T.Scene();
-  sc.add(new T.HemisphereLight(0xeef4ff, 0x262a32, 0.66));
+  sc.add(new T.HemisphereLight(0xeef4ff, 0x191f2b, 0.55));
   const dl = new T.DirectionalLight(0xfff7ec, 1.85); dl.position.set(-4.5, 7.2, 5.5);
   dl.castShadow = true; dl.shadow.mapSize.set(G.mobile ? 512 : 1024, G.mobile ? 512 : 1024); dl.shadow.bias = -0.0005;
   Object.assign(dl.shadow.camera, { left: -3.5, right: 3.5, top: 3.5, bottom: -3.5, near: 1, far: 18 });
@@ -1601,9 +1601,13 @@ const preview = (() => {
       }));
       m.position.set(x,y,z); m.lookAt(0,0,0); studio.add(m);
     }
-    panel(0,5,0,7,1.2,.56);
+    panel(0,5,0,7,1.2,1.6);
+    panel(-2.8,3,-4,2.9,2.1,3,0xff663c);
+    panel(3.2,2,0,7,.15,6,0xd2ecff);
+    panel(-3,2.85,1,7,.1,4.8);
+    panel(0,1.05,-5,7,.16,4);
     panel(-4,2,0,8,.55,2.4);
-    panel(4,1,0,8,.42,2.5,0xbbeaff);
+    panel(4,1,0,8,.42,3,0x9ebcff);
     panel(0,2,-5,8,.55,1.5,0xaedaff);
     panel(0,1,5,8,.36,3.2);
     panel(0,-3,0,12,12,.12,0x98aacc);
@@ -1611,17 +1615,24 @@ const preview = (() => {
     bake.dispose();
     studio.children.forEach(m => {m.geometry.dispose(); m.material.dispose()});
   }
-  const padTex = G.tex(512, 512, (g, w, h) => {
-    const gr = g.createRadialGradient(w / 2, h / 2, 16, w / 2, h / 2, w / 2);
-    gr.addColorStop(0, '#3e4654'); gr.addColorStop(0.55, '#2b313b'); gr.addColorStop(0.86, '#1d222a'); gr.addColorStop(1, 'rgba(22,26,33,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, w, h);
-  }, false);
-  const floor = new T.Mesh(new T.CircleGeometry(4.4, 64).rotateX(-PI / 2), new T.MeshStandardMaterial({ map: padTex, transparent: true, roughness: 0.53, metalness: 0.26, envMapIntensity: 0.46 }));
-  floor.receiveShadow = true; sc.add(floor);
-  const ring = new T.Mesh(new T.RingGeometry(2.52, 2.60, 72).rotateX(-PI / 2), new T.MeshBasicMaterial({ color: G.C(0x46ccff), transparent: true, opacity: 0.55 }));
-  ring.position.y = 0.004; sc.add(ring);
+  const padTex=G.tex(1024,1024,(g,w,h)=>{
+    const gr=g.createRadialGradient(512,512,50,512,512,520);
+    gr.addColorStop(0,'#4a515f');gr.addColorStop(.66,'#303948');gr.addColorStop(.98,'#101621');
+    g.fillStyle=gr;g.fillRect(0,0,w,h);
+    g.translate(512,512);
+    for(let i=0;i<156;i++){
+      g.rotate(Math.PI/78);g.fillStyle=i%13?'#b4cbe674':'#ff604f';g.fillRect(0,424,2,i%13?7:15);
+    }
+    for(const r of [416,446]){
+      g.strokeStyle='#899cb1';g.lineWidth=1.1;g.beginPath();g.arc(0,0,r,0,Math.PI*2);g.stroke();
+    }
+  },false);
+  const floor=new T.Mesh(new T.CircleGeometry(3.65,96).rotateX(-PI/2),new T.MeshStandardMaterial({
+    map:padTex,transparent:true,opacity:.77,metalness:.34,roughness:.44,envMapIntensity:.26
+  }));
+  floor.receiveShadow=true;floor.renderOrder=-1;sc.add(floor);
   const pcam = new T.PerspectiveCamera(29, 1.6, 0.1, 50);
-  let show = null, raf = 0, ang = -1.98, last = 0, drag;
+  let mirrored=null,show = null, raf = 0, ang = -1.98, last = 0, drag;
   pc.addEventListener('pointerdown',e=>{ pc.setPointerCapture(e.pointerId); drag={id:e.pointerId,x:e.clientX,y:e.clientY}; spin=false; goal=null; });
   pc.addEventListener('pointermove',e=>{
     if (drag?.id!==e.pointerId) return;
@@ -1630,28 +1641,29 @@ const preview = (() => {
   pc.addEventListener('lostpointercapture',()=>{drag=null});
   // A single backlit wall replaces the individual strip and panel meshes.
   const wallTex=G.tex(2048,512,(g,w,h)=>{
-    const halo=g.createRadialGradient(w*.5,h*.81,6,w*.5,h*.81,540);
-    halo.addColorStop(0,'#90b5ce');halo.addColorStop(.57,'#395775');halo.addColorStop(1,'#0c182c');
+    const halo=g.createRadialGradient(w*.5,h*.74,7,w*.5,h*.74,710);
+    halo.addColorStop(0,'#707b8d');halo.addColorStop(.49,'#222d40');halo.addColorStop(1,'#060d16');
     g.fillStyle=halo;g.fillRect(0,0,w,h);
-    for(let x=0;x<w;x+=32){
-      g.fillStyle='#040c1635';g.fillRect(x,0,2,h);
-      g.fillStyle='#bddeff10';g.fillRect(x+3,0,2,h);
+    for(let x=0;x<w;x+=80){
+      g.fillStyle='#07122496';g.fillRect(x,0,3,h);
+      g.fillStyle='#dceaff23';g.fillRect(x+3,0,1,h);
     }
     for(const side of [-1,1]){
       for(let i=0;i<3;i++){
-        const x=w/2+side*(318+i*35);
-        g.save();g.translate(x,0);g.transform(1,0,-side*.26,1,0,0);
-        g.shadowColor='#60beff';g.shadowBlur=19;g.fillStyle=i===2?'#5ac8ff':'#e7fbff';
-        g.fillRect(0,134,7,263);g.restore();
+        const x=w/2+side*(332+i*39);
+        g.save();g.translate(x,0);g.transform(1,0,-.32,1,0,0);
+        g.shadowColor=side===1?'#ff402a':'#a2c7ff';g.shadowBlur=26;g.fillStyle=side===1?'#ff5c48':'#d2e7ff';
+        g.fillRect(103,268,11,202);g.restore();
       }
     }
-    g.fillStyle='#0f1c2b';g.fillRect(0,h-32,w,32);
-    g.shadowBlur=14;g.shadowColor='#9de5ff';g.fillStyle='#c4eeff';g.fillRect(0,h-30,w,4);
+    g.fillStyle='#f4faffb0';g.textAlign='center';g.font='italic 900 29px Arial';g.fillText('F U C H U    /    D R I V E',1024,345);
+    g.fillStyle='#0b101a';g.fillRect(0,h-19,w,19);
+    g.shadowBlur=15;g.shadowColor='#a4c9ff';g.fillStyle='#e6f4ff';g.fillRect(0,h-22,w,3);
   },false);
   const wall=new T.Group(); sc.add(wall);wall.rotation.y=.5;
   const cove=new T.Mesh(new T.PlaneGeometry(28,7),new T.MeshBasicMaterial({map:wallTex,toneMapped:false}));
   cove.position.set(0,3.45,-5);wall.add(cove);
-  const base=new T.Mesh(new T.PlaneGeometry(48,48).rotateX(-PI/2),new T.MeshStandardMaterial({color:G.C(0x263953),roughness:.55,envMapIntensity:.42}));
+  const base=new T.Mesh(new T.RingGeometry(3.63,32,112).rotateX(-PI/2),new T.MeshStandardMaterial({color:G.C(0x131a25),roughness:.38,envMapIntensity:.21}));
   base.position.y=-.009;base.receiveShadow=true;sc.add(base);
   const fixed=matchMedia('(prefers-reduced-motion: reduce)');
   let goal=null, spin=!fixed.matches, pitch=0;
@@ -1664,8 +1676,17 @@ const preview = (() => {
   const set = (id, color, rim) => {
     const first = !show || show.id !== id;
     if (show) sc.remove(show.g);
+    if (mirrored)sc.remove(mirrored);
     show = G.buildCar(id, color, { noAdd: true, noGlow: true, showroom: true, rim }); sc.add(show.g);
-    if (first) {ang=-1.98; pitch=0; goal=null; spin=!fixed.matches;}
+    mirrored=show.g.clone();
+    mirrored.scale.y=-1;mirrored.position.y=-.015;
+    mirrored.traverse(m=>{
+      if(!m.isMesh)return;
+      m.castShadow=m.receiveShadow=false;
+      if(m.material.transparent)m.visible=false;
+    });
+    sc.add(mirrored);
+    if (first) {ang=-1.92; pitch=0; goal=null; spin=!fixed.matches;}
   };
   const frame = (now) => {
     raf = requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
@@ -1677,7 +1698,7 @@ const preview = (() => {
       if(Math.abs(diff)<.001){ang=goal;goal=null;}
     } else if (!drag && spin) ang+=dt*.115;
     if (pcam.aspect !== w / h || pc.width !== Math.floor(w * pr.getPixelRatio())) { pr.setSize(w, h, false); pcam.aspect = w / h; pcam.updateProjectionMatrix(); }
-    if (show) { show.g.rotation.y = ang; const s = show.s, d = Math.max(2.9+s.L*.91, (s.L+.55)*2.12/pcam.aspect); pcam.position.set(Math.sin(0.5) * d, 1.24 + s.H * 0.44 + pitch, Math.cos(0.5) * d); pcam.lookAt(0, s.H * 0.51, 0); }
+    if (show) { mirrored.rotation.y=show.g.rotation.y = ang; const s = show.s, d = Math.max(2.28+s.L*.89, (s.L+.55)*2.05/pcam.aspect); pcam.position.set(Math.sin(0.5) * d, .90 + s.H * .36 + pitch, Math.cos(0.5) * d); pcam.lookAt(0, s.H * .53, 0); }
     pr.render(sc, pcam);
   };
   return { set, angle, start() { last = performance.now(); if (!raf) raf = requestAnimationFrame(frame); }, stop() { cancelAnimationFrame(raf); raf = 0; } };

@@ -61,7 +61,8 @@ G.touringBody=(id,s,base)=>{
   function side(f,y,sd,extra=0) {
     const k=sat((y-sill)/(shoulder(f)-sill));
     const line=rise*ease((k-.65)/.21)*(1-ease((k-.86)/.14));
-    const waist=.034*Math.sin(k*PI)-.042*(1-ease(k/.26));
+    const waist=.031*Math.sin(k*PI)-.042*(1-ease(k/.26))
+      -.014*Math.sin(sat((k-.12)/.64)*PI)*Math.sin(PI*sat((f-fo)/wb));
     const flare=(sport ? .039:.021)*(1-ease(arch(f)/.63));
     const x=track(f)-.026+waist+line+flare-.019*ease((k-.89)/.11);
     return [sd*(Math.min(w-.006,x)+extra),y,f-h+bend(f)];
@@ -69,9 +70,10 @@ G.touringBody=(id,s,base)=>{
   const edge=(f,sd=1)=>side(f,shoulder(f),sd);
   function deck(f,t) {
     const x=edge(f)[0], u=Math.abs(t);
-    const crown=.029*(1-u*u);
+    const crown=.036*(1-u*u);
+    const crease=(sport?.026:.013)*Math.exp(-((u-.56)**2)/.004)*Math.sin(PI*sat(f/a[0]));
     const peak=(sport ? .041:.016)*Math.exp(-((u-.77)**2)/.011)*(1-u**8)*Math.sin(PI*sat(f/a[0]));
-    return [x*t,shoulder(f)+crown+peak,f-h+bend(f)*t*t];
+    return [x*t,shoulder(f)+crown+peak+crease,f-h+bend(f)*t*t];
   }
   const R=tr+.044;
   const cuts=[0];
@@ -243,6 +245,12 @@ G.touringBody=(id,s,base)=>{
     }
     panel('trim',0,sill+.062,W*.79,.112,.007);
     panel('chrome',0,sill+.036,W*.69,.012,.011);
+    if(!front){
+      // Lower valance, diffuser fins and a recessed garnish between the two light clusters.
+      panel('grille',0,sill+.078,W*.61,.095,.016,.35);
+      for(const pos of [-.19,-.095,0,.095,.19])panel('slat',W*pos,sill+.071,.016,.112,.024,.1);
+      if(!suv)panel('trim',0,lamps.rear.y+.007,W*.56,.094,.009,.45);
+    }
     if(front){
       const big=id==='alphard', grilleW=big?W*.71:suv?W*.43:sport?W*.54:W*.56;
       const gh=big ? .54:suv ? .145:sport ? .19:.215;
@@ -267,6 +275,7 @@ G.touringBody=(id,s,base)=>{
         panel('trim',x,y,width+.024,ht+.022,.018,radius,sl);
         panel('chrome',x,y,width,ht,.021,radius,sl);
         panel('grille',x,y,width-.016,ht-.016,.024,radius,sl);
+        if(wide)panel('head',x+d*width*.39,y-.003,.018,ht*.60,.031,.34,-d*.24);
         if(round) {
           panel('head',x,y,.164,.164,.027,.5);
           panel('grille',x,y,.136,.136,.030,.5);
@@ -294,6 +303,8 @@ G.touringBody=(id,s,base)=>{
         panel('trim',x,y,sw+.021,ht+.023,.012,.38);
         panel('tail',x,y,sw,ht,.018,.34);
         panel('grille',x,y,sw*.84,ht*.59,.022,.37);
+        for(let j=-1;j<=1;j++)panel('tail',x+j*sw*.23,y+ht*.19,sw*.196,.019,.026,.22);
+        panel('tail',x-d*sw*.54,y+.024,sw*.31,.022,.024,.36);
         panel('head',x-d*sw*.16,y,.084,.025,.025);
         panel(d<0?'blL':'blR',x+d*sw*.19,y,.082,.031,.025);
         panel('tail',d*W*.337,sill+.102,.144,.029,.021);
@@ -302,7 +313,7 @@ G.touringBody=(id,s,base)=>{
           panel('grille',d*W*.29,sill+.053,.104,.057,.033,.5);
         }
       }
-      if(!suv)panel('chrome',0,y-.008,.09,.047,.02,.5);
+      if(!suv)panel('chrome',0,y+.003,.104,.024,.021,.47);
     }
     const py=front?(suv ? .59:Math.max(sill+.174,nose-.395)):suv ? .498:s.plateR-.041;
     const z=f-h+sd*.014;
@@ -364,7 +375,8 @@ G.touringBody=(id,s,base)=>{
 // selected pattern, share it across axles and keep the original rolling radius.
 const wheels=new WeakMap();
 G.touringWheel=(o,s,design)=>{
-  if(!design) return o.alloy;
+  if(!design&&s.L!==G.CARS.roadster.L) return o.alloy;
+  if(!design)design=3;
   if(!wheels.has(o)) wheels.set(o,[]);
   const set=wheels.get(o);
   if(set[design]) return set[design];
