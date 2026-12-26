@@ -589,9 +589,31 @@ G.smoothNormals = smoothNormals;
 
 // the glass: dark, but never a flat black hole: the sky shows in the glass that faces up (the windscreen, the rear
 // window) and fades toward the bottom of the side windows, as a real car's glass reflects the sky above it
+// A soft skirt plus four dense contact points, baked once per playable model.
+// Keep the existing single transparent plane, even on the lowest detail setting.
+const footprints=new Map();
+function footprint(id,s,wheels) {
+  if(footprints.has(id)) return footprints.get(id);
+  const w=s.W+.68,l=s.L+.78;
+  const map=G.tex(128,256,(ctx,n,m)=>{
+    const im=ctx.createImageData(n,m);
+    for(let v=0;v<m;v++) for(let u=0;u<n;u++){
+      const x=((u+.5)/n-.5)*w,z=((v+.5)/m-.5)*l;
+      const dx=Math.max(0,Math.abs(x)-s.W*.32), dz=Math.max(0,Math.abs(z)-s.L*.37);
+      let opacity=.72*Math.exp(-10*dx*dx-6*dz*dz);
+      for(const [wx,,wz] of wheels){
+        opacity+=.78*Math.exp(-60*(x-wx)**2-24*(z-wz)**2);
+      }
+      im.data[(v*n+u)*4+3]=Math.min(.96,opacity)*255;
+    }
+    ctx.putImageData(im,0,0);
+  },false);
+  const mat=M.shadow.clone();mat.map=map; footprints.set(id,mat);return mat;
+}
 const glassMat = new T.MeshPhysicalMaterial({ color: G.C(0x0c151e), roughness: 0.06, metalness: 0.08, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 2.3 });
 glassMat.onBeforeCompile = sh => {
-  sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  { float up = clamp(normal.y * 0.85 + 0.3, 0.0, 1.0); totalEmissiveRadiance += vec3(0.085, 0.11, 0.145) * up * up; }')
+  sh.uniforms.uGlassLight=G.glassLight ||= {value:1};
+  sh.fragmentShader = 'uniform float uGlassLight;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  { vec3 skyRay=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix); float up=smoothstep(-.05,.55,skyRay.y); float band=1.-smoothstep(.01,.11,abs(skyRay.y-.26)); totalEmissiveRadiance += (vec3(.025,.063,.105)*up + vec3(.036,.044,.056)*band)*uGlassLight; }')
     // tinted, not opaque: the seats and headrests show through, as through real glass; what it reflects (and the
     // glass seen at a grazing angle) stays solid, the way three's transmission stub keeps reflections
     .replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', 'float gRef = linearToRelativeLuminance( reflectedLight.directSpecular + reflectedLight.indirectSpecular ), gFr = pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 3.0 );\n  gl_FragColor = vec4( outgoingLight, saturate( 0.6 + 0.4 * gFr + 1.6 * gRef ) );');
@@ -649,7 +671,7 @@ G.buildCar = (id, color, opt = {}) => {
     const r = new T.Mesh(opt.interior || opt.showroom ? G.touringWheel(o,s,opt.rim?.userData.wheelDesign) : o.rimFace, opt.rim || M.rim); r.rotation.y = sd > 0 ? PI / 2 : -PI / 2; r.position.x = sd * s.tw * 0.42; spin.add(r);
     wheels.push({ w, spin, front });
   }
-  if (!opt.noShadowDecal) mesh(o.shadow, M.shadow);
+  if (!opt.noShadowDecal) mesh(o.shadow, opt.interior ? footprint(id,s,o.wheelPos) : M.shadow);
   const stop = mesh(o.tail, M.tailOff), bl = { 1: mesh(o.blL, M.ambOff), '-1': mesh(o.blR, M.ambOff) };
   if (!opt.noAdd) G.scene.add(g);
   let roll = 0;

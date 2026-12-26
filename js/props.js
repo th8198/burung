@@ -144,6 +144,16 @@ function walls(list, pts, y0, y1, tu, tv, col, vOff = 0, rng = R) {
       const dark = list === house2G, apt = list === aptG;
       if (!apt) {
         trim(.16,(y0+y1)/2,.05,.088,y1-y0,.094,dark ? 0x525961 : 0xb0aaa1);
+        // Keep window hoods aligned with the four-metre siding texture, excluding corners.
+        const metal=dark ? 0x344457 : 0x75797b;
+        for(let x=(Math.floor(u0-.5)+1.5-u0)*tu;x<L-1.04;x+=tu){
+          if(x<1.04) continue;
+          for(let y=y0+tv*.73;y<y1-.25;y+=tv){
+            trim(x,y,.15,1.97,.09,.31,metal);
+            trim(x,y-1.37,.07,1.87,.085,.15,metal);
+          }
+        }
+        trim(L/2,y0+.13,.04,L,.26,.09,dark?0x454650:0x948f89);
         if (y1 > 4.2) trim(L/2,y0+tv,.032,L,.105,.08,dark ? 0x30353d : 0x918779);
       } else if (L > 7) {
         for (let y=y0+tv; y < Math.min(17,y1-1.6); y+=tv) {

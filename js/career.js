@@ -1,4 +1,4 @@
-// Chapter 1 uses the normal driving engine and its final result. The player's practice car,
+// The tour uses the normal driving engine and its final result. The player's practice car,
 // practice scores and the shop's non-consumable entitlements stay in their existing stores.
 {
 const $ = id => document.getElementById(id);
@@ -10,11 +10,14 @@ const rounds = [
   { id: 'm1', name: '路地のすれ違い', goal: '左に寄せて対向車とすれ違い、道の左端に停車。', bonus: 'すれ違いは時速10km以下・間隔30cm以上', pay: 320 },
   { id: 'm4', name: 'ひとりでお買い物', goal: '家からスーパーまで安全に運転し、最後はバックで駐車。', bonus: '最初の駐車で中央から30cm以内', pay: 500 }
 ];
-const prices = { nbox: 0, yaris: 300, jimny: 480, sienta: 650, prius: 850, roadster: 1100, alphard: 1350 };
+G.tour.expand(rounds);
+const prices = { nbox: 0, yaris: 300, jimny: 600, sienta: 1100, prius: 1650, roadster: 2350, alphard: 3150 };
 const paints = [
   { name: '標準', cost: 0 }, { name: 'ラグーン', hex: 0x00ac9c, cost: 80 },
   { name: '夕焼け', hex: 0xff652e, cost: 100 }, { name: '藤色', hex: 0x9478ee, cost: 120 },
-  { name: '黄金', hex: 0xffb509, cost: 0, trophy: true }
+  ...G.tour.rewards.map(([name,hex],i)=>({name,hex,cost:0,trophy:i+1})),
+  ...G.tour.clubs.map(c=>({name:c.paint,hex:c.hex,cost:0,club:c.index})),
+  {name:'星空',hex:0x3f4895,cost:0,atlas:true}
 ];
 const rims = [
   { name: 'シルバー', hex: 0xd4d8dc, cost: 0 }, { name: 'ブロンズ', hex: 0xd69451, cost: 120 },
@@ -29,9 +32,9 @@ function read() {
 }
 const owns = (d, id) => d.cars.includes(id) || G.shop.carOwned(id);
 const picked = d => owns(d, d.selected) ? d.selected : 'nbox';
-const cleared = d => rounds.filter(r => d.best[r.id]).length;
-const unlocked = (d, i) => i >= 0 && i < rounds.length && (!i || !!d.best[rounds[i-1].id]);
-const stars = d => rounds.reduce((n,r) => n + (d.best[r.id] || 0), 0);
+const cleared = d => rounds.filter(r => d.best[r.key]).length;
+const unlocked = (d, i) => i >= 0 && i < rounds.length && (!i || !!d.best[rounds[i-1].key]);
+const stars = d => rounds.reduce((n,r) => n + (d.best[r.key] || 0), 0);
 const money = n => n.toLocaleString('ja-JP') + ' P';
 const no = i => String(i + 1).padStart(2,'0');
 const grade = n => '★'.repeat(n) + '☆'.repeat(3-n);
@@ -39,18 +42,31 @@ const build = (d,id) => d.builds[id] || { paint: 0, rim: 0 };
 function spec(id, tune) {
   return { id, color: paints[tune.paint].hex ?? G.CARS[id].colors[0], rim: rimMaterial(tune.rim) };
 }
+function startClub(index) {
+  const c=G.tour.clubState(read(),index);
+  if(!c?.round)return;
+  close();
+  G.ui.begin(rounds[c.round-1].id,{chapter:c.round,club:index,leg:c.count,aligned:c.round===2,noIntro:true});
+}
 function prepare(id, opts) {
   const d = read(), i = opts.chapter - 1, car = picked(d);
   if (!unlocked(d,i) || rounds[i].id !== id || opts.demo || (opts.drill && id !== 't0')) return null;
+  Object.assign(opts,rounds[i].setup);
+  if(opts.club!=null){
+    const c=G.tour.clubState(d,opts.club);
+    if(!c || c.round!==i+1 || c.count!==opts.leg || opts.drill)return null;
+    Object.assign(opts,{time:c.time,weather:c.weather});
+    return spec(c.car,{paint:11+c.index,rim:0});
+  }
   return spec(car, build(d,car));
 }
 function start(i) {
   if (!unlocked(read(), i)) return;
   close();
-  G.ui.begin(rounds[i].id, { chapter: i+1, aligned: i === 1, noIntro: true });
+  G.ui.begin(rounds[i].id, { chapter: i+1, aligned: i === 1, noIntro: true, ...rounds[i].setup });
 }
 // A clear, clean driving and a round-specific skill each earn a star. Only improvements
-// pay the star bonus. A retry earns 20% of the first-clear value, even after a perfect run.
+// pay the star bonus. Retry payouts depend on the task duration.
 function finish(s) {
   if (s.chapterResult) return;
   const i = s.opts.chapter - 1, r = rounds[i], d = read(), tr = G.LOT.tr;
@@ -58,11 +74,16 @@ function finish(s) {
   if (!unlocked(d,i) || r.id !== s.st.id || G.devRun || s.opts.demo || (s.drill && i !== 0)) return;
   const has = (...keys) => s.log.some(l => keys.includes(l.key));
   if (s.outcome.outcome !== 'cleared' || s.outcome.severe || s.result !== 'done') {
-    out.reason = s.outcome.severe ? '安全に走って、もう一度挑戦しましょう' : tr?.tip && i === 1 ? tr.tip : r.goal;
+    out.reason = s.outcome.severe ? (s.log.find(l=>l.big)?.tip||'安全に走って、もう一度挑戦しましょう') : tr?.tip && r.id==='p1' ? tr.tip : r.goal;
     return;
   }
   let precision = false;
-  if (i === 0) {
+  if (i>=5) {
+    precision=G.tour.assess(r,s,tr,has);
+    if(precision===null){
+      out.reason=r.limit!=null && s.log.length>r.limit?'注意 '+s.log.length+'件 ／ 上限 '+r.limit+'件':r.goal;return;
+    }
+  } else if (i === 0) {
     if (!s.complete || !(s.stopCm >= 0) || !s.checks?.some(c => c.ok && /白い線/.test(c.name))) { out.reason = '白線の手前でもう一度止まってみましょう'; return; }
     precision = s.stopCm >= 0 && s.stopCm <= 50;
   } else if (i === 1 || i === 4) {
@@ -75,24 +96,47 @@ function finish(s) {
     precision = i === 2 ? !has('stopsig') : s.sc.maxKmh <= 10 && s.sc.minGap >= .3 && s.sc.minGap < 8;
   }
   // Practice records penalties with zero exam points. The event itself is the mistake.
-  const clean = !s.log.length && (![1,4].includes(i) || !G.LOT.stats.touch);
-  const n = 1 + Number(clean) + Number(precision), prev = d.best[r.id] || 0;
-  const gain = (prev ? r.pay / 5 : r.pay) + Math.max(0, n - Math.max(1,prev)) * 30;
-  d.points += gain;
-  d.best[r.id] = Math.max(n,prev);
-  if (!G.store.set(KEY, d)) { out.reason = '保存できませんでした。空き容量を確認してください'; out.unsaved = true; return; }
-  Object.assign(out, { n, gain, clean, precision, first: !prev, best: d.best[r.id] });
-  G.track('chapter_clear', { round: i+1, stars: n, points: gain, first: !prev });
+  const clean = !s.log.length && (![1,4].includes(i) && !r.cm || !G.LOT.stats.touch);
+  const n = 1 + Number(clean) + Number(precision);
+  const club=s.opts.club;
+  if(club!=null && !clean){out.reason='クラブはミスなしで合格。前の区間は保存済みです';return;}
+  const credit=commit(d,club==null?{kind:'round',i,n}:{kind:'club',index:club,leg:s.opts.leg,round:i+1});
+  if(credit?.duplicate){out.reason='記録は更新済みです';return;}
+  if (!credit) { out.reason = '保存できませんでした。空き容量を確認してください'; out.unsaved = true; return; }
+  const {gain,first}=credit;
+  Object.assign(out,{n,clean,precision,...credit});
+  if(club!=null){G.track('club_clear',{club,leg:credit.leg});return;}
+  G.track('chapter_clear', { round: i+1, stars: n, points: gain, first });
 }
 function report(s) {
   const {i, gain, n, clean, precision, reason, first, best, unsaved} = s.chapterResult;
   const box = $('crResult'), next = $('rnext'), d = read(), final = i === rounds.length-1;
+  const chapter=rounds[i].chapter, reward=rounds[i+1]?.chapter!==chapter?chapter+3:0;
   box.hidden = false;
-  $('rtitle').textContent = unsaved ? '保存できませんでした' : !n ? 'もう一度挑戦' : final ? '第1章 クリア！' : 'ラウンド ' + no(i) + ' クリア！';
+  $('rretry').hidden=false;
+  if(s.opts.club!=null){
+    const c=G.tour.clubs[s.opts.club], leg=s.opts.leg+1, won=n && leg===3;
+    $('rtitle').textContent=c.name+'　'+(won?'全区間クリア！':n?'区間クリア':'再挑戦');
+    $('rtitle').className=n?'good':'neutral';
+    $('rscore').textContent='◆'.repeat(leg-Number(!n))+'◇'.repeat(3-leg+Number(!n));
+    $('runit').textContent='CLUB '+no(c.index)+'　／　'+G.carName(c.car);
+    box.innerHTML='<div><strong></strong><small></small></div><button id="crReward"></button>';
+    box.querySelector('strong').textContent=n?'+'+money(gain)+'　残高 '+money(d.points):'区間 '+leg+' / 3';
+    box.querySelector('small').textContent=!n?reason:won?'限定色「'+c.paint+'」獲得':'次は '+G.tour.legName(c.legs[leg])+' ・ ミスなしで合格';
+    $('crReward').textContent=won?'限定色を試す ›':'ガレージ ›';
+    $('crReward').onclick=()=>{G.ui.menu();open('garage',won?11+c.index:undefined);};
+    const leave=()=>{G.ui.menu();open('map');focusRound=rounds.findIndex(q=>q.chapter===c.index+1);clubView=true;refresh();};
+    next.hidden=!n;next.textContent=won?'クラブ一覧':'次の区間へ →';next.onclick=won?leave:()=>startClub(c.index);
+    $('rretry').hidden=!!n;$('rretry').onclick=()=>startClub(c.index);
+    $('rmenu').textContent='クラブ一覧';$('rmenu').onclick=leave;
+    if(n)G.sfx?.('ok');
+    return;
+  }
+  $('rtitle').textContent = unsaved ? '保存できませんでした' : !n ? 'もう一度挑戦' : reward ? '第'+chapter+'章 クリア！' : 'ラウンド ' + no(i) + ' クリア！';
   $('rtitle').className = n ? 'good' : 'neutral';
   $('rscore').innerHTML = [...grade(n)].map((star,k) => '<span class="cr-star' + (k<n?' earned':'') + '">' + star + '</span>').join('');
   $('runit').textContent = n ? 'ベスト ' + grade(best) : rounds[i].name;
-  if (i === 1 && n) {
+  if ((i === 1 || i===4 || rounds[i].cm) && n) {
     const t = G.LOT.tr;
     $('rsub').textContent += '　中央から' + Math.round(Math.abs(t.off)*100) + 'cm・傾き' + t.ang.toFixed(1) + '°';
   }
@@ -102,13 +146,13 @@ function report(s) {
   if (!n) box.querySelector('small').textContent = reason;
   if (n) {
     const line = document.createElement('small');
-    line.textContent = final ? '第1章　★ ' + stars(d) + ' / 15　限定色「黄金」獲得' : '次の目標　' + rounds[i+1].goal;
+    line.textContent = reward ? '★ '+stars(d)+' / 120　限定色「'+paints[reward].name+'」獲得　◆ CLUB '+no(chapter-1)+' 開放' : '次の目標　' + rounds[i+1].goal;
     box.firstElementChild.appendChild(line);
   }
-  $('crReward').textContent = final && n ? '黄金カラーを試す ›' : !owns(d,'yaris') && d.points >= prices.yaris ? '新しい車が買えます ›' : 'ガレージ ›';
-  $('crReward').onclick = () => { G.ui.menu(); open('garage', final && n ? 4 : undefined); };
+  $('crReward').textContent = reward && n ? paints[reward].name+'カラーを試す ›' : !owns(d,'yaris') && d.points >= prices.yaris ? '新しい車が買えます ›' : 'ガレージ ›';
+  $('crReward').onclick = () => { G.ui.menu(); open('garage', reward && n ? reward : undefined); };
   next.hidden = !n; next.className = 'go';
-  next.textContent = final ? '第1章の記録' : '次へ · ' + (rounds[i+1]?.name || '');
+  next.textContent = final ? '全章の記録' : '次へ · ' + (rounds[i+1]?.name || '');
   next.onclick = !n ? null : final ? () => { G.ui.menu(); open('map'); } : () => start(i+1);
   $('rretry').className = n ? 'go alt' : 'go';
   $('rretry').onclick = () => start(i);
@@ -131,7 +175,7 @@ panel.innerHTML = `<div class="cr-head"><button id="crClose" aria-label="ホー�
   <div id="crInventory"></div></div><div id="crNotice" role="status"></div>`;
 document.body.append(panel);
 const canvas = $('preview'), origin = canvas.parentNode;
-let tab='looks', paintIndex=0;
+let clubView=false, tab='looks', paintIndex=0;
 let view, resetPreview, page, focusRound, car, tune, busy = false, confirming = '';
 let noticeTimer;
 function confirmFit(message){
@@ -143,7 +187,7 @@ function confirmFit(message){
 function home() {
   const d = read(), level = cleared(d);
   $('hStars').textContent = stars(d);
-  $('hRounds').textContent = level + '/5';
+  $('hRounds').textContent = level + '/' + rounds.length;
   $('hPoints').textContent = d.points.toLocaleString('ja-JP');
 }
 function inspect(on) {
@@ -172,7 +216,7 @@ function open(where, trophy, loan) {
   if (busy) return;
   const d = read();
   if (panel.classList.contains('inspecting')) inspect(false);
-  page = where; confirming = ''; tab=loan?'loan':'looks';paintIndex=0;panel.dataset.page=where;
+  page = where; confirming = ''; tab=loan?'loan':trophy>=11?'prizes':'looks';paintIndex=0;panel.dataset.page=where;
   $('crNotice').textContent = '';
   $('crMapTab').setAttribute('aria-pressed',page === 'map');
   $('crCarTab').setAttribute('aria-pressed',page === 'garage');
@@ -186,6 +230,7 @@ function open(where, trophy, loan) {
     if (trophy) tune.paint = trophy;
   } else {
     if (canvas.parentNode !== origin) { origin.prepend(canvas); resetPreview(); }
+    clubView=false;
     focusRound = Math.min(cleared(d), rounds.length-1);
   }
   refresh(); panel.scrollTop = 0;
@@ -198,28 +243,65 @@ function refresh() {
   if (page === 'garage') garage(d); else map(d);
 }
 function map(d) {
-  const i = focusRound, r = rounds[i], done = cleared(d), full = done === rounds.length, best = d.best[r.id];
-  const root = $('crMap');
-  root.innerHTML = `<div class="cr-hero"><small>CHAPTER　01　 /　 FUCHU</small><h2>はじめての街乗り</h2>
-    <b>${full ? '全ラウンド達成' : 'クリア ' + done + ' / 5'}　 <span>★ ${stars(d)} / 15</span></b></div>
-    <div class="cr-track">${rounds.map((q,j) => `<button data-round="${j+1}" aria-pressed="${j===i}" class="${d.best[q.id]?'won':''}" ${unlocked(d,j)?'':'disabled'}>
-    <b>${no(j)}</b><span>${q.name}</span><small>${d.best[q.id]?grade(d.best[q.id]):unlocked(d,j)?'挑戦する':'未開放'}</small></button>`).join('')}</div>
-    <div class="cr-brief"><div><small>ROUND　${no(i)}　 /　 ${i===4?'FINAL':'難しさ ' + '●'.repeat(i+1) + '○'.repeat(4-i)}</small>
-    <h3>${r.name}</h3><p>${r.goal}</p><p>★ クリア　★ ミスなし　★ ${r.bonus}</p></div>
-    <div><b>${best?'再挑戦':'初クリア'}　+${money(best?r.pay/5:r.pay)}</b>
-    <small>初めて取る★2・★3は各 +30 P</small>
-    <button class="cr-go" id="crStart">${best?'もう一度走る':'スタート'}　→</button></div></div>
-    <div class="cr-foot"><button id="crSwap">${G.carName(picked(d))}　変更 ›</button>
-    <span>${full?'黄金カラーを獲得！':'第1章クリアで限定色「黄金」を獲得'}</span></div>`;
-  root.querySelectorAll('[data-round]').forEach(b => b.onclick = () => { focusRound = Number(b.dataset.round)-1; map(d); $('crStart').focus({preventScroll:true}); });
-  $('crStart').onclick = () => start(i);
-  $('crSwap').onclick = () => open('garage');
+  const root=$('crMap'), i=focusRound,r=rounds[i],best=d.best[r.key],ch=r.chapter;
+  const list=rounds.filter(q=>q.chapter===ch),done=list.filter(q=>d.best[q.key]).length;
+  const ready=unlocked(d,i), sky=r.setup;
+  const c=G.tour.clubs[ch-1],progress=G.tour.clubState(d,ch-1);
+  const step=progress?.count||0, leg=rounds[c.legs[Math.min(2,step)]-1];
+  const condition={day:'昼',dusk:'夕暮れ',night:'夜'}[sky.time]+' ／ '+(sky.weather==='rain'?'雨':'晴れ');
+  root.innerHTML=`<div class="tour-tabs">${G.tour.chapters.map((title,j)=>{
+    const group=rounds.filter(q=>q.chapter===j+1);
+    return `<button data-chapter="${j+1}" aria-label="第${j+1}章 ${title}" aria-pressed="${j+1===ch}">${d.best[group.at(-1).key]?'✓ ':''}CH ${no(j)}</button>`;
+  }).join('')}</div>
+  <div class="tour-cover" style="--scene:${sky.time==='night'?'100%':r.id==='p1'||r.id==='t0'?'50%':'0%'}">
+    <div><small>CHAPTER ${no(ch-1)}　／　${done} of ${list.length}</small><h2>${G.tour.chapters[ch-1]}</h2></div>
+    <div><b>★ ${list.reduce((a,q)=>a+(d.best[q.key]||0),0)} / ${list.length*3}</b>
+    <span><i style="background:#${paints[ch+3].hex.toString(16).padStart(6,'0')}"></i>${done===list.length?'獲得済':'章クリアで開放'}　${paints[ch+3].name}</span></div>
+  </div>
+  <div class="tour-route">${list.map(q=>{
+    const j=rounds.indexOf(q);
+    return `<button data-round="${j+1}" aria-pressed="${j===i}" ${unlocked(d,j)?'':'disabled'}><b>${no(j)}</b> ${d.best[q.key]?grade(d.best[q.key]):unlocked(d,j)?'挑戦':'未開放'}</button>`;
+  }).join('')}</div>
+  <div class="tour-brief"><section><h3>${r.name} <small>　${condition}</small></h3>
+    <p>${r.goal}</p><small>★ クリア　★ ミスなし　★ ${r.bonus}</small></section>
+    <aside><b>${best?'再挑戦':'初クリア'}　+${money(best?G.tour.replay(r):r.pay)}</b>
+    <small>新しい★2・★3は各 +30 P</small>
+    <button class="cr-go" id="crStart" ${ready?'':'disabled'}>${!ready?'前の章をクリア':best?'再挑戦　→':'スタート　→'}</button></aside></div>
+    <div class="cr-foot"><button id="crSwap">${G.carName(picked(d))}　変更 ›</button><button id="clubToggle">◆ CLUB ${no(ch-1)}　${progress?step+'/3':'章クリアで開放'} ›</button></div>`;
+  if(clubView){
+    const cover=root.querySelector('.tour-cover');
+    cover.classList.add('club-cover');
+    cover.innerHTML=`<div><small>CLUB ${no(c.index)}　／　無料貸出 · ${G.carName(c.car)}</small><h2>${c.name}</h2></div>
+      <div><b>${'◆'.repeat(step)+'◇'.repeat(3-step)}</b><span><i style="background:#${c.hex.toString(16).padStart(6,'0')}"></i>限定色　${c.paint}</span></div>`;
+    root.querySelector('.tour-route').innerHTML=c.legs.map((num,k)=>`<button disabled class="club-leg" aria-pressed="${step===k}">${k<step?'✓':k+1}　${G.tour.legName(num)}</button>`).join('');
+    root.querySelector('.tour-brief').innerHTML=`<section><h3>${step===3?'全区間クリア':G.tour.legName(c.legs[step])} <small>${{day:'昼',dusk:'夕方',night:'夜'}[c.time]}・${c.weather==='rain'?'雨':'晴れ'}</small></h3>
+      <p>${step===3?'ガレージで限定色を装着できます。':leg.goal}</p><small>ミスなしで合格　／　区間ごとに保存　／　合計 250 P</small></section>
+      <aside><b>${step===3?'COMPLETE':'区間 '+(step+1)+'　+'+[40,60,150][step]+' P'}</b>
+      <button class="cr-go" id="clubStart" ${progress?'':'disabled'}>${!progress?'第'+ch+'章クリアで開放':step===3?'限定色を試す':'挑戦する →'}</button></aside>`;
+    $('clubStart').onclick=()=>step===3?open('garage',11+c.index):startClub(c.index);
+    $('crSwap').outerHTML='<span>限定色　'+Object.values(d.clubs||{}).filter(n=>n===3).length+' / 7</span>';
+    $('clubToggle').textContent='‹ チャレンジに戻る';
+    root.querySelectorAll('[data-chapter]').forEach((b,k)=>b.textContent=(d.clubs?.[k]===3?'✓ ':'')+'CL '+no(k));
+  }else $('crStart').onclick=()=>start(i);
+  $('clubToggle').onclick=()=>{clubView=!clubView;map(d);};
+  root.querySelectorAll('[data-chapter]').forEach(b=>b.onclick=()=>{
+    const group=rounds.filter(q=>q.chapter===Number(b.dataset.chapter));
+    focusRound=rounds.indexOf(group.find(q=>!d.best[q.key])||group[0]);map(d);
+  });
+  root.querySelectorAll('[data-round]').forEach(b=>b.onclick=()=>{focusRound=Number(b.dataset.round)-1;map(d);$('crStart').focus({preventScroll:true});});
+  if(!clubView)$('crSwap').onclick=()=>open('garage');
 }
-function choices(list, key, d) {
-  return list.map((part,i) => {
-    const locked = part.trophy && cleared(d) < rounds.length;
+function requirement(part,d){
+  if(part.trophy && !d.best[rounds.filter(r=>r.chapter===part.trophy).at(-1).key])return '第'+part.trophy+'章クリアで開放';
+  if(part.club!=null && d.clubs?.[part.club]!==3)return 'CLUB '+no(part.club)+' 完走で開放';
+  if(part.atlas && (d.atlas?.length||0)<12)return 'ドライブで12エリアを発見';
+}
+function choices(list, key, d, from=0,to=list.length) {
+  return list.slice(from,to).map((part,n) => {
+    const i=from+n;
+    const locked = requirement(part,d);
     const hex = (part.hex ?? G.CARS[car].colors[0]).toString(16).padStart(6,'0');
-    const label = locked ? '第1章クリアで開放' : part.cost && !d.parts.includes(key+i) ? money(part.cost) : '装着可能';
+    const label = locked ? locked : part.cost && !d.parts.includes(key+i) ? money(part.cost) : '装着可能';
     return `<button data-${key}="${i}" aria-label="${part.name} ${label}" title="${part.name} ${label}" aria-pressed="${tune[key]===i}" ${locked?'disabled':''}><i style="background:#${hex}"></i></button>`;
   }).join('');
 }
@@ -245,7 +327,7 @@ function order(d) {
   let total = price;
   for (const [k, list] of [['paint',paints],['rim',rims]]) {
     const part = list[tune[k]];
-    if (part.trophy && cleared(d) < rounds.length) return null;
+    if (requirement(part,d)) return null;
     if (part.cost && !d.parts.includes(k+tune[k])) { total += part.cost; parts.push(k+tune[k]); }
   }
   for (const [key,,,,costs] of equipment) {
@@ -276,10 +358,16 @@ function garage(d) {
   $('crStudioName').innerHTML = `<small>${loan?'PRACTICE　/　レンタル':owns(d,car)?'MY GARAGE　/　所有':'SHOWROOM　/　'+money(price)}</small><h2>${G.carName(car)}</h2>`;
   $('crSpecs').innerHTML = `<span>${Math.round(carSpec.kw*1.36)} <small>PS</small></span><span>${carSpec.kg} <small>kg</small></span><span>${carSpec.W.toFixed(2)} <small>m 幅</small></span><small>↔ ドラッグで回転</small>`;
   $('crInventory').innerHTML = Object.entries(prices).map(([id,p],i) => `<button data-car="${id}" aria-pressed="${car===id}"><b>${no(i)}　${loan?(G.player.id===id?'選択中':'無料'):picked(d)===id?'使用中':owns(d,id)?'所有':money(p)}</b>${silhouette(id,id===car?(loan?carSpec.colors[paintIndex]:cfg.color):spec(id,build(d,id)).color)}<span>${G.carName(id)}</span></button>`).join('');
-  $('crEdit').innerHTML = `<nav>${['外装','強化','練習車'].map((t,i)=>`<button data-shopview="${['looks','kit','loan'][i]}" aria-pressed="${tab===['looks','kit','loan'][i]}">${t}</button>`).join('')}</nav>
+  $('crEdit').innerHTML = `<nav>${['外装','限定色','強化','練習車'].map((t,i)=>`<button data-shopview="${['looks','prizes','kit','loan'][i]}" aria-pressed="${tab===['looks','prizes','kit','loan'][i]}">${t}</button>`).join('')}</nav>
     <div class="kitBody" ${tab==='looks'?'':'hidden'}>
-    <div class="cr-parts"><span>ボディ <small>${paints[tune.paint].name}</small></span>${choices(paints,'paint',d)}</div>
+    <div class="cr-parts"><span>ボディ <small>${paints[tune.paint].name}</small></span>${choices(paints,'paint',d,0,5)}</div>
+    <div class="cr-parts"><span>章限定</span>${choices(paints,'paint',d,5,11)}</div>
+
     <div class="cr-parts"><span>ホイール・内装 <small>${rims[tune.rim].name}</small></span>${choices(rims,'rim',d)}</div></div>
+    <div class="kitBody" ${tab==='prizes'?'':'hidden'}>
+    <div class="cr-parts"><span>CLUB</span>${choices(paints,'paint',d,11,18)}</div>
+    <div class="cr-parts"><span>街巡り　${Math.min(12,d.atlas?.length||0)} / 12</span>${choices(paints,'paint',d,18)}</div>
+    <small>${paints[tune.paint].name}　／　各クラブ完走で1色。12エリアで星空。</small></div>
     <div class="kitBody" ${tab==='kit'?'':'hidden'}>${tuning(d)}</div>
     <div class="kitBody" ${loan?'':'hidden'}><b>練習用カラー</b><div class="cr-parts">${carSpec.colors.map((v,i)=>`<button data-loan="${i}" aria-label="カラー ${i+1}" aria-pressed="${paintIndex===i}"><i style="background:#${v.toString(16).padStart(6,'0')}"></i></button>`).join('')}</div><small>教習・検定は全車種無料。標準の性能で走ります。</small>
       <button class="cr-go" id="useLoan">練習車に設定　→</button></div>
@@ -302,6 +390,7 @@ function garage(d) {
   $('crEquip').onclick = () => {
     if(busy || loan) return;
     if (same) { open('map'); return; }
+    if (window.PD_PLATFORM?.pendingWallet) { confirmFit('記録の復旧後に装着できます。再起動してください');return; }
     if (total && confirming !== 'points') { confirming = 'points'; garage(d); return; }
     const fresh = read(), check = order(fresh);
     if (!check || total !== check.total || total > fresh.points) { confirming = ''; refresh(); return; }
@@ -344,7 +433,17 @@ async function purchase(displayedPrice) {
   })[state] || '購入を確認できませんでした。';
 }
 addEventListener('storage', e => { if (e.key === KEY) { confirming = ''; refresh(); } });
-G.career = { garage:()=>open('garage'), practice(id){open('garage',undefined,id);}, home, prepare, finish, report, refresh, close, active: () => panel.open,
+function commit(d,e){
+  const credit=G.tour.apply(d,e);
+  if(window.PD_PLATFORM?.pendingWallet) d.deferred=[...(d.deferred||[]),e];
+  return G.store.set(KEY,d)?credit:null;
+}
+G.career = { start,startClub,rounds,
+  rewardDrive:e=>commit(read(),e),
+  mileage(car){
+    const d=read(),mission=G.tour.mission();
+    return {...mission,atlas:d.atlas?.length||0,...G.tour.daily(d,mission.day),carMeters:d.odometer?.[car]||0};
+  },garage:()=>open('garage'), practice(id){open('garage',undefined,id);}, home, prepare, finish, report, refresh, close, active: () => panel.open,
   fleet() {
     const d = read();
     return { current: picked(d), cars: Object.keys(prices).filter(id => owns(d,id)).map(id => {
@@ -354,4 +453,12 @@ G.career = { garage:()=>open('garage'), practice(id){open('garage',undefined,id)
     }) };
   },
   showroom(p,restore) { view = p; resetPreview = restore; } };
+const prior=window.PD_PLATFORM?.priorWallet;
+const cached=G.store.get(KEY,null);
+if(!window.PD_PLATFORM?.pendingWallet && (prior||cached?.deferred)){
+  const restored=prior||cached;
+  if(prior) for(const e of cached?.deferred||[]) G.tour.apply(restored,e);
+  delete restored.deferred;
+  if(!G.store.set(KEY,restored)) throw Error('Could not reconcile the saved wallet');
+}
 }

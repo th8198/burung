@@ -603,7 +603,7 @@ G.startStage = (id, opts = {}) => {
   G.LOT.leave();   // a parking result still to come belongs to the stage being left
   if (G.proc) G.proc.stop();   // (getting in or out of a stage left halfway)
   P.engineOff = false; P.exBrake = false;
-  S = { st, kind: st.kind, exam: !!st.exam, practice: !st.exam, score: 100, log: [], trail: [], t: 0, i: 0, steps: [], over: false, say: '', announced: new Set(), depart: true, kiri: 0, task: null, lookLx: { l: 0, r: 0 },
+  S = { st, opts, kind: st.kind, exam: !!st.exam, practice: !st.exam, score: 100, log: [], trail: [], t: 0, i: 0, steps: [], over: false, say: '', announced: new Set(), depart: true, kiri: 0, task: null, lookLx: { l: 0, r: 0 },
     runId: ++runSeq, arrived: 0, missed: [], stop: '', complete: false, finalizedAt: 0, startedAt: Date.now() };
   // lessons coach by voice on the first tries, until the lesson has gone well (★3) or been driven three times
   S.lesson = st.kind === 'lesson'; S.coach = S.lesson && !opts.demo && starsOf(st.id) < 3 && (progress.tries[st.id] || 0) < 3; S.coached = new Set();
@@ -619,6 +619,11 @@ G.startStage = (id, opts = {}) => {
   if (st.where === 'lot') {
     S.depart = false; G.LOT.enter(opts.side, opts);
     // (the straight-in start and the 柱 layout say what they are)
+    if(opts.approach || opts.layout==='L'){
+      const side=G.LOT.side==='R'?'右':'左';
+      say((opts.approach?'まず約'+opts.approach+'mまっすぐ下がり、':'')+side+'にハンドルを切って、緑の枠にバックで入れましょう。'+(opts.layout==='pole'?'左の柱に注意。':''),true);
+      G.onStageStart?.(S);return S;
+    }
     if (opts.layout === 'pole') { say(`柱のある枠の練習です。${G.LOT.LAYOUTS.pole.way}`, true); G.onStageStart && G.onStageStart(S); return S; }
     G.onStageStart && G.onStageStart(S);
     say(opts.aligned ? 'まっすぐバックで駐車する練習です。緑の枠はすぐ後ろ、車の向きも合わせてあります。ブレーキを踏んだままRに入れ、ハンドルはまっすぐのまま、ブレーキをゆるめてゆっくり下がります'
@@ -676,7 +681,7 @@ G.pen = (key, extra = {}) => {
   S.score = Math.max(0, S.score - pts);
   if (S.st.where !== 'lot') clipAt(S.t);
   S.log.push({ key, t: d.t, tip: d.tip || '', p: pts, big: !!d.fatal, area, step: S.i, time: S.t, x: P.x, z: P.z, where: extra.where ?? placeOf(P.x, P.z), ...(extra.actor ? { actor: extra.actor, until: +S.t.toFixed(1) } : {}), ...(extra.cause ? { cause: extra.cause } : {}) });
-  if (S.exam && d.fatal && !S.over) { const s0 = S; setTimeout(() => { if (S === s0) G.finishStage('fail', d.t); }, 900); S.over = true; S.stop = d.t; say(`${S.st.stopWord || '検定中止'}。${d.t}`, true); }
+  if ((S.exam || S.opts?.chapter) && d.fatal && !S.over) { const s0 = S; setTimeout(() => { if (S === s0) G.finishStage('fail', d.t); }, 900); S.over = true; S.stop = d.t; say(`${S.opts?.chapter ? 'チャレンジ中止' : S.st.stopWord || '検定中止'}。${d.t}`, true); }
   // 減点超過: once the points lost rule out a pass (under 70), the test stops there
   else if (S.exam && pts && S.score < 70 && !S.over) G.pen('over70', { where: '' });
   return pts;
@@ -988,14 +993,13 @@ G.modeUpdate = dt => {
     if (!S.task) S.task = { max: 0, t: 0, over: false };
     const k = S.task, g = G.stopGap(step.line);
     k.max = Math.max(k.max, P.v * 3.6);
-    const chapterStop = S.opts?.chapter === 1;
-    if (g > (chapterStop ? 0 : 0.3) && !k.over) { k.over = true; G.pen('markover'); }
-    if (Math.abs(P.v) < 0.05 && (g > -1.5 || k.over)) {
+    if (g > 0 && !k.over) { k.over = true; G.pen('markover'); }
+    if (P.v === 0 && (g > -1.5 || k.over)) {
       k.t += dt;
       if (k.t > 0.6) {
         S.stopCm = Math.round(-g * 100);
         if (!k.over) G.good('markok' + S.i, `ぴたり！ 線の${Math.max(0, Math.round(-g * 100))}cm手前で止まれました`);
-        const over = chapterStop && g < 0.3 ? `線を約${Math.max(1, -S.stopCm)}cm越えた` : `線を約${Math.max(0.3, g).toFixed(1)}m越えた`;
+        const over = g < 0.3 ? `線を約${Math.max(1, -S.stopCm)}cm越えた` : `線を約${Math.max(0.3, g).toFixed(1)}m越えた`;
         check('白い線の手前で止まる', !k.over, k.over ? over : `${Math.max(0, S.stopCm)}cm手前`);
         if (step.fast && k.max < 15) say('次はもう少し加速してから止まってみましょう');
         S.task = null; S.i++; const nx = S.steps[S.i]; if (nx && nx.say) say(nx.say); else if (nx && nx.t === 'curbstop') say('左の合図を出し、左に寄せて止まりましょう');
@@ -1055,7 +1059,7 @@ G.modeUpdate = dt => {
       if (Math.abs(P.v) < 0.1 || la.s > S.sc.ln.len - 6) {
         S.i++; S.task = null; say(L('마트에 도착했어요. 주차장으로 들어가요', 'スーパーに着きました。駐車場に入ります'), true);
         P.v = 0; G.letGo && G.letGo();
-        G.fade(() => { S.inLot = true; S.depart = false; S.parkAttempt = `${S.runId}-1`; G.LOT.enter('R'); say(L('초록색 빈 칸에 후진으로 넣고 P에 넣어요', '緑の空き枠にバックで入れて、Pに入れましょう')); });
+        G.fade(() => { S.inLot = true; S.depart = false; S.parkAttempt = `${S.runId}-1`; G.LOT.enter('R',{layout:S.opts?.marketBay}); say(L('초록색 빈 칸에 후진으로 넣고 P에 넣어요', '緑の空き枠にバックで入れて、Pに入れましょう')); });
       }
     }
     return;
@@ -1494,6 +1498,7 @@ G.showReport = (s, passed) => {
   const first = s.st.id === 't0', nextOpts = first ? { aligned: true } : undefined;
   $('rnext').hidden = !canNext; $('rnext').textContent = first ? '次へ：まっすぐバックで駐車' : paidNext ? `次へ：${next.id === 'm5' ? HOME_WAY : next.name}（有料）` : L('다음 단계', '次へ');
   $('rnext').onclick = () => G.ui.begin(next.id, nextOpts);
+  $('rretry').hidden=false;
   $('rretry').textContent = L('다시 하기', 'もう一度'); $('rmenu').textContent = L('메뉴로', 'メニューへ');
   $('rretry').className = canNext ? 'go alt' : 'go';
   $('rretry').onclick = () => { G.track('retry', { id: s.st.id }); G.ui.begin(s.st.id, Object.assign({}, s.opts, { demo: false, noIntro: true })); };

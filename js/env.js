@@ -211,13 +211,14 @@ env.set = (time, weather) => {
   env.time = time; env.weather = weather; env.night = time === 'night';
   const wet = weather === 'rain', key = wet ? (env.night ? 'nightrain' : 'rain') : time;
   const P = {
-    day: { sun: 2.5, sunC: 0xfff0da, dir: G.sunDir, hemi: 0.6, hs: 0xcfe2ff, hg: 0x7d735f, fog: 0xd5e0e6, near: 240, far: 1300, exp: 1.0 },
+    day: { sun: 2.22, sunC: 0xffefd9, dir: G.sunDir, hemi: 0.73, hs: 0xc0dcff, hg: 0x726556, fog: 0xbbd2e6, near: 76, far: 940, exp: .94 },
     dusk: { sun: 1.8, sunC: 0xffb27a, dir: duskDir, hemi: 0.58, hs: 0xe7d7e6, hg: 0x666074, fog: 0xc99a86, near: 180, far: 1100, exp: 1.05 },
     night: { sun: 0.23, sunC: 0xaabdf4, dir: moonDir, hemi: 0.40, hs: 0x829bd1, hg: 0x514c59, fog: 0x192537, near: 40, far: 560, exp: 1.25 },
     rain: { sun: 0.75, sunC: 0xdde4ea, dir: G.sunDir, hemi: 0.95, hs: 0xc8d0d6, hg: 0x5c5c58, fog: 0x9aa3a8, near: 30, far: 520, exp: 1.05 },
     nightrain: { sun: 0.095, sunC: 0x97aeda, dir: moonDir, hemi: 0.49, hs: 0x839fd0, hg: 0x535364, fog: 0x1a293b, near: 25, far: 380, exp: 1.3 }
   }[key];
   const prof = G.profile();
+  (G.glassLight ||= {value:1}).value=env.night ? .09 : wet ? .44 : time==='dusk' ? .58 : 1;
   G.sun.intensity = P.sun; G.sun.color.copy(G.C(P.sunC)); G.sun.castShadow = (key === 'day' || key === 'dusk') && prof.shadow > 0;
   env.sunDir = P.dir;
   G.hemi.intensity = P.hemi; G.hemi.color.copy(G.C(P.hs)); G.hemi.groundColor.copy(G.C(P.hg));

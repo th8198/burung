@@ -142,7 +142,7 @@ G.spawnTraffic = count => {
 const CELL = 10, grid = new Map(), gk = (x, z) => Math.floor(x / CELL) * 100003 + Math.floor(z / CELL);
 function rebuild() {
   grid.clear();
-  const P = G.player, all = npcs.concat([P], G.peds || [], G.bikes || [], G.trains ? G.trains.blockers : []);
+  const P = G.player, all = npcs.concat([P], G.peds || [], G.bikes || [], G.trains ? G.trains.blockers.filter(car=>car.clearance<=3.5) : []);
   for (const o of all) { const k = gk(o.x, o.z); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(o); }
 }
 function near(x, z) { const out = []; const i0 = Math.floor(x / CELL), j0 = Math.floor(z / CELL); for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) { const c = grid.get(i * 100003 + j); if (c) out.push(...c); } return out; }

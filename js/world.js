@@ -67,7 +67,8 @@ for (const k of ['ce', 'fa', 'ri', 'fo', 'sb', 'gr', 'pa', 'sc', 'sp', 'br', 'rw
   if (map === X.grass) mat.onBeforeCompile = sh => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       vec3 tuft = texture2D(map, mat2(.183,.107,-.107,.183)*vUv).rgb;
-      diffuseColor.rgb *= vec3(.78,.85,.88) + (tuft.g - .50)*.95;
+      float clumps=smoothstep(.28,.58,tuft.g + .09*sin(vUv.x*.8+vUv.y));
+      diffuseColor.rgb *= mix(vec3(.48,.62,.63),vec3(1.06,1.,.80),clumps);
     `);
   };
   for (const m of G.chunked(areaGeo[k], mat, { order: ord })) m.renderOrder = ord;
@@ -92,7 +93,7 @@ function ribbon(list, pts, u0, u1, y0, y1, tile, along, col, shade) {
 }
 // the asphalt darkens a little towards a kerb or a gutter's lids (dirt and shade where the road meets them), and a
 // sidewalk towards the walls and hedges at its back: thin bands, under the markings, in the surfaces' own colours
-const EDGE = 0.68, BACK = 0.74, BAND = 0.32;
+const EDGE = 0.55, BACK = 0.68, BAND = 0.43;
 const gutterW = G.gutterW = e => (e.course || e.rank > 3 || e.W < 3.5 || e.cls === 'service') ? null : e.W < 5 ? 0.27 : 0.38;   // (main.js: the lids' clunk under a wheel)
 function roadStrip(e) {
   const gw = gutterW(e), cut = [1, -1].map(side => (side > 0 ? e.sw[0] : e.sw[1]) ? 0 : gw);   // kerb: 0, gutter: its width, neither: null
@@ -188,9 +189,12 @@ G.mats.road.onBeforeCompile = sh => {
     // A second scale of wear runs across junctions without breaking at road segments.
     float grain = texture2D(map, mat2(.21,.12,-.12,.21)*vUv).g;
     float wear = clamp(patchN + 1.3*(grain - .42), 0., 1.);
-    diffuseColor.rgb *= mix(.74,1.08,wear) * (1. - .14 * edge);
+    float aggregate = texture2D(map, mat2(1.72,-1.35,1.35,1.72)*vUv).r;
+    diffuseColor.rgb *= mix(vec3(.56,.60,.66),vec3(.99,1.,1.03),wear)
+      * (1. - .23 * edge) * clamp(1.+(aggregate-.40)*.68,.82,1.19);
     float water = uWet * max(edge, 1. - smoothstep(.28,.65,wear));
-    roughnessFactor = clamp(roughnessFactor * (.87 + .26 * wear) * (1. - .46*water), .12, 1.0); }`);
+    diffuseColor.rgb *= 1.-.35*water;
+    roughnessFactor = clamp(roughnessFactor * (.87 + .26 * wear) * (1. - .62*water), .12, 1.0); }`);
 };
 G.chunked(walkG, G.mats.walk = G.std(0xffffff, { map: X.walk, bumpMap: X.walk.bump, bumpScale: 0.02, vertexColors: true, roughness: 0.88 }));
 G.chunked(medG, G.std(0xc8d8b0, { map: X.grass, vertexColors: true, roughness: 0.95 }));

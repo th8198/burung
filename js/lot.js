@@ -218,7 +218,7 @@ const startPose = () => {
   // cars across the aisle
   const s = G.carSpec, dir = lot.side === 'R' ? 1 : -1, rr = s.wb / Math.tan(P.maxSteer);
   const swing = hyp(rr + s.W / 2, s.wb + s.fo);              // the circle of the outer front corner
-  const [x, z] = W(UT + dir * (rr + P.dr), Math.max(AISLE_V - 0.55, ROW_A[1] + 0.9 - rr + swing));
+  const [x, z] = W(UT + dir * (rr + P.dr + (lot.approach||0)), Math.max(AISLE_V - 0.55, ROW_A[1] + 0.9 - rr + swing));
   return { x, z, yaw: G.face(dir, 0) };
 };
 let resT = 0;                                                  // the result card of a try just ended, still to come
@@ -228,7 +228,7 @@ function reset() {
   const p = startPose();
   Object.assign(P, { x: p.x, z: p.z, yaw: p.yaw, v: 0, steer: 0, thr: 0, thrHold: 0, brk: 0, brkHold: 0, emerg: false, gear: 'P', pbrake: false, blink: 0, hazard: false, glanceT: 0, contact: null });
   lot.attempt++;
-  lot.tr = { t: 0, rev: 0, lastGear: 'P', min: {}, trail: [[P.x, P.z, P.yaw]], done: false, sonarT: 0, near: 9, inBay: false, partial: false, contact: null };
+  lot.tr = { startX:p.x, t: 0, rev: 0, lastGear: 'P', min: {}, trail: [[P.x, P.z, P.yaw]], done: false, sonarT: 0, near: 9, inBay: false, partial: false, contact: null };
   if (lot.arrow) lot.arrow.visible = !!lot.aligned;
   lot.demoOn = false; G.demoSteer = null;
 }
@@ -238,7 +238,7 @@ lot.setLayout = key => {
   lot.side = L0.side; lot.aligned = key === 'aligned'; UT = uOf(L0.bay);
   if (lot.green) { const [x, z] = W(UT, (ROW_B[0] + ROW_B[1]) / 2); lot.green.position.x = x; lot.green.position.z = z; if (lot.arrow) { lot.arrow.position.x = x; lot.arrow.position.z = z; } }
 };
-lot.enter = (side, o = {}) => { if (!lot.built) build(); lot.setLayout(o.layout || (o.aligned ? 'aligned' : side === 'L' ? 'L' : 'R')); lot.attempt = 0; lot.stats = { tries: 0, parked: 0, touch: 0 }; lot.offered = false; reset(); };
+lot.enter = (side, o = {}) => { lot.approach=o.approach||0; if (!lot.built) build(); lot.setLayout(o.layout || (o.aligned ? 'aligned' : side === 'L' ? 'L' : 'R')); lot.attempt = 0; lot.stats = { tries: 0, parked: 0, touch: 0 }; lot.offered = false; reset(); };
 // ---- the お手本 in the car park: brake, R, full lock toward the bay while creeping, straight once square, stop at the
 // wheel stops, P. Only shown: it is not a try of the player's
 lot.demo = () => {
@@ -254,7 +254,7 @@ function demoDrive(dt) {
     const sd = lot.side === 'R' ? -1 : 1;
     // (backing, the wheel turned toward the error brings the nose round to square: the last degrees by feedback)
     if (!lot.aligned && Math.abs(dy) < 0.14) d.square = true;
-    G.demoSteer = lot.aligned || d.square ? Math.max(-0.6, Math.min(0.6, dy * 5)) : sd;
+    G.demoSteer = Math.abs(P.x-tr.startX)<lot.approach ? 0 : lot.aligned || d.square ? Math.max(-0.6, Math.min(0.6, dy * 5)) : sd;
     k.KeyS = Math.abs(P.v) > 0.75;   // walking pace, by the brake alone
     if (tr.stopHit) { d.ph = 2; d.t = 0; }   // (the tyres on the wheel stops)
     return;
@@ -308,6 +308,10 @@ lot.update = dt => {
   tr.t += dt;
   if (lot.demoOn) demoDrive(dt);
   // (the straight-in start: the first time in R, where to look)
+  if(lot.approach && !lot.demoOn && P.gear==='R' && !tr.turnCue && Math.abs(P.x-tr.startX)>=lot.approach-.2){
+    tr.turnCue=true;
+    G.toast((lot.side==='R'?'右':'左')+'へ切り始める目安です','info');
+  }
   if (lot.aligned && !lot.demoOn && P.gear === 'R' && !tr.toldLook) { tr.toldLook = true; G.say('バックモニターと左右のミラーで、白い線との間を見ながら、まっすぐ下がります', true); G.mirrorFlash = G.time + 4; }
   const last = tr.trail[tr.trail.length - 1]; if (hyp(P.x - last[0], P.z - last[1]) > 0.25) tr.trail.push([P.x, P.z, P.yaw]);
   if (P.gear !== tr.lastGear) { if (P.gear === 'R') { tr.rev++; tr.stopHit = false; } tr.lastGear = P.gear; }

@@ -21,16 +21,18 @@ function setup(preferredCar) {
   draft = null;
   const cars = Object.fromEntries(fleet.cars.map(c => [c.id,G.carName(c.id)]));
   const car = Object.hasOwn(cars,preferredCar) ? preferredCar : fleet.current;
+  const today=G.career.mileage(car);
   show('setup', `<div class="dv-hero"><div><small>FUCHU　/　FREE DRIVE</small><h2>気ままにドライブ</h2>
     <span>目的地も採点もなし。好きな道を、好きなだけ。</span></div><button id="dvClose" aria-label="閉じる">×</button></div>
     <div class="dv-body"><div class="dv-meta"><b>総走行距離　${distance(log.meters)}</b><span>${log.trips} 回のドライブ</span></div>
+    <div class="dv-goal">本日　250mで15 P（${Math.min(300,Math.floor(today.m/250)*15)}/300 P） · 無接触500m ${today.safe?'✓':'+35 P'} · ${today.label} ${Math.min(500,Math.floor(today.scenic))}/500m ${today.scenic>=500?'✓':'+50 P'}</div>
     <div class="dv-setup"><label>愛車<button type="button" id="dvCar" value="${car}">${cars[car]}　 /　ガレージ ›</button></label>
     <label>視点<select id="dvView">${options(views,pref.view ?? 1)}</select></label>
     <label>時間帯<select id="dvTime">${options(times,pref.time || 'dusk')}</select></label>
     <label>天気<select id="dvWeather">${options(weather,pref.weather || 'clear')}</select></label>
     <label>車の量<select id="dvTraffic">${options(traffic,pref.traffic ?? 12)}</select></label>
     <label>出発地点<select id="dvStreet">${options(['いつもの道','別の通り','ランダム'],pref.street ?? 0)}</select></label></div>
-    <div class="dv-buttons"><small>アクセルで発進。画面上の距離をタップ、または V で視点変更。</small>
+    <div class="dv-buttons"><small>愛車ごとに初の2kmで +80 P　${distance(today.carMeters)}<br>街巡り 4エリア +60 P　${today.atlas>=12?'星空 獲得済':'累計 '+today.atlas+'/12 で限定色'}</small>
     <button class="go" id="dvStart">出発する　→</button></div></div>`);
   const sky = () => popup.querySelector('.dv-hero').dataset.sky = $('dvTime').value + ($('dvWeather').value === 'rain'?'-rain':'');
   $('dvTime').onchange = $('dvWeather').onchange = sky; sky();
@@ -60,6 +62,9 @@ function start(s, opts) {
   oldView = P.view;
   s.followYaw = P.yaw;
   Object.assign(P,{ gear:'D', pbrake:false, view:opts.view, thrHold:0, brk:0 });
+  s.mission=G.tour.mission(); s.scenic=0; s.hit=false;
+  const daily=G.career.mileage(P.id);
+  s.sectors=new Map(); s.stamps=new Set(daily.tiles||[]); s.visits=new Set();
   s.waitGas = true; s.meters = 0; s.px = P.x; s.pz = P.z;
   s.trail.push([P.x,P.z]); s.spacing = 3;
   G.noGuide = true;
@@ -75,15 +80,24 @@ function follow(cam,s,dt) {
   const a = P.yaw - s.followYaw;
   const lag = Math.atan2(Math.sin(a), Math.cos(a)) * Math.exp(-dt * 6);
   s.followYaw = P.yaw - Math.max(-.32, Math.min(.32,lag));
-  const dist = P.len + 4.5 + Math.min(1.4, Math.abs(P.v)*.09);
-  cam.position.set(P.x + Math.sin(s.followYaw)*dist, G.carSpec.H+2.4, P.z + Math.cos(s.followYaw)*dist);
+  const dist = P.len + 3.85 + Math.min(1.4, Math.abs(P.v)*.09);
+  cam.position.set(P.x + Math.sin(s.followYaw)*dist, G.carSpec.H+2.15, P.z + Math.cos(s.followYaw)*dist);
   cam.lookAt(P.x - Math.sin(P.yaw)*5.5, .8, P.z - Math.cos(P.yaw)*5.5);
 }
 function tick(s,dt) {
   if (s.finalizedAt) return;
   s.t += dt;
+  if(P.wall) s.hit=true;
   const d = Math.hypot(P.x-s.px, P.z-s.pz);
-  if (d < 5) s.meters += d;
+  if (d < 5 && dt>0) {
+    s.meters += d;
+    const tile=Math.floor(P.x/300)+','+Math.floor(P.z/300);
+    const metres=(s.sectors.get(tile)||0)+d;
+    s.sectors.set(tile,metres);
+    if(metres>=40){s.stamps.add(tile);s.visits.add(tile);}
+    s.area=tile;
+    if(s.mission.type===G.env.time || s.mission.type===G.env.weather) s.scenic+=d;
+  }
   s.px = P.x; s.pz = P.z;
   const last = s.trail[s.trail.length-1];
   if (Math.hypot(P.x-last[0], P.z-last[1]) >= s.spacing) {
@@ -92,7 +106,7 @@ function tick(s,dt) {
   }
 }
 function hud(s) {
-  const label = distance(s.meters) + '　·　' + views[P.view] + ' ↻';
+  const label = distance(s.meters) + '　◆ '+Math.min(4,s.stamps.size)+'/4'+(s.area&&!s.stamps.has(s.area)?' · '+Math.ceil(40-s.sectors.get(s.area))+'m':'') + '　·　' + views[P.view] + ' ↻';
   if ($('driveHud').textContent !== label) $('driveHud').textContent = label;
 }
 function snapshot(s) {
@@ -106,13 +120,28 @@ function card(s, done, message='') {
     <div class="dv-log"><canvas id="dvMap" width="600" height="310" aria-label="走った道"></canvas><div>
     <h2>${done?'今日のドライブ':'ひと休み'}</h2><strong>${distance(trip.meters)}</strong>
     <p>${duration(trip.seconds)}　/　${G.carName(trip.car)}</p>
-    <small>${message || '総走行距離　' + distance(log.meters)}</small>
+    <small>${message || '街巡り '+s.stamps.size+' エリア　·　各エリアを40m走って発見'}</small>
     </div></div><div class="dv-buttons">
     <button id="dvLeft" class="go alt">${done?'ホームへ':'ここで終了'}</button>
     <button id="dvRight" class="go">${done?'もう一度走る':'運転を続ける'}</button>
     </div></div>`);
   const [x,z] = s.trail[0];
   G.ui.drawPlaces([{x,z,label:'S',col:'#ffda68'}],s.trail.concat([[P.x,P.z]]),$('dvMap'));
+  if(!done){
+    // Use drawPlaces' projection: show visited 300 m districts and the current one.
+    const canvas=$('dvMap'),ctx=canvas.getContext('2d');
+    const trail=s.trail.concat([[P.x,P.z]]).filter(Boolean);
+    const xs=trail.map(p=>p[0]),zs=trail.map(p=>p[1]);
+    const x0=Math.min(...xs),x1=Math.max(...xs),z0=Math.min(...zs),z1=Math.max(...zs);
+    const scale=Math.min((canvas.width-40)/Math.max(80,x1-x0),(canvas.height-40)/Math.max(80,z1-z0));
+    for(const key of new Set([...s.stamps,s.area].filter(Boolean))){
+      const [i,j]=key.split(',').map(Number);
+      const a=canvas.width/2+(300*i-(x0+x1)/2)*scale,b=canvas.height/2+(300*j-(z0+z1)/2)*scale;
+      ctx.fillStyle=s.stamps.has(key)?'#36f7ad36':'#ffda6826';
+      ctx.strokeStyle=s.stamps.has(key)?'#55e8b0':'#ffda68';
+      ctx.fillRect(a,b,300*scale,300*scale);ctx.strokeRect(a,b,300*scale,300*scale);
+    }
+  }
   if (!done) $('dvSky').onchange = $('dvRain').onchange = () => {
     const time = $('dvSky').value, weather = $('dvRain').value;
     G.env.set(time,weather); G.env.resetHeadlights();
@@ -127,13 +156,20 @@ function pause(s) {
   card(s,false);
 }
 function end(s) {
+  if(s.settled) return;
+  s.settled=true;
   G.ui.paused(true);
   const log = history(), trip = snapshot(s);
   let message = '';
-  if (trip.meters < 1 || G.devRun) message = '今回は記録していません';
+  if (s.meters < 1 || G.devRun || s.opts.demo) message = '今回は記録していません';
   else {
+    const reward=G.career.rewardDrive({kind:'drive',day:s.mission.day,m:s.meters,car:trip.car,scenic:s.scenic,hit:s.hit,tiles:[...s.visits]});
+    if(!reward) {card(s,true,'保存できませんでした。ポイント未加算');return;}
+    const progress=G.career.mileage(trip.car);
+    message=reward.gain?'+'+reward.gain+' P　'+reward.parts.join(' ／ '):progress.m>=5000?'本日の距離ボーナス達成':'次の +15 P まで '+Math.ceil(250-progress.m%250)+'m';
+    message+='　·　愛車 '+distance(progress.carMeters)+'　·　街巡り '+progress.atlas+' エリア';
     const ok = G.store.set(key,{meters:log.meters + trip.meters, trips:log.trips+1, last:trip});
-    if (!ok) message = '保存できませんでした。端末の空き容量を確認してください。';
+    if (!ok) message += '　走行履歴の保存に失敗しました。';
     G.track('drive_end',{meters:trip.meters,seconds:trip.seconds,car:trip.car});
   }
   card(s,true,message);

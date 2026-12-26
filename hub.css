@@ -259,3 +259,66 @@
 #start .card #shop .row button{background:#23476a;color:#e2efff;border:1px solid #84b9e45e;padding:8px 14px;box-shadow:none}
 #start .card #shop .row button:disabled{opacity:.56}
 @media(max-height:410px){#shop .passMain,#shop .passBase{padding:8px 1.8vw}#shop .passMain .go{min-height:36px}#shop p,#shop footer{margin:0 0 .25em}}
+
+/* Career navigation stays independent of the scrolling equipment panel. */
+#career[data-page=map]{background:linear-gradient(155deg,#183861,#081931 86%);color:#fff}
+#career #crMap .cr-foot{display:flex;justify-content:space-between}
+#career #crMap .cr-foot span{color:#bcd9ff}
+#career #crMap{gap:1.1dvh;padding-top:1.1dvh;color:#eef7ff}
+.tour-tabs,.tour-route,.tour-cover,.tour-brief{display:flex;gap:.7vw;margin-inline:var(--fd-edge);align-items:stretch}
+#career .tour-tabs button,#career .tour-route button{flex:1;min-width:0;padding:0;border:1px solid #90ccff36;border-radius:6px;background:#1a3b62;color:#d6eaff;font:800 clamp(11px,2.9dvh,19px) var(--num);min-height:clamp(33px,9dvh,60px)}
+#career .tour-route button{min-height:clamp(36px,10dvh,68px);color:#ffda59}
+#career .tour-route b{font-size:1.4em;color:#fff}
+#career .tour-route button:disabled{color:#b6cbec;opacity:.63}
+#career .tour-route button[aria-pressed=true]:enabled,#career .tour-tabs button[aria-pressed=true]{background:var(--sun);color:#10294c}
+#career .tour-route button[aria-pressed=true]:enabled b{color:#10294c}
+.tour-cover,.tour-brief{justify-content:space-between;align-items:center}
+.tour-cover{background:linear-gradient(95deg,#081c38ef,transparent 52%,#071b36ee),url(textures/course-panels.jpg) var(--scene) 56%/300% auto;border-radius:8px;padding:1dvh 2vw;flex:auto;min-height:15dvh;text-shadow:0 2px 4px #082144}
+.tour-cover h2,.tour-brief h3,.tour-brief p{margin:0}
+.tour-cover h2{font-size:clamp(18px,5.7dvh,48px)}
+.tour-cover b,.tour-cover span{display:block;text-align:right}
+.tour-cover b,.tour-brief b{font:bold clamp(14px,4.3dvh,38px) var(--num);color:#ffda59}
+.tour-cover i{display:inline-block;width:.9em;height:.9em;border-radius:50%;margin-right:.6em;box-shadow:0 0 0 2px #ffffffad}
+.tour-brief aside{display:grid;text-align:center;gap:.5dvh;min-width:27%}
+.tour-brief section{max-width:70%}
+.tour-cover span,.tour-brief small,.tour-cover small,#career .cr-foot{font-size:clamp(11px,3dvh,21px);color:#d6ebff}
+.tour-brief h3{font-size:clamp(16px,4.8dvh,32px)}
+.tour-brief p{font-size:clamp(12px,3.5dvh,24px);margin:.7dvh 0;line-height:1.35}
+#career #crStart{height:clamp(38px,10dvh,66px);padding:0 1vw;min-height:0}
+#career #crEdit .cr-parts button[data-paint]{width:min(4.6vw,8.2dvh);height:min(4.6vw,8.2dvh)}
+#career #crEdit .cr-parts{margin:1dvh 0}
+
+#career #clubToggle{color:#7dffdf;border:1px solid #58dcca80;background:#08394e;padding:0 1.6vw;border-radius:8px;font-weight:800;min-height:9dvh;height:9dvh;padding-block:0}
+#career .club-cover{background:linear-gradient(105deg,#063c4c 5%,#05264463,#151331ec),url(textures/course-panels.jpg) 100% 56%/300% auto}
+#career .club-cover b{color:#6ef5da;letter-spacing:.18em}
+#career .tour-route .club-leg:disabled{opacity:1;font-family:var(--txt);color:#ccddf3;font-size:clamp(10px,2.8dvh,18px)}
+#career .tour-route .club-leg[aria-pressed=true]{border-color:#4af1cd;background:#0a4d5e;color:#91ffeb}
+.dv-goal{margin-top:1dvh;padding:.7dvh 1vw;background:#dbeafe;color:#163e73;border-radius:6px;font:750 clamp(11px,3.1dvh,19px) var(--txt)}
+
+@media(orientation:landscape) and (max-height:365px){
+ #career #crMap{gap:3px;padding-top:3px;line-height:1.22}
+ #career .tour-cover{min-height:36px;padding:2px 1.6vw}
+ #career .tour-cover h2{font-size:17px}
+ #career .tour-brief p{margin:1px 0}
+ #career #clubToggle{font-size:11px;min-height:30px}
+ #career .tour-brief h3{font-size:15px}
+ #career .tour-brief small{display:inline-block;line-height:1.25}
+ #career .cr-foot{padding-bottom:max(3px,var(--sb))}
+ #career .cr-foot button{min-height:32px;padding:3px 6px}
+ #career .tour-route button{min-height:33px}
+ #career .tour-cover small{letter-spacing:.05em}
+ #drivePanel .dv-hero,#drivePanel .dv-body{padding:6px 13px}
+ #drivePanel .dv-hero small{display:none}
+ #drivePanel .dv-hero h2{font-size:19px}
+ #drivePanel .dv-buttons{padding-top:5px}
+ #drivePanel .dv-setup{gap:5px 9px;padding:4px 0 6px}
+ #drivePanel .dv-setup label{line-height:1.3}
+ #drivePanel .dv-setup select,#drivePanel #dvCar{height:37px}
+}
+@media(orientation:landscape) and (max-width:700px){
+ #career .tour-brief section{max-width:67%}
+ #career .tour-brief aside{min-width:31%}
+ #career .tour-brief small{font-size:10.5px}
+ #career .tour-route b{font-size:1.15em}
+ #career #crInventory{grid-template-columns:repeat(7,minmax(0,1fr))}
+}

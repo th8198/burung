@@ -75,7 +75,7 @@ G.bikePlace = (b, ln, s, v = 0) => { b.el = ln; b.s = s; b.v = v; b.lat = edgeOf
 G.updateBikes = dt => {
   const P = G.player;
   for (const b of bikes) {
-    if (G.quietTown && !b.pace) { b.el = null; b.x = b.z = 1e5; b.v = 0; continue; }   // (the お手本's quiet hour: only a lesson's own bicycle)
+    if ((G.quietTown || (G.mode.s?.opts?.chapter && b.k >= 2 + G.mode.s.opts.chapter/8)) && !b.pace) { b.el = null; b.x = b.z = 1e5; b.v = 0; continue; }   // (the お手本's quiet hour: only a lesson's own bicycle)
     if (!b.el || hyp(b.x - P.x, b.z - P.z) > 300) { b.pace = b.go = null; if (!place(b, false)) { b.x = b.z = 1e5; continue; } }
     // slow for anything just ahead (a scene may set the pace)
     let want = b.pace ? b.pace(b) : b.sp;

@@ -80,8 +80,11 @@ function plan(p) {
 const turnTo = (p, want, dt) => { const d = Math.atan2(Math.sin(want - p.yaw), Math.cos(want - p.yaw)); p.yaw += Math.max(-6 * dt, Math.min(6 * dt, d)); };
 function spawn(p, near) {
   const P = G.player, fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
-  const spot = randomSpot(q => { const d = hyp(q[0] - P.x, q[1] - P.z); if (near) return d > 12 && d < 230; if (d < 140 || d > 300) return false; return ((q[0] - P.x) * fx + (q[1] - P.z) * fz) / d < 0.4 || d > 240; });
+  const spot = randomSpot(q => { const d = hyp(q[0] - P.x, q[1] - P.z); if (near) return d > (G.mode?.s?.opts?.chapter ? 32 : 12) && d < 230; if (d < 140 || d > 300) return false; return ((q[0] - P.x) * fx + (q[1] - P.z) * fz) / d < 0.4 || d > 240; });
   if (!spot) return false;
+  // A recycled walker must not inherit a crossing, impact or dash from the previous street.
+  if(p.dash && p.sp0) p.sp=p.sp0;
+  Object.assign(p,{cross:null,crossing:false,hitT:0,waitT:0,after:null});
   startOn(p, spot.e, spot.sd, R() < 0.5 ? 1 : -1); p.s = spot.s; [p.x, p.z] = spot.p; p.v = 0; p.hold = false;
   return true;
 }
@@ -118,7 +121,9 @@ G.dashKid = (x0, z0, x1, z1) => {
   p.after = () => { p.sp = p.sp0; p.crossing = false; p.e = null; p.dash = false; };   // a dashing child does not look for cars
   return p;
 };
-G.spawnPeds = () => { for (const p of peds) if (!spawn(p, true)) { p.x = 1e5; p.z = 1e5; p.e = null; } };
+G.spawnPeds = () => { for (const p of peds) if (!spawn(p, true)) {
+  p.x = p.z = 1e5; p.e = p.cross = p.wps = null; p.hold=p.crossing=false;
+} };
 
 const carsNear = (x, z, r, e) => { for (const c of G.npcs.concat([G.player])) if (hyp(c.x - x, c.z - z) < r && Math.abs(c.v) > 0.6) return true; return false; };
 // Would our next couple of steps (direction fx,fz) take us into a vehicle? Each one is a box round its whole
@@ -147,7 +152,7 @@ G.updatePeds = dt => {
   const P = G.player, t = G.time;
   for (const p of peds) {
     // (the お手本 on the road drives at a quiet hour: only the people a lesson places are about)
-    if (G.quietTown && !p.hold && !p.cross && !p.dash) { if (p.e || p.x < 1e4) { p.e = null; p.wps = null; p.x = p.z = 1e5; p.v = 0; } continue; }
+    if ((G.quietTown || (G.mode.s?.opts?.chapter && p.k >= 10 + G.mode.s.opts.chapter/2)) && !p.hold && !p.cross && !p.dash) { if (p.e || p.x < 1e4) { p.e = null; p.wps = null; p.x = p.z = 1e5; p.v = 0; } continue; }
     if (!p.e || hyp(p.x - P.x, p.z - P.z) > 320) { if (!spawn(p, false)) continue; }
     let go = true;
     if (p.hitT > 0) { p.hitT -= dt; go = false; }

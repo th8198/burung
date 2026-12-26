@@ -134,7 +134,9 @@ else {
         const x = p.x + p.dx * ext, z = p.z + p.dz * ext;
         g.position.set(x, line.heightAt(sc) + 0.55, z); g.rotation.y = Math.atan2(p.dx, p.dz);
         g.visible = tr.state !== 'wait';
-        if (g.visible) api.blockers.push({ x, z, len: CL, W: 2.9, v: tr.v, hx: p.dx * tr.dir, hz: p.dz * tr.dir, npc: true, train: true });
+        // Retain every visible carriage for the map. Only low tracks can intersect road traffic.
+        // Reuse the consist as one contact identity across frames and adjacent carriages.
+        if (g.visible) api.blockers.push({ x, z, len: CL, W: 2.9, v: tr.v, hx: p.dx * tr.dir, hz: p.dz * tr.dir, npc: true, train: true, clearance:g.position.y, consist:tr });
       }
     }
     const blink = (G.time % 0.9) < 0.45;

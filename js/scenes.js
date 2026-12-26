@@ -113,6 +113,8 @@ const SCENES = G.SCENES = {
       S.sc = { ln, turn, bike: null, phase: 0, done: false };
       // by tries: the bicycle coming up from behind, no bicycle at all, a bicycle already beside the car
       S.sc.variant = S.st.scene === 'bike' ? ['behind', 'none', 'beside'][G.runsOf ? G.runsOf(S.st.id) % 3 : 0] : 'behind';
+      // If a side-by-side spawn would overlap a wide vehicle, let the bike approach from behind.
+      if(S.sc.variant==='beside' && ln.e.lw/2-.45<P.W/2+.3)S.sc.variant='behind';
       return [{ t: 'start' }, { t: 'drive', to: turn.to, say: L('다음 교차로를 좌회전해요. 왼쪽 뒤에서 자전거가 올 수 있어요. 거울과 눈으로 확인해요', '次の交差点を左折します。左後ろから自転車が来るかもしれません。ミラーと目で確かめましょう') }, { t: 'curbstop' }];
     },
     update(S) {
@@ -205,6 +207,17 @@ const SCENES = G.SCENES = {
     setup(S) {
       const ln = marketExit(); if (!ln) return null;
       G.spawn();
+      // Match the approach to the chapter. Use a suffix of the real market route.
+      if(S.opts?.chapter){
+        const chapter=G.career.rounds[S.opts.chapter-1].chapter;
+        // Routes on the bundled Fuchu map. Validate the lane before using it
+        // so a map refresh falls back to the normal starting position.
+        const [laneId,from]=({1:[27,147],2:[27,57],3:[27,12],
+          5:[545,125],6:[143,216],7:[545,88]})[chapter];
+        const start=net.lanes[laneId];
+        const path=start && net.route(start,ln);
+        if(start?.len>from+8 && path?.at(-1)===ln)startOn(start,from);
+      }
       S.sc = { ln, done: false };
       // the way there, for the card (how far) and for the one task on it: the first time a crosswalk without signals
       // with someone waiting, then by turns a bicycle coming up on the left before a left turn (never both at once)

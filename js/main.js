@@ -234,7 +234,7 @@ function viol(key, cd = 6, msg, extra) {
   if (cool[key] > G.time) return; cool[key] = G.time + cd;
   const m = mode(), d = G.PEN[key];
   if (m?.cruise) {
-    if (['wall','pedhit','crash','bikehit','train','polebig'].includes(key)) sfx('bad');
+    if (['wall','pedhit','crash','bikehit','train','polebig'].includes(key)) { m.hit=true; sfx('bad'); }
     return;
   }
   if (m && m.exam && m.over) return;   // (a test already stopped judges nothing more)
@@ -452,13 +452,43 @@ function chooseDest(first) {
   arriveDrop();   // (choosing where to go next: an arrival card still to come is passed by)
   hold();
   const opts = [];
+  if(m.opts?.chapter){
+    // Rank reachable destinations by actual road length, not straight-line distance.
+    const origin=net.laneAt(P.x,P.z,-Math.sin(P.yaw),-Math.cos(P.yaw));
+    const target=({9:150,13:180,18:205,19:240,21:348,23:362,26:290,30:374,34:390,39:411})[m.opts.chapter]||250;
+    if(origin?.lane){
+      const choices=[],seen=new Set([origin.lane]),queue=[[origin.lane,-origin.s,0]];
+      for(let j=0;j<queue.length && j<350;j++){
+        const [ln,at,turns]=queue[j],end=at+ln.len;
+        if(ln!==origin.lane && ln.len>50 && ln.k===ln.n-1 && ln.e.lw>=2.6 && end>145){
+          const s=Math.max(25,Math.min(ln.len-22,target-at)),p=G.polyAt(ln.pts,ln.cum,s);
+          if(hyp(p.x-P.x,p.z-P.z)>90)choices.push({ln,s,p,name:placeName(p.x,p.z,ln.e),cost:Math.abs(at+s-target)+turns*60,tag:'約'+Math.round(at+s)+'m'});
+        }
+        if(end<target+220)for(const c of ln.next){
+          const l=c.to;
+          if(!seen.has(l)&&!l.e.course&&l.e.cls!=='service'&&l.e.lw>=2.5){seen.add(l);queue.push([l,end+c.len,turns+Number(c.turn!=='S')]);}
+        }
+      }
+      for(const q of choices.sort((a,b)=>a.cost-b.cost)){
+        if(!opts.some(o=>hyp(q.p.x-o.p.x,q.p.z-o.p.z)<65))opts.push(q);
+        if(opts.length===2)break;
+      }
+    }
+  }
+  if(!opts.length){
   const a = pickGoal(); if (a) opts.push(Object.assign(a, { tag: '' }));
   const b = pickGoal(opts); if (b) opts.push(Object.assign(b, { tag: '' }));
   const day = G.store.get('pd.lastDest', null), dp = day && m.st.id !== 'r1' && m.st.id !== 'free' && fromSaved(day);
   if (dp) opts.unshift(Object.assign(dp, { tag: '昼に走った所（同じ道を、この条件でもう一度）' }));
   for (const f of favs.slice(-3)) { const fp = fromSaved(f); if (fp && hyp(fp.p.x - P.x, fp.p.z - P.z) > 150 && !opts.some(o => o.ln === fp.ln && Math.abs(o.s - fp.s) < 5)) opts.push(Object.assign(fp, { tag: '★ お気に入り' })); }
+  }
   const cond = COND[m.st.id] || COND.free;
   $('ddStep').textContent = first ? cond[0] : '次の目的地'; $('ddTitle').textContent = 'どこへ行きますか？'; $('ddText').textContent = first ? cond[1] : '';
+  if (m.opts?.chapter) {
+    const q=G.career.rounds[m.opts.chapter-1];
+    $('ddStep').textContent=(m.opts.club!=null?G.tour.legName(m.opts.chapter):q.name)+'　'+(m.arrived+1)+' / '+m.opts.stops;
+    $('ddText').textContent=q.goal+(m.opts.club!=null?'　ミスなしで合格':'　★ '+q.bonus);
+  }
   // 自由運転: its settings in the same place (time, weather, traffic, the route guidance)
   const set = $('ddSet'); set.hidden = !(first && m.st.id === 'free'); set.innerHTML = '';
   if (!set.hidden) {
@@ -522,13 +552,14 @@ function arriveDue() {
 }
 function arriveCard() {
   const m = mode(); if (!m || !m.free || m.finalizedAt || !tgt) return;
+  if (m.opts?.chapter && m.arrived>=m.opts.stops) { tgt=null; G.finishStage('done'); return; }
   G.ui.paused(true);
   const km = m.rec.reduce((a, r, i) => i ? a + hyp(r[1] - m.rec[i - 1][1], r[2] - m.rec[i - 1][2]) : 0, 0) / 1000;
   $('ddStep').textContent = `今日の到着 ${m.arrived}回・約${km.toFixed(1)}km`; $('ddTitle').textContent = `到着：${tgt.name}`; $('ddText').textContent = 'ひと休み。次の目的地へ行くか、今日はここまでにするかを選びます';
   $('ddSet').hidden = true;
   const box = $('ddBtns'); box.innerHTML = '';
   const add = (t, cls, fn) => { const b = document.createElement('button'); b.className = cls; b.type = 'button'; b.textContent = t; b.onclick = fn; box.appendChild(b); return b; };
-  add('次の目的地へ', 'go', () => { destDlg.hidden = true; chooseDest(false); });
+  add(m.opts?.chapter?'次の目的地へ（2/2）':'次の目的地へ', 'go', () => { destDlg.hidden = true; chooseDest(false); });
   add('今日はここまで', 'go alt', () => { destDlg.hidden = true; G.finishStage('quit'); });
   const here = saved(tgt), has = favs.some(f => f.lane === here.lane && Math.abs(f.s - here.s) < 5);
   const fb = add(has ? '★ お気に入りに登録済み' : '☆ お気に入りに追加', 'go alt', () => { if (!favs.some(f => f.lane === here.lane && Math.abs(f.s - here.s) < 5)) { favs.push(here); if (favs.length > 8) favs.shift(); saveFavs(); } fb.textContent = '★ お気に入りに登録済み'; fb.disabled = true; });
@@ -595,7 +626,7 @@ function rules(dt) {
       const struck = !n.train && Math.abs(P.v) < 0.3 && Math.abs(n.v || 0) > 0.5;
       P.x -= dx / d * 0.4; P.z -= dz / d * 0.4; P.v *= -0.2; if (!n.train) n.v = 0;
       if (struck) warn('struck', L('상대 차가 부딪쳐 왔어요 — 멈춰 있던 쪽은 감점하지 않아요', '相手の車がぶつかってきました — 止まっていたあなたは減点しません'), 8);
-      else contact(n.train ? 'train' : 'crash', n);
+      else contact(n.train ? 'train' : 'crash', n.consist || n);
     }
   }
   for (const p of G.peds) {
@@ -691,6 +722,7 @@ function rules(dt) {
   if (m && m.free && tgt) {
     const rx = P.x - tgt.x, rz = P.z - tgt.z, al = rx * tgt.dx + rz * tgt.dz, [lx, lz] = G.leftOf(tgt.dx, tgt.dz), lat = rx * lx + rz * lz;
     if (Math.abs(al) < 3.8 && Math.abs(lat) < 1.3 && P.v === 0 && (P.gear === 'P' || P.pbrake) && fx * tgt.dx + fz * tgt.dz > 0.9) {
+      if(P.blink===1 && !P.hazard) m.signalled=(m.signalled||0)+1;
       m.arrived++; G.toast(L(`도착! ${tgt.name} 정차 완료`, `到着！ ${tgt.name}に停車しました`), 'ok'); sfx('ok'); G.say(L(`${tgt.name}에 도착했어요`, `${tgt.name}に到着しました`));
       if (m.st.id === 'r1') G.store.set('pd.lastDest', saved(tgt));   // (the place driven to in daylight, for the other conditions: kept on arriving, whatever comes next)
       if (G.dev) newGoal(); else { arriveDrop(); arriveWait = { m, arr: tgt }; tgt = null; arriveT = setTimeout(arriveDue, 900); }
@@ -894,7 +926,7 @@ function hud() {
   else if (m?.cruise) { G.drive.hud(m); }
   else if (m && m.free) { s1 = `到着 ${m.arrived}`; s2 = m.st.name; }
   else if (m) { s1 = m.st.name; s2 = L(`연습 중 ${fmt(m.t)}`, `練習中 ${fmt(m.t)}`); }
-  if (m?.opts?.chapter) s1 = 'ROUND ' + m.opts.chapter + '/5　' + s1;
+  if (m?.opts?.chapter) s1 = (m.opts.club!=null?'CLUB '+(m.opts.club+1)+' · '+(m.opts.leg+1)+'/3':'ROUND ' + m.opts.chapter + '/' + G.career.rounds.length) + '　' + s1 + (m.opts.stops?'/'+m.opts.stops:'');
   if (stat1.textContent !== s1) stat1.textContent = s1;
   if (stat2.textContent !== s2) stat2.textContent = s2;
   const ck = P.view === 0 && !G.camOverride;
@@ -1332,7 +1364,10 @@ function showHome(on) {
 function renderHome() {
   const r = homeList[homeI % Math.max(1, homeList.length)]; if (!r) return;
   $('todayName').textContent = r.opts && r.opts.aligned ? 'まっすぐバックで駐車' : r.st.name; $('todayWhy').textContent = r.why;
-  $('todayGo').onclick = () => begin(r.id, r.opts);
+  const first = r.id==='t0' && !G.store.get('pd.career.v1',null)?.best?.t0;
+  $('todayGo').querySelector('small').textContent=first?'CH 01　+120 P':'今日の練習';
+  if(first) $('todayWhy').textContent='白線の手前で停止して、最初の星を獲得しよう';
+  $('todayGo').onclick = () => first ? G.career.start(0) : begin(r.id, r.opts);
   $('todayOther').hidden = homeList.length < 2;
   $('todayOther').onclick = () => { G.passOver(r.id); homeI++; renderHome(); };
   if (startEl.style.display !== 'none' && !mode()) $('todayGo').focus({preventScroll:true,focusVisible:false});
@@ -1395,7 +1430,7 @@ function begin(id, opts) {
   tgt = goalRoute = null; goal.userData.g = null;
   goal.visible = flag.visible = s.free && !s.cruise;
   if (goal.visible) newGoal();
-  G.spawnTraffic(s.cruise ? opts.traffic : st2.where === 'lot' || st2.quiet ? 0 : SET.traffic); G.spawnPeds(); G.spawnBikes(); G.env.resetHeadlights();
+  G.spawnTraffic(s.cruise ? opts.traffic : st2.where === 'lot' || st2.quiet ? 0 : opts?.chapter ? Math.min(SET.traffic,8+G.career.rounds[opts.chapter-1].chapter*3) : SET.traffic); G.spawnPeds(); G.spawnBikes(); G.env.resetHeadlights();
   $('report').hidden = true; $('lesson').hidden = true;
   // a lesson starts behind its card (goal, why, what is watched); the お手本 drives it once before the player does.
   // An exam has the same card: what it covers, how it goes, what stops it, the record so far
