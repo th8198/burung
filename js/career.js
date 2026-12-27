@@ -470,11 +470,11 @@ G.career = { start,startClub,rounds,read,owns,
     if(!G.store.set(KEY,d))return false;
     refresh();return true;
   },
-  teamAction(kind,i,signature){
+  teamAction(kind,i,signature,focus){
     if(busy||window.PD_PLATFORM?.pendingWallet||G.devRun||!['pilot','part'].includes(kind))return;
     const d=read();
     if(JSON.stringify(d)!==signature)return;
-    const result=i==null?G.team.draw(d,kind):G.team.equip(d,kind,i);
+    const result=i==null?G.team.draw(d,kind,focus):G.team.equip(d,kind,i);
     if(!result||!FDWallet({version:1,wallet:d})||!G.store.set(KEY,d))return;
     home();return result;
   },

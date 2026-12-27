@@ -45,9 +45,10 @@ function cards(d){
 }
 function goRace(gp=false){close(false);G.lobby.go('race');gp?G.rally.gp():G.rally.select()}
 const T=G.team;
+let featured;
 const category={car:'車両',part:'パーツ',pilot:'パイロット'};
 function icon(kind,i){
- const n=kind==='pilot'?4:3,rows=kind==='pilot'?2:3;
+ const n=kind==='pilot'?4:3,rows=3;
  return '<span aria-hidden="true" class="teamArt '+kind+'" style="background-position:'+100*(i%n)/(n-1)+'% '+100*Math.floor(i/n)/(rows-1)+'%"></span>';
 }
 function tabs(kind,d){
@@ -64,27 +65,31 @@ function stats(bonus){
 function team(kind='pilot',drawing=false,index,won=false){
  if(waiting)return;
  mode='team';
- const d=C.read(),s=T.state(d,kind),pilot=kind==='pilot',items=T.catalog[kind],t=T.load(d);
+ const d=C.read(),s=T.state(d,kind,featured),pilot=kind==='pilot',items=T.catalog[kind],t=T.load(d);
  const current=pilot?t.pilot:t.slots.find(i=>i!==null);
- const i=index??(drawing?s.rows[0]?.i:current??s.owned[0])??0;
+ const i=index??(drawing?s.pickup??s.rows[0]?.i:current??s.owned[0]??s.pickup)??0;
  const item=items[i],owned=s.owned.includes(i),equipped=T.active(d,kind,i);
- const snapshot=JSON.stringify(d),action=drawing?(s.left?'1枚で引く　›':s.rows.length?'サーキットへ　›':'コレクションへ　›'):
+ const snapshot=JSON.stringify(d),action=drawing?(s.left?'1枚で引く　›':s.rows.length?(s.next.startsWith('GP ')?'グランプリへ　›':'サーキットへ　›'):'コレクションへ　›'):
    !owned?'ガチャへ　›':equipped?'編成から外す':pilot?'ドライバーに起用　›':T.slots[item.slot]+'枠に装備　›';
  const after=C.read();
  if(!drawing&&owned)T.equip(after,kind,i);
  const effect=T.setup(after).bonus;
- const caption=won?'NEW　／　獲得済み':equipped?'ACTIVE　／　編成中':owned?'OWNED　／　所持':'PREVIEW　／　未所持';
+ const caption=won?'NEW　／　獲得済み':equipped?'ACTIVE　／　編成中':owned?'OWNED　／　所持':drawing&&s.pickup===i?'★5　PICK UP':'PREVIEW　／　未所持';
  const tiles=items.map(r=>{
    const chance=s.rows.find(v=>v.i===r.i),active=T.active(d,kind,r.i);
    const tag=active?'編成中':!chance?'所持':drawing?(+(100*chance.w/chance.total).toFixed(2))+'%':'未所持';
-   return `<button data-item="${r.i}" class="${active?'isActive':''}" aria-label="${r.name} 星${r.rank} ${tag}" aria-pressed="${i===r.i}" style="--tier:${rankColor[r.rank]}">${icon(kind,r.i)}<small>★${r.rank}</small><b>${tag}</b></button>`;
+   return `<button data-item="${r.i}" class="${active?'isActive':''} ${drawing&&s.pickup===r.i?'isFocus':''}" aria-label="${drawing&&s.pickup===r.i?'ピックアップ ':''}${r.name} 星${r.rank} ${tag}" aria-pressed="${i===r.i}" style="--tier:${rankColor[r.rank]}">${icon(kind,r.i)}<small>★${r.rank}</small><b>${tag}</b></button>`;
  }).join('');
+ const change=drawing&&s.picks.length>1;
+ const selector=!pilot?'':drawing&&s.picks.length
+   ?'<button id="switchPickup" '+(change?'aria-label="星5 ピックアップを変更"':'disabled')+'><em>★5 UP</em>'+items[s.pickup].tag+(change?' ⇄':'')+'</button>'
+   :'<div class="teamFlag">'+icon('pilot',11)+'<strong>'+(drawing?'★5 全員獲得':t.pilot===null?'未編成':items[t.pilot].tag)+'</strong></div>';
  const title=drawing?'ガチャ':category[kind]+'編成';
  shell(title,`<div class="roster ${pilot?'people':'hardware'} ${won?'teamWon':''}" style="--tier:${rankColor[item.rank]}">
  <article><div class="heroItem">${icon(kind,i)}<small>${caption}</small><div><b>${'★'.repeat(item.rank)}</b><h2>${item.name}</h2></div></div>
  <div class="teamStats">${stats(item.bonus)}</div></article>
- <aside><div class="teamTop"><b>${drawing?'提供割合・重複なし':pilot?'ドライバー 1名':'パワー・旋回・制動 各1枠'}</b><span>${s.owned.length} / ${items.length}</span></div>
- <div class="teamTiles">${tiles}</div>
+ <aside><div class="teamTop"><b>${drawing?(change?'提供割合・重複なし　／　⇄ で変更':'提供割合・重複なし'):pilot?'ドライバー 1名':'パワー・旋回・制動 各1枠'}</b><span>${s.owned.length} / ${items.length}</span></div>
+ <div class="teamTiles">${tiles}${selector}</div>
  <div class="teamHint">${drawing?'無料券のみ　／　'+s.next:(!owned?'レース専用　／　ガチャで獲得':(equipped?'解除後':'装備後')+'　加速 +'+effect[0]+'%　旋回 +'+effect[1]+'%　制動 +'+effect[2]+'%')}</div>
  <div class="teamActions">${button('toggleTeam',drawing?'編成へ':'ガチャ ◆ '+s.left)}${button('teamAction',action,'dp-red')}</div></aside></div>`);
  if(drawing)tabs(kind,d);
@@ -95,13 +100,17 @@ function team(kind='pilot',drawing=false,index,won=false){
  }
  dlg.querySelectorAll('[data-item]').forEach(b=>b.onclick=()=>team(kind,drawing,+b.dataset.item));
  $('toggleTeam').onclick=()=>team(kind,!drawing,i);
+ if(change)$('switchPickup').onclick=()=>{
+   featured=s.picks[(s.picks.indexOf(s.pickup)+1)%s.picks.length];
+   team(kind,true,featured);
+ };
  const submit=$('teamAction');
  submit.onclick=()=>{
    if(!submit.isConnected||submit.disabled)return;
-   if(drawing&&!s.left)return s.rows.length?goRace():team(kind);
+   if(drawing&&!s.left)return s.rows.length?goRace(s.next.startsWith('GP ')):team(kind);
    if(!drawing&&!owned)return team(kind,true,i);
    submit.disabled=true;
-   const r=C.teamAction(kind,drawing?null:i,snapshot);
+   const r=C.teamAction(kind,drawing?null:i,snapshot,s.pickup);
    if(!r){team(kind,drawing,i);status('保存を確認してください。新たな消費はありません。');return}
    if(drawing){G.sfx?.('ok');team(kind,false,r.i,true)}
    else {team(kind,false,i);status(equipped?'編成から外しました。':'編成を保存しました。次のレースから有効です。')}

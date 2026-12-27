@@ -11,7 +11,7 @@ const level=x=>x===undefined||uint(x,3);
 function validTeam(t){
  if(t===undefined)return true;
  const unique=(a,size)=>array(a,size,i=>uint(i,size-1))&&a.length===new Set(a).size;
- return fields(t,'pilot slots pilotList partList')&&unique(t.pilotList,8)&&unique(t.partList,9)&&
+ return fields(t,'pilot slots pilotList partList')&&unique(t.pilotList,11)&&unique(t.partList,9)&&
   (t.pilot===null||t.pilotList.includes(t.pilot))&&Array.isArray(t.slots)&&t.slots.length===3&&
   t.slots.every((id,j)=>id===null||t.partList.includes(id)&&id%3===j);
 }

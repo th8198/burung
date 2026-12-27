@@ -638,7 +638,7 @@ body.drive-look #hud{visibility:hidden}
 #racePilot{color:#feda71}
 #raceDeck #raceContinue{width:100%;margin-top:1.5dvh;background:var(--launch);border:0;padding:0 2vw;height:clamp(36px,10dvh,72px);font:900 max(13px,min(2.1vw,4.3dvh)) var(--txt)}
 .teamArt{width:100%;height:100%;display:block;aspect-ratio:1;background-position:center;flex:none}
-.teamArt.pilot{background-image:url(textures/pilot.webp);background-size:400% 200%}
+.teamArt.pilot{background-image:url(textures/pilot.webp);background-size:400% 300%}
 .teamArt.part{background-image:url(textures/parts.webp);background-size:300% 300%}
 #circuit .gridDriver,#circuit .racePilotBadge{display:flex;align-items:center;gap:.75vw}
 #circuit .gridDriver small{display:block;font-size:.86em}
@@ -675,7 +675,14 @@ body.drive-look #hud{visibility:hidden}
 .teamTop,.teamActions{display:flex;align-items:center;justify-content:space-between;gap:1vw}
 .teamTop span{font:italic 900 1.18em Arial;color:#ffda74}
 .teamTiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:1.3dvh .8vw;flex:1;min-height:0}
-.people .teamTiles{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
+.people .teamTiles{grid-template-columns:repeat(4,minmax(0,1fr))}
+#passport .people .teamTiles [data-item]{background:linear-gradient(120deg,#0b101b,color-mix(in srgb,var(--tier) 25%,#080b14))}
+#passport .people .teamTiles .isFocus b,#passport .people .teamTiles .isFocus small{background:#ffe17b;color:#301707}
+#passport .people .teamTiles .isFocus{border-color:#ffcf62}
+#passport .people #switchPickup,.people .teamFlag{display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;overflow:hidden;container-type:size;gap:.4dvh;border:1px solid #b28d49;border-radius:6px;background:linear-gradient(135deg,#49331f,#140f10);font:bold clamp(10px,2.8dvh,20px) Arial;color:white}
+#passport .people #switchPickup em{color:#ffd36f;font-size:1em}
+#passport .people #switchPickup:disabled{opacity:1}
+.people .teamFlag strong{position:relative;text-shadow:0 1px 4px #000;background:#101621c7;font:800 clamp(10px,2.8dvh,17px) var(--txt);padding:.2em .4em;border-radius:4px}
 #passport .teamTiles button{position:relative;padding:0;background:#070b10;overflow:hidden;min-height:0;border-color:#ffffff25}
 #passport .teamTiles button[aria-pressed=true]{outline:2px solid var(--tier);outline-offset:1px}
 .teamTiles .teamArt{width:auto;max-width:100%;height:100%;margin:auto}
