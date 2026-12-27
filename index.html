@@ -964,7 +964,8 @@ button.go:enabled:active,#career button:enabled:active,#drivePanel button:active
     <div class="skyline" aria-hidden="true"></div>
     <div class="petals" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <header class="hhead">
-      <span class="hlogo"><i class="wakaba-ico"></i>ペーパードライバー練習</span>
+      <button class="hlogo" id="driverOpen" aria-label="ドライバー・アカウント"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2Z"/></svg><span id="driverName">ゲスト</span><small>›</small></button>
+      <button id="ticketOpen" aria-label="カーガチャ"><i>◆</i> ガチャ <b id="ticketCount">0</b></button>
       <span class="wallet" aria-label="チャレンジの星"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 21 11 31 13 24 20 25 30 16 25 6 30 8 20 1 13 11 11Z" fill="#ffdb46" stroke="#fff3ae" stroke-width="2" stroke-linejoin="round"/><path fill="#ffa020" d="m16 16 9 14-9-5-10 5z"/></svg><b id="hStars">0</b><small>/ 120</small></span>
       <span class="wallet"><i>P</i><b id="hPoints">0</b></span>
       <button type="button" class="hicon" id="homeFs" hidden aria-label="全画面で遊ぶ"><svg viewBox="0 0 24 24"><path d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15"/></svg></button>
@@ -1119,7 +1120,10 @@ button.go:enabled:active,#career button:enabled:active,#drivePanel button:active
 <script src="js/rally-model.js"></script>
 <script src="js/rally-view.js"></script>
 <script src="js/tour.js"></script>
+<script src="js/league.js"></script>
 <script src="js/career.js"></script>
+<script src="js/driver-save.js"></script>
+<script src="js/driver.js"></script>
 <script src="js/drive.js"></script>
 <script src="js/hub.js"></script>
 <script src="js/rally.js"></script>

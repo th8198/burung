@@ -46,6 +46,7 @@ const ownedCars = () => st[vehicleKey] || [];
 // (a session: one start of the game. The first one is for finding one's way about: no ad is offered in it)
 if (adapter) { st.sessions = (st.sessions || 0) + 1; save(); }
 const SH = G.shop = {
+  restore,
   adapter,
   get on() { return !!SH.adapter; },
   carOwned: id => ownedCars().includes('car_' + id),
@@ -143,7 +144,7 @@ async function buyOnce() {
 }
 async function restore() {
   let ids;
-  try { ids = await SH.adapter.restore(); } catch (e) { G.toast('購入を確認できませんでした。通信を確かめて、もう一度お試しください', 'warn'); return; }
+  try { ids = await SH.adapter.restore(); } catch (e) { G.toast('購入を確認できませんでした。通信を確かめて、もう一度お試しください', 'warn'); return null; }
   const cars = vehicleIds.filter(id => Array.isArray(ids) && ids.includes(id));
   if (SH.adapter.authoritative && Array.isArray(ids)) {
     st[vehicleKey] = cars;
@@ -151,12 +152,13 @@ async function restore() {
     gave++; save(); render(); G.career?.refresh();
   } else if (cars.length) st[vehicleKey] = [...new Set([...ownedCars(), ...cars])];
   if (Array.isArray(ids) && ids.includes(PACK)) { if (adapter.test) st.testPack = true; else st.pack = true; }
-  else if (!cars.length) { G.toast('復元できる購入はありませんでした', 'warn'); return; }
+  else if (!cars.length) { G.toast('復元できる購入はありませんでした', 'warn'); return false; }
   gave++;
   const ok = save();
   G.toast(ok ? '購入を復元しました' : '購入を復元しました（この端末に保存できませんでした。次に開いたときも使えないときは、もう一度「購入を復元」を押してください）', ok ? 'ok' : 'warn');
   G.career?.refresh();
   render();
+  return ok || null;
 }
 // at each start: what the store says is owned now (a purchase made on another device, or one refunded)
 // (and a purchase the store still holds as unfinished: kept here now, then told done)

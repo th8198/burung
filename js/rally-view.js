@@ -293,6 +293,9 @@ G.rallyView=function(a,car,pb){
    const sprite=new T.Sprite(red);sprite.position.set(side*model.lamps.rear.x,model.lamps.rear.y,model.len*.5+.04);
    sprite.scale.set(1.1,.68,1);model.g.add(sprite);
  }
+ const rival=a.gp?G.buildCar(a.gp.opponent,[0xe64737,0x1ba9ec,0xfbbd19][a.gp.tier],{noAdd:true,street:true,noGlow:true,circuit:true}):null;
+ let rivalLast=0;
+ if(rival)scene.add(rival.g);
  const ghost=pb?.trace?.length?G.buildCar(pb.car,0x7dfcff,{noAdd:true,noShadowDecal:true}).g:null;
  if(ghost){
    const mat=keep(G.basic(0x82faff,{transparent:true,opacity:.23,depthWrite:false}));
@@ -307,6 +310,16 @@ G.rallyView=function(a,car,pb){
    model.g.rotation.set(Math.atan(p.slope),p.yaw-Math.atan2(a.lateral,Math.max(a.v,4)),a.steer*.025,'YXZ');
    model.roll(a.s-last,-a.steer*.23);model.setLights(a.braking,0,false);if(night&&!a.braking&&model.stop)model.stop.material=chrome;
    red.opacity=a.braking?.86:night?.39:0;last=a.s;
+   if(rival){
+     // Non-contact pace car. Integrate a launch ramp, then vary the pace by sector.
+     const duration=a.gp.goal/100,u=a.t;
+     const s=G.league.distance(a.gp.goal,u,t.L),lane=2.6+Math.sin(s/t.L*Math.PI*6)*.55;
+     const g=t.at(s,lane);
+     rival.g.position.set(g.x,g.y+.035,g.z);
+     rival.g.rotation.set(Math.atan(g.slope),g.yaw,0,'YXZ');
+     rival.g.visible=u<duration&&(Math.abs(s-a.s)>4.7||Math.abs(a.x-lane)>2.05);
+     rival.roll(s-rivalLast,0);rivalLast=s;
+   }
    if(ghost){
      const i=Math.floor(a.t/.15),b=pb.trace[i],c=pb.trace[i+1],f=a.t/.15-i;
      ghost.visible=!!c&&Math.abs(b[0]/10-a.s)>3;

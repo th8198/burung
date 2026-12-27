@@ -509,3 +509,80 @@ body.drive-look #hud{visibility:hidden}
 .dv-look.clean :is(.look-tools,.look-lens){display:none}
 #drivePanel #dvLook{white-space:nowrap}
 @media(max-width:740px){.dv-look small{display:none}#drivePanel #dvLook{font-size:13px;padding-inline:9px}}
+
+/* Driver passport and turntable. The showroom canvas is shared with the garage. */
+#home #driverOpen,#home #ticketOpen{display:flex;align-items:center;justify-content:center;gap:.55em;background:#080d18d9;color:white;border:1px solid #ffffff40;box-shadow:none;border-radius:7px;min-height:clamp(35px,8.6dvh,52px);padding:0 1em;font:800 clamp(11px,1.5vw,18px) var(--txt);letter-spacing:.02em;white-space:nowrap}
+#home #driverOpen{margin-right:auto}
+#driverOpen svg{width:1.3em;height:1.3em;stroke:currentColor;stroke-width:1.8;fill:none}
+#driverOpen.linked svg{color:#51edbf}
+#driverName{max-width:min(19vw,12em);overflow:hidden;text-overflow:ellipsis}
+#driverOpen small{font-size:1.4em;color:#b2bfd4}
+#ticketOpen i,#ticketOpen b,#passport .dp-count b{color:#ffd565;font-style:normal}
+#home #ticketOpen.ready{border-color:#ffd565aa}
+#circuit #gpEnter{font:italic 900 clamp(11px,1.6vw,20px) Arial;background:var(--launch);color:white;padding:.55em 1em}
+#circuit button[data-cup]:disabled,#circuit button[data-leg]:disabled{opacity:.98;cursor:default}
+#passport{box-sizing:border-box;background:radial-gradient(ellipse at 18% 8%,#21304499,transparent 68%),#080d15;border:1px solid var(--hairline);border-radius:12px;width:min(1160px,calc(100vw - 4vw - var(--sl,0px) - var(--sr,0px)));height:min(770px,93dvh);max-height:none;max-width:none;overflow:hidden;padding:0;color:#fff;font:600 clamp(12px,min(1.5vw,3.4dvh),19px)/1.4 var(--txt)}
+#passport[open]{display:flex;flex-direction:column}
+#passport::backdrop{background:#03060ccc;backdrop-filter:blur(9px)}
+#passport *{box-sizing:border-box}
+#passport header,#passport .dp-counts,#passport .dp-inline,#passport .dp-count{display:flex;align-items:center;gap:1em}
+#passport header{padding:1.6dvh 2vw;border-bottom:1px solid var(--hairline);background:#0609126e}
+#passport header span{margin-left:auto;color:#a8bbd2;font:italic 900 1em Arial;letter-spacing:.15em}
+#passport header em{color:var(--signal)}
+#passport header>b{font-size:1.3em}
+#passport .dp-grid{flex:1;min-height:0;display:grid;grid-template-columns:48% 52%}
+#passport section{padding:clamp(9px,2.6dvh,22px) 2vw;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#536175 transparent}
+#passport .dp-side{background:#101723;border-left:1px solid var(--hairline)}
+#passport .dp-count b{margin-left:auto;font-size:1.6em}
+#passport .dp-tag,#passport small,#passport summary{font-weight:800;letter-spacing:.04em;color:#aebed1;font-size:.92em}
+#passport summary{cursor:pointer;padding:.6em 0}
+#passport .dp-tag{border-left:4px solid var(--signal);padding-left:.8em;font:italic 900 .98em Arial}
+#passport h2{font-size:clamp(17px,2.5vw,34px);margin:.4em 0;line-height:1.18;color:white;letter-spacing:-.04em}
+#passport p{line-height:1.5;color:#c0cde0;margin:.5em 0;font-size:.95em}
+#passport button,#passport input{background:#212d40;color:white;border:1px solid #ffffff18;border-radius:6px;padding:.6em .75em;font:800 1em/1.22 var(--txt);min-height:clamp(35px,8.4dvh,50px);box-shadow:none}
+#passport input{width:100%;min-width:0;border-color:#688096;user-select:text}
+#passport .dp-inline button{white-space:nowrap}
+#passport section>button{display:block;width:100%;margin:.52em auto}
+#passport #dpClose{padding:0 .8em;font-size:1.25em}
+#passport .dp-apple{background:#000;border-color:#777}
+#passport .dp-google{background:#fff;color:#17202f}
+#passport .dp-delete{color:#ff9f9f}
+#passport button:disabled{opacity:.56}
+#passport button:not(:disabled):active{transform:scale(.98)}
+#passport button:focus-visible{outline:2px solid #ffcd64}
+#passport .dp-red{background:var(--launch);font-size:1.1em;min-height:clamp(38px,10dvh,62px)}
+#passport .dp-counts{padding:.8em 0;justify-content:space-between;color:#9fadc2;font:800 .88em Arial}
+#passport .dp-counts b{display:block;font:italic 900 1.6em Arial;color:white;padding-top:.18em}
+#passport .dp-stage{background:radial-gradient(ellipse at 50% 60%,#46586d80,transparent 70%),url(textures/bay-studio.webp) center/cover;display:flex;flex-direction:column;justify-content:center;text-shadow:0 2px 5px #02050e}
+#passport #dpStudio{height:46dvh;min-height:24dvh;flex:1}
+#passport #preview{display:block;height:100%;width:100%;aspect-ratio:auto;background:transparent;box-shadow:none}
+#passport .dp-pool{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35em;margin:.5em 0}
+#passport .dp-pool button{font-size:.93em;overflow-wrap:anywhere;text-align:left}
+#passport .dp-pool button[aria-pressed=true]{border-color:#ff5062;background:#421e2d}
+#passport .dp-pool b{display:block;color:#ffd575;font:italic 900 1.1em Arial;margin-top:.2em}
+#passport #dpStatus:not(:empty){background:#14283e;padding:.7em 2vw;margin:0;color:white}
+@media(prefers-reduced-motion:no-preference){
+ #passport .dp-win #dpStudio{animation:deliver .62s cubic-bezier(.18,.85,.35,1)}
+ @keyframes deliver{from{opacity:.2;transform:translateX(-22%) scale(.68);filter:brightness(4)}to{opacity:1;transform:none;filter:none}}
+}
+@media (max-height:430px),(max-width:700px){
+ #home #driverOpen,#home #ticketOpen{padding:0 .58em;gap:.3em}
+ #passport{height:97dvh}
+ #passport header{padding-block:1dvh}
+ #passport section{padding:1.9dvh 1.5vw}
+ #passport .dp-counts{padding:.45em 0}
+ #passport .dp-pool button{font-size:11px;padding:.4em}
+ #passport #dpSpin{position:sticky;bottom:0}
+ #career .cr-head{gap:4px}
+ #career .cr-head button:not(#crClose){font-size:12px;padding-inline:7px}
+}
+@media (max-height:445px){#career #crEdit .cr-prize-hint{display:none}}
+#passport .dp-stage{background:radial-gradient(ellipse at center,#1d2d3e,transparent 80%),#080d16}
+#passport .dp-stage #preview{border-radius:6px}
+#passport .dp-draw{padding-block:1.5dvh}
+#passport .dp-draw summary{padding-block:.3em}
+#passport #dpSpin{position:sticky;bottom:0;margin:.35em 0}
+#passport .dp-draw p{font-size:.86em}
+#passport .dp-draw .dp-pool{margin:.25em 0}
+#passport .dp-pool button{padding:.42em .7em}
+@media (max-height:380px){#passport .dp-pool button{font-size:10.5px;padding:.27em}}

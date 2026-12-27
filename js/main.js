@@ -1412,6 +1412,7 @@ function pause() {
 // nothing to go back to: their buttons start the next one)
 function back() {
   if (rot.open) return;
+  if(G.driver?.active())return G.driver.close();
   if(G.rally.active())return G.rally.back();
   if (G.drive.active()) return G.drive.back();
   if (G.career.active()) return G.career.close();

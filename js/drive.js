@@ -169,6 +169,7 @@ function end(s) {
     if(!reward) {card(s,true,'保存できませんでした。ポイント未加算');return;}
     const progress=G.career.mileage(trip.car);
     message=reward.gain?'+'+reward.gain+' P　'+reward.parts.join(' ／ '):progress.m>=5000?'本日の距離ボーナス達成':'次の +15 P まで '+Math.ceil(250-progress.m%250)+'m';
+    if(reward.ticket)message+='　◆ ガチャ券 +1';
     message+='　·　愛車 '+distance(progress.carMeters)+'　·　街巡り '+progress.atlas+' エリア';
     const ok = G.store.set(key,{meters:log.meters + trip.meters, trips:log.trips+1, last:trip});
     if (!ok) message += '　走行履歴の保存に失敗しました。';

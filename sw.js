@@ -4,7 +4,7 @@
 // first time they load, and without them the device's own fonts are used. On localhost (development) the network comes first, so edits
 // show at once and the cache is only the offline copy. Not used inside the Claude viewer (it allows no service
 // workers) nor from a file:// page.
-const VERSION = 'ec81ae56b6c0';
+const VERSION = '457678a69000';
 const FILES = [
   'index.html',
   'hub.css',
@@ -21,11 +21,14 @@ const FILES = [
   'js/course.js',
   'js/demo.js',
   'js/drive.js',
+  'js/driver-save.js',
+  'js/driver.js',
   'js/env.js',
   'js/exam.js',
   'js/guide.js',
   'js/hub.js',
   'js/i18n.js',
+  'js/league.js',
   'js/lot.js',
   'js/main.js',
   'js/modes.js',

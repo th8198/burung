@@ -96,6 +96,7 @@ function replay(r){
   return Math.round(r.pay/5);
 }
 function apply(d,e){
+  if(e.kind==='gp')return G.league.apply(d,e);
   if(e.kind==='circuit')return G.rallyModel.apply(d,e);
   if(e.kind==='club'){
     const c=clubState(d,e.index);

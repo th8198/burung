@@ -18,7 +18,9 @@ const paints = [
   ...G.tour.rewards.map(([name,hex],i)=>({name,hex,cost:0,trophy:i+1})),
   ...G.tour.clubs.map(c=>({name:c.paint,hex:c.hex,cost:0,club:c.index})),
   {name:'星空',hex:0x3f4895,cost:0,atlas:true},
-  ...['潮騒','琥珀','ネオン'].map((name,venue)=>({name,venue,cost:0,hex:[0x26ecd3,0xff9728,0xe399ff][venue]}))
+  ...['潮騒','琥珀','ネオン'].map((name,venue)=>({name,venue,cost:0,hex:[0x26ecd3,0xff9728,0xe399ff][venue]})),
+  ...G.league.colors.map(([name,hex],draw)=>({name,hex,cost:0,draw})),
+  {name:'GP プラチナ',hex:0xe5efff,cost:0,gp:true}
 ];
 const rims = [
   { name: 'シルバー', hex: 0xd4d8dc, cost: 0 }, { name: 'ブロンズ', hex: 0xd69451, cost: 120 },
@@ -141,7 +143,7 @@ function report(s) {
     const t = G.LOT.tr;
     $('rsub').textContent += '　中央から' + Math.round(Math.abs(t.off)*100) + 'cm・傾き' + t.ang.toFixed(1) + '°';
   }
-  box.innerHTML = `<div><strong>${n ? '+' + money(gain) : 'ROUND ' + no(i)}</strong>　残高 ${money(d.points)}
+  box.innerHTML = `<div><strong>${n ? '+' + money(gain) : 'ROUND ' + no(i)}</strong>　残高 ${money(d.points)}${s.chapterResult.ticket?'　◆ ガチャ券 +1':''}
     <small>${n ? (clean ? '✓' : '☆') + ' ミスなし　' + (precision ? '✓ ' : '☆ ') + rounds[i].bonus : ''}</small></div>
     <button type="button" id="crReward"></button>`;
   if (!n) box.querySelector('small').textContent = reason;
@@ -153,8 +155,8 @@ function report(s) {
   $('crReward').textContent = reward && n ? paints[reward].name+'カラーを試す ›' : !owns(d,'yaris') && d.points >= prices.yaris ? '新しい車が買えます ›' : 'ガレージ ›';
   $('crReward').onclick = () => { G.ui.menu(); open('garage', reward && n ? reward : undefined); };
   next.hidden = !n; next.className = 'go';
-  next.textContent = final ? '全章の記録' : '次へ · ' + (rounds[i+1]?.name || '');
-  next.onclick = !n ? null : final ? () => { G.ui.menu(); open('map'); } : () => start(i+1);
+  next.textContent = final ? 'GRAND PRIX へ　›' : '次へ · ' + (rounds[i+1]?.name || '');
+  next.onclick = !n ? null : final ? () => { G.ui.menu(); G.rally.gp(); } : () => start(i+1);
   $('rretry').className = n ? 'go alt' : 'go';
   $('rretry').onclick = () => start(i);
   $('rmenu').textContent = 'コース一覧';
@@ -168,7 +170,7 @@ const panel = document.createElement('dialog');
 panel.id = 'career'; panel.setAttribute('aria-label','ドライブチャレンジ');
 panel.innerHTML = `<div class="cr-head"><button id="crClose" aria-label="ホームに戻る">←</button>
   <button id="crMapTab">チャレンジ</button><button id="crCarTab">ガレージ</button>
-  <b id="crFunds"></b></div><div id="crMap"></div>
+  <button id="crDraw">ガチャ</button><b id="crFunds"></b></div><div id="crMap"></div>
   <div id="crShop" hidden><section><div id="crStudio"></div><div id="crStudioName"></div>
     <button id="crInspect" aria-label="拡大して見る" aria-expanded="false"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10V4h6m6 0h6v6M3 14v6h6m6 0h6v-6"/></svg></button>
     <div id="crAngles" hidden><button data-angle="front">フロント</button><button data-angle="side">サイド</button><button data-angle="rear">リア</button><button data-angle="auto">自動回転</button></div>
@@ -187,6 +189,7 @@ function confirmFit(message){
 }
 function home() {
   const d = read(), level = cleared(d);
+  G.driver?.refresh(d);
   $('hStars').textContent = stars(d);
   $('hRounds').textContent = level + '/' + rounds.length;
   $('hPoints').textContent = d.points.toLocaleString('ja-JP');
@@ -293,6 +296,8 @@ function map(d) {
   if(!clubView)$('crSwap').onclick=()=>open('garage');
 }
 function requirement(part,d){
+  if(part.draw!=null&&!d.draws?.includes('paint'+part.draw))return '全車を集めてガチャで開放';
+  if(part.gp&&d.gp?.length!==9)return 'GP ELITE 制覇で開放';
   if(part.trophy && !d.best[rounds.filter(r=>r.chapter===part.trophy).at(-1).key])return '第'+part.trophy+'章クリアで開放';
   if(part.club!=null && d.clubs?.[part.club]!==3)return 'CLUB '+no(part.club)+' 完走で開放';
   if(part.venue!=null && ![0,1,2].every(j=>d.circuits?.[part.venue*3+j]?.medal))return 'サーキット '+(part.venue+1)+' の3種目クリア';
@@ -368,8 +373,9 @@ function garage(d) {
     <div class="cr-parts"><span>ホイール・内装 <small>${rims[tune.rim].name}</small></span>${choices(rims,'rim',d)}</div></div>
     <div class="kitBody" ${tab==='prizes'?'':'hidden'}>
     <div class="cr-parts"><span>CLUB</span>${choices(paints,'paint',d,11,18)}</div>
-    <div class="cr-parts"><span>街巡り・レース</span>${choices(paints,'paint',d,18)}</div>
-    <small>${paints[tune.paint].name}　／　街巡り ${Math.min(12,d.atlas?.length||0)}/12　各コース3種目で1色。</small></div>
+    <div class="cr-parts"><span>街巡り・レース</span>${choices(paints,'paint',d,18,22)}</div>
+    <div class="cr-parts"><span>ガチャ・GP</span>${choices(paints,'paint',d,22)}</div>
+    <small class="cr-prize-hint">${paints[tune.paint].name}　／　街巡り ${Math.min(12,d.atlas?.length||0)}/12　各コース3種目で1色。</small></div>
     <div class="kitBody" ${tab==='kit'?'':'hidden'}>${tuning(d)}</div>
     <div class="kitBody" ${loan?'':'hidden'}><b>練習用カラー</b><div class="cr-parts">${carSpec.colors.map((v,i)=>`<button data-loan="${i}" aria-label="カラー ${i+1}" aria-pressed="${paintIndex===i}"><i style="background:#${v.toString(16).padStart(6,'0')}"></i></button>`).join('')}</div><small>教習・検定は全車種無料。標準の性能で走ります。</small>
       <button class="cr-go" id="useLoan">練習車に設定　→</button></div>
@@ -436,11 +442,37 @@ async function purchase(displayedPrice) {
 }
 addEventListener('storage', e => { if (e.key === KEY) { confirming = ''; refresh(); } });
 function commit(d,e){
+  const tickets=G.league.state(d).earned;
   const credit=G.tour.apply(d,e);
+  if(credit&&G.league.state(d).earned>tickets)credit.ticket=true;
   if(window.PD_PLATFORM?.pendingWallet) d.deferred=[...(d.deferred||[]),e];
   return G.store.set(KEY,d)?credit:null;
 }
-G.career = { start,startClub,rounds,
+G.career = { start,startClub,rounds,read,owns,
+  gpFinish:e=>commit(read(),{...e,kind:'gp'}),
+  displayCar(parent,id,hex){
+    if(!parent){origin.prepend(canvas);resetPreview();return;}
+    parent.append(canvas);view.set(id,hex??G.CARS[id].colors[0]);view.start();
+  },
+  prize(r){
+    open('garage',r.type==='paint'?22+r.i:undefined);
+    if(r.type==='car')panel.querySelector('[data-car="'+r.id+'"]')?.click();
+  },
+  equip(id){
+    const d=read();
+    if(!prices.hasOwnProperty(id)||!owns(d,id)||busy||window.PD_PLATFORM?.pendingWallet)return false;
+    d.selected=id;
+    if(!G.store.set(KEY,d))return false;
+    refresh();return true;
+  },
+  draw(signature){
+    if(busy||window.PD_PLATFORM?.pendingWallet||G.devRun)return;
+    const d=read();
+    if(signature!==JSON.stringify([d,G.league.pool(d,owns)]))return;
+    const result=G.league.draw(d,owns);
+    if(!result||!G.store.set(KEY,d))return;
+    home();return result;
+  },
   rewardDrive:e=>commit(read(),e),
   circuitRecords:()=>read().circuits||{},
   circuitFinish:(a,car)=>commit(read(),{kind:'circuit',id:a.id,medal:a.medal,score:a.score,trace:a.trace,splits:a.splits,car}),
