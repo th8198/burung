@@ -586,3 +586,123 @@ body.drive-look #hud{visibility:hidden}
 #passport .dp-draw .dp-pool{margin:.25em 0}
 #passport .dp-pool button{padding:.42em .7em}
 @media (max-height:380px){#passport .dp-pool button{font-size:10.5px;padding:.27em}}
+
+/* Title, route select and two independent home decks. */
+#home:not([data-zone=title]) #enterGrid,#start.booting #home #enterGrid,
+#home[data-zone=title] :is(.quick,.today,.hhead),#home:not([data-zone=choose]) #modeSelect,
+#home:not([data-zone=practice]) .today,#home:not([data-zone=race]) #raceDeck,
+#home:is([data-zone=race],[data-zone=choose]) .brand,#home[data-zone=choose] .quick,
+#home:not([data-zone=race]) :is(#gpOpen,#crewOpen,#partsOpen,#circuitOpen,#crGarage,#ticketOpen),
+#home[data-zone=race] :is(#crOpen,#qDrive,#qPark,#qFree,#qMenu),
+#home[data-zone=race] .wallet[aria-label],#home[data-zone=practice] #ticketOpen{display:none!important}
+#home[data-zone=title] .brand{top:34%;pointer-events:none;font-size:min(7.2vw,14dvh)}
+#home #enterGrid{position:absolute;inset:0;width:100%;background:none;border:0;box-shadow:none;z-index:2}
+#enterGrid span{position:absolute;bottom:max(12%,var(--sb));left:50%;transform:translateX(-50%) skew(-8deg);display:block;white-space:nowrap;letter-spacing:.24em;font:italic 900 clamp(14px,3.7dvh,32px) Arial;text-shadow:0 2px 6px #000}
+#enterGrid span:before,#enterGrid span:after{content:"";width:5vw;height:.16em;background:var(--signal);position:absolute;top:45%;right:109%}
+#enterGrid span:after{left:108%}
+#home #modeReturn{font:800 clamp(12px,1.5vw,18px) var(--txt);display:flex;align-items:center;gap:.5em;background:#0b111de0;box-shadow:none;border:1px solid #ffffff40;border-radius:6px;min-height:clamp(35px,8.6dvh,52px);padding:0 .9em}
+#home .hhead{max-width:none}
+#start.home #home[data-zone=choose] .skyline{background:radial-gradient(ellipse at 40% 10%,#273340,#060a12 85%)}
+#modeSelect{position:absolute;inset:max(16dvh,calc(var(--st,0px) + 50px)) var(--edge) max(7.5dvh,calc(var(--sb) + 20px));display:grid;grid-template-columns:1fr 1fr;gap:1.5vw;grid-template-rows:5.6dvh 1fr;row-gap:2dvh}
+.modeRibbon{grid-column:1/-1;display:flex;gap:1em;align-items:center}
+.modeRibbon b{font:900 clamp(15px,4.6dvh,32px) var(--txt);line-height:1}
+.modeRibbon i{color:#a1afc2;letter-spacing:.25em;font:italic 800 clamp(9px,2.4dvh,18px) Arial}
+.modeRibbon:before{content:"";display:block;width:3vw;height:70%;background:repeating-linear-gradient(90deg,#ff374b 0 21%,transparent 21% 35%);transform:skew(-16deg)}
+#modeSelect .route-card{position:relative;overflow:hidden;padding:0;border:1px solid #fff4;border-radius:10px;text-align:left;background:#0c1322;box-shadow:0 8px 26px #0004;--glow:#46f5dc}
+#modeSelect .route-card:before{content:"";position:absolute;inset:0;background:url(textures/mode.webp) left 53% / 200% auto no-repeat;transition:transform .3s}
+#modeSelect #racingMode:before{background-position:right 53%}
+#modeSelect #racingMode{--glow:#ff4054}
+#modeSelect .route-card:is(:focus-visible,:hover){border-color:var(--glow)}
+#modeSelect .route-card:is(:focus-visible,:hover):before{transform:scale(1.025)}
+.route-card span{position:absolute;inset:0;display:flex;justify-content:end;align-items:start;flex-direction:column;padding:3dvh 2.3vw;background:linear-gradient(0deg,#050911 0%,#060b14c7 19%,transparent 52%);text-shadow:0 2px 6px #000}
+.route-card span:after{content:"›";position:absolute;right:2.5vw;bottom:4dvh;line-height:1;font:italic 900 7dvh Arial;color:var(--glow)}
+.route-card i{position:absolute;top:2.6dvh;left:1.6vw;font:italic 900 clamp(10px,2.6dvh,17px) Arial;background:#080d18da;border-left:4px solid var(--glow);letter-spacing:.1em;padding:.55em .9em;border-radius:3px}
+.route-card strong{font:italic 900 clamp(22px,7.7dvh,58px)/1.14 var(--txt);letter-spacing:-.06em}
+.route-card small{font:650 clamp(10px,2.9dvh,21px) var(--txt);color:#edeff6;margin-top:.4em}
+#start.home #home[data-zone=practice] .skyline{background:linear-gradient(90deg,#030f25b0,transparent 65%),url(textures/fuchu-spring.jpg) 65% 55%/cover}
+#home[data-zone=practice] #todayGo{background:linear-gradient(110deg,#00887c,#02aaa7)}
+#start #home .quick{grid-template-columns:repeat(5,minmax(0,1fr))}
+#home[data-zone=race] .quick #circuitOpen{order:-1}
+#home[data-zone=race] .quick #crGarage{order:1}
+#raceDeck{position:absolute;top:17%;left:var(--edge);width:min(40vw,515px);text-shadow:0 2px 8px #000}
+#raceDeck>em{font:italic 900 clamp(10px,2.4dvh,18px) Arial;letter-spacing:.16em;color:#f3f5ff}
+#raceDeck h2{margin:0 0 1.5dvh;color:white;font:italic 1000 min(11dvh,7vw)/1 Arial;letter-spacing:-.065em;transform:skew(-5deg)}
+#raceDeck h2:after{display:inline-block;content:"";margin-left:.25em;width:1.1em;height:.62em;background:repeating-linear-gradient(90deg,var(--signal) 0 20%,transparent 20% 32%);transform:skew(-10deg)}
+#raceDeck button{display:flex;align-items:center;text-align:left;width:100%;gap:1vw;background:#0d1626ea;border:1px solid #e3f4ff4d;border-radius:7px;padding:1dvh 1.25vw 1dvh 1dvh;box-shadow:none}
+#raceSquad span{display:block}
+#raceFace{width:14dvh;height:14dvh;flex:none;background:#253448;border-radius:5px;overflow:hidden}
+#raceFace i{display:grid;place-items:center;height:100%;font:300 8dvh Arial}
+#raceSquad>i{margin-left:auto;font:500 6dvh Arial}
+#raceSquad b{font:800 min(2vw,4dvh) var(--txt)}
+#racePilot,#teamValues{font:700 max(10px,min(1.28vw,2.8dvh)) var(--txt);color:#c5d3e5}
+#racePilot{color:#feda71}
+#raceDeck #raceContinue{width:100%;margin-top:1.5dvh;background:var(--launch);border:0;padding:0 2vw;height:clamp(36px,10dvh,72px);font:900 max(13px,min(2.1vw,4.3dvh)) var(--txt)}
+.teamArt{width:100%;height:100%;display:block;aspect-ratio:1;background-position:center;flex:none}
+.teamArt.pilot{background-image:url(textures/pilot.webp);background-size:400% 200%}
+.teamArt.part{background-image:url(textures/parts.webp);background-size:300% 300%}
+#circuit .gridDriver,#circuit .racePilotBadge{display:flex;align-items:center;gap:.75vw}
+#circuit .gridDriver small{display:block;font-size:.86em}
+#circuit .teamArt{width:8dvh;height:8dvh;border-radius:5px}
+#circuit .racePilotBadge{font:italic 900 2.5dvh Arial;letter-spacing:.06em}
+#circuit .gpBonus{font-size:.84em}
+#gpWins{color:#ffc852}
+@media(max-width:730px),(max-height:350px){
+ #home .hhead{gap:4px}
+ #home #modeReturn{padding:0 8px;font-size:11px}
+ #raceDeck{width:46vw}
+ #raceSquad>i,#circuit .racePilotBadge b{display:none}
+ #home #driverName{max-width:12vw}
+ #circuit .gpBonus{font-size:10px}
+}
+
+#passport .drawTabs{margin-left:auto;display:flex;gap:.55vw}
+#passport .drawTabs button{font-size:clamp(11px,min(1.55vw,3.4dvh),18px);padding:.45em .95em}
+#passport .drawTabs button[aria-pressed=true]{background:#b82037;border-color:#ff6175}
+#passport .drawTabs em{color:#ffdc7c;font-style:normal}
+.roster{display:grid;grid-template-columns:40% 1fr;flex:1;min-height:0}
+.roster article,.roster aside{min-height:0;display:flex;flex-direction:column;padding:2dvh 1.6vw;gap:1.5dvh}
+.roster article{background:linear-gradient(125deg,#1d2737,#0a0e17);border-right:1px solid #ffffff22}
+.heroItem{position:relative;min-height:0;flex:1;overflow:hidden;border-radius:7px;background:#0b0e15}
+.heroItem>.teamArt{width:auto;height:100%;max-width:100%;margin:auto}
+.heroItem>div{position:absolute;inset:auto 0 0;padding:7dvh 1.35vw 1.75dvh;background:linear-gradient(0deg,#070c18fa,transparent);text-shadow:0 2px 6px #000}
+.heroItem>div b{font-size:clamp(13px,3.6dvh,26px);color:var(--tier);letter-spacing:.1em}
+#passport .heroItem h2{margin:0;font-size:min(3.6vw,5.8dvh)}
+#passport .heroItem>small{position:absolute;top:1dvh;left:.6vw;background:#060a14d6;padding:.4em .7em;color:var(--tier);border-left:3px solid var(--tier);font-size:max(10px,2.5dvh)}
+.teamStats{display:grid;gap:.75dvh;padding-inline:.4vw}
+.teamStats div{display:grid;grid-template-columns:3em 1fr 3em;align-items:center;gap:.5em;line-height:1.22}
+.teamStats strong{text-align:right;color:var(--tier);font-family:Arial}
+.teamStats i{height:1.1dvh;border-radius:3px;background:linear-gradient(90deg,var(--tier) var(--v),#445064 var(--v))}
+.teamTop,.teamActions{display:flex;align-items:center;justify-content:space-between;gap:1vw}
+.teamTop span{font:italic 900 1.18em Arial;color:#ffda74}
+.teamTiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:1.3dvh .8vw;flex:1;min-height:0}
+.people .teamTiles{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
+#passport .teamTiles button{position:relative;padding:0;background:#070b10;overflow:hidden;min-height:0;border-color:#ffffff25}
+#passport .teamTiles button[aria-pressed=true]{outline:2px solid var(--tier);outline-offset:1px}
+.teamTiles .teamArt{width:auto;max-width:100%;height:100%;margin:auto}
+#passport .teamTiles b,#passport .teamTiles small{position:absolute;left:0;top:0;font:900 clamp(10px,2.8dvh,18px) Arial;padding:.28em .43em;color:var(--tier);background:#050818e0;border-radius:0 0 5px}
+#passport .teamTiles b{inset:auto 0 0 auto;color:white;font:800 clamp(10px,2.75dvh,18px) var(--txt);border-radius:5px 0 0 0}
+#passport .teamTiles .isActive b{background:#b72037}
+.teamHint{font-size:clamp(10px,2.8dvh,18px);color:#c6d7ef}
+#passport .teamActions button{width:35%;height:clamp(35px,9dvh,59px);min-height:0}
+#passport .teamActions button+button{flex:1}
+#passport .teamWon .heroItem{outline:2px solid var(--tier);box-shadow:0 0 18px color-mix(in srgb,var(--tier) 38%,transparent)}
+@media(prefers-reduced-motion:no-preference){.teamWon .heroItem{animation:deliver .62s ease-out}}
+@media(max-width:740px),(max-height:360px){
+ #passport .drawTabs button{padding:.35em .5em;font-size:11px}
+ #passport header{gap:5px}
+ #passport .roster aside,#passport .roster article{gap:1.2dvh;padding-block:1.55dvh}
+ #passport .teamActions button{font-size:11px;padding-inline:2px}
+ #passport .teamTiles small,#passport .teamTiles b{padding:.13em .24em}
+}
+
+#raceSquad #racePilot{display:block}
+#raceSquad>span:nth-child(2){flex:1;min-width:0}
+#raceSquad b,#teamValues{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#home #gpWins{position:absolute;left:calc(50% + 15px);top:14%;background:#252f40;border-radius:4px;font-size:clamp(10px,2.4dvh,16px);padding:.08em .38em;border:0}
+#home[data-zone=practice] .brand i:first-child{background:repeating-linear-gradient(90deg,#00c7ac 0 24%,transparent 24% 37%)}
+#home[data-zone=practice] .brand i:last-child{background:#00c7ac}
+#passport .roster .heroItem>.teamArt,#passport .roster .teamTiles .teamArt{max-height:100%;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);aspect-ratio:1}
+#passport .roster .heroItem,#passport .roster .teamTiles button{container-type:size}
+#passport .roster .heroItem>.teamArt,#passport .roster .teamTiles .teamArt{width:min(100cqh,100cqw);height:min(100cqh,100cqw)}
+#passport .heroItem>small{font-size:clamp(10px,2.5dvh,19px)}
+@media(max-aspect-ratio: 3/2) and (orientation:landscape){#modeSelect .route-card:before{background-size:200% 100%}}

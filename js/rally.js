@@ -10,12 +10,21 @@ function close(){
  clear();view?.dispose();view=null;page='off';dlg.close();dlg.innerHTML='';
  $('start').style.visibility='';G.career.home();$('circuitOpen').focus({preventScroll:true});
 }
+function earned(result){
+ const list=[...(result.ticket?['車両']:[]),...(result.teamTickets||[]).map(k=>k==='pilot'?'パイロット':'パーツ')];
+ return list.length?'　◆ '+list.join('・')+'券 +1':'';
+}
+function crewLabel(){
+ const t=car.team;
+ return '<span class="gridDriver">'+(t.pilot?G.driver.icon('pilot',t.pilot.i):'')+'<span>'+G.carName(car.id)+(t.pilot?' ・ '+t.pilot.tag:'')+'<small>加速 +'+t.bonus[0]+'%　旋回 +'+t.bonus[1]+'%　制動 +'+t.bonus[2]+'%</small></span></span>';
+}
 function open(num){
+ G.lobby.go('race');
  gp=null;
  clear();id=num;page='select';view?.dispose();view=null;
  if(!dlg.open)dlg.showModal();
  const records=G.career.circuitRecords(),fleet=G.career.fleet();
- car=fleet.cars.find(q=>q.id===fleet.current);pb=records[id];
+ car=G.team.raceCar(G.career.read(),fleet.cars.find(q=>q.id===fleet.current));pb=records[id];
  a=M.create(id,car);
  const {track:t,type,index,marks,par}=a;
  const info=['1周 '+(par*1.8).toFixed(1)+'秒以内。接触は '+a.limit+'回まで（+2秒）。','緑の門を '+(marks.length-2)+' / '+marks.length+' 以上通過。ミスは +5秒。','全 '+marks.length+' か所のオレンジ帯で各1秒停止。'][type];
@@ -25,7 +34,7 @@ function open(num){
  <section class="rx-deck"><article><strong>${t.v.tag}</strong><canvas width="540" height="350"></canvas><small>${t.L.toLocaleString()} m　／　${[0,1,2].filter(j=>records[3*index+j]).length}/3 限定色</small></article>
  <div class="rx-list">${M.types.map((name,j)=>`<button data-t="${j}" aria-pressed="${j===type}">${name}<small>${badge(records[3*index+j]?.medal)}</small></button>`).join('')}
  <p>${info}<br>金  ${par}s  ·  無接触・全通過　／　${pb?'自己ベスト '+fmt(pb.score):'初回 +'+[110,130,150][index]+' P'}</p></div></section>
- <footer><span>${G.carName(car.id)}　／　${pb?'自己ベストのゴースト':'車庫の仕様で走行'}</span><button class="rx-go" id="rxGo">スタート　›</button></footer>`;
+ <footer>${crewLabel()}<button class="rx-go" id="rxGo">スタート　›</button></footer>`;
  $('rxExit').onclick=close;$('rxGo').onclick=race;
  $('gpEnter').onclick=()=>grandPrix();
  dlg.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>open(3*Number(b.dataset.v)+type));
@@ -33,12 +42,13 @@ function open(num){
  drawMap(dlg.querySelector('canvas'));
 }
 function grandPrix(again){
+ G.lobby.go('race');
  clear();view?.dispose();view=null;page='select';
  if(!dlg.open)dlg.showModal();
  const d=G.career.read(),s=G.league.state(d),fleet=G.career.fleet();
  const completed=s.wins===9;
  gp=G.league.stage(completed?(again??8):s.wins);id=gp.race;
- car=fleet.cars.find(c=>c.id===fleet.current);pb=null;
+ car=G.team.raceCar(d,fleet.cars.find(c=>c.id===fleet.current));pb=null;
  a=M.create(id,car);
  const v=a.track.v;
  dlg.dataset.state='select';dlg.style.setProperty('--accent',v.color);dlg.style.setProperty('--scene',gp.leg*50+'%');
@@ -48,7 +58,7 @@ function grandPrix(again){
  <section class="rx-deck"><article><strong>${v.tag}</strong><canvas width="540" height="350"></canvas><small>${v.name}　／　${a.track.L} m</small></article>
  <div class="rx-list">${M.venues.map((v,j)=>`<button data-leg="${j}" aria-pressed="${gp.leg===j}" ${completed?'':'disabled'}>0${j+1}　${v.name}<small>${d.gp?.[3*gp.tier+j]?'WIN':gp.leg===j?fmt(gp.goal):'—'}</small></button>`).join('')}
  <p>${s.unlocked?'VS '+G.carName(gp.opponent)+'　／　ゴースト対決<br>接触 '+a.limit+' 回以内・'+fmt(gp.goal)+' 以内で勝利': 'チャレンジ5ラウンド、またはサーキット3種目をクリアすると参戦できます。'}</p></div></section>
- <footer><span>${G.carName(car.id)}　／　${record?'再走・報酬受取済み':'初勝利 +'+gp.reward+' P'+(gp.leg===2?'　◆ +1':'')}</span>
+ <footer>${crewLabel()}<span class="gpBonus">${record?'再走・報酬受取済み':'初勝利 +'+gp.reward+' P'+(gp.leg===2?'　◆ +1':'')}</span>
  <button class="rx-go" id="rxGo">${s.unlocked?'対決スタート　›':'サーキットへ　›'}</button></footer>`;
  $('rxExit').onclick=()=>open(id);
  $('rxGo').onclick=s.unlocked?race:()=>open(id);
@@ -82,7 +92,7 @@ function race(continuing){
  G.circuitAudio(car.id);if(continuing===true)G.circuitAudio();
  if(!view)view=G.rallyView(a,car,pb);
  $('start').style.visibility='hidden';page='run';dlg.dataset.state='run';
- dlg.innerHTML=`<div class="rx-status"><button id="rxPause" aria-label="一時停止">Ⅱ</button><div class="rx-meter"><b id="rxSpeed"></b> km/h<i></i></div><div class="rx-clock"><b id="rxTime"></b><span id="rxDist"></span></div><canvas width="220" height="156"></canvas></div>
+ dlg.innerHTML=`<div class="rx-status"><button id="rxPause" aria-label="一時停止">Ⅱ</button><div class="rx-meter"><b id="rxSpeed"></b> km/h<i></i></div><div class="rx-clock"><b id="rxTime"></b><span id="rxDist"></span></div>${car.team.pilot?'<div class="racePilotBadge">'+G.driver.icon('pilot',car.team.pilot.i)+'<b>'+car.team.pilot.tag+'</b></div>':''}<canvas width="220" height="156"></canvas></div>
  <div id="rxGuide"></div><div id="rxTip">アクセルで発進　／　← → 操舵　↑ 加速　↓ ブレーキ</div>
  <div class="rx-pad">${['‹','›','BRAKE','GAS'].map((s,i)=>`<button data-action="${['left','right','brake','gas'][i]}" aria-label="${['左','右','ブレーキ','アクセル'][i]}">${s}</button>`).join('')}</div>
  <div class="rx-progress"><i></i></div>`;
@@ -120,7 +130,7 @@ function duelResult(){
  const result=won?G.career.gpFinish({i:gp.i,id,score:a.score,medal:a.medal,car:car.id}):null;
  const advance=result?.win;
  const line=!won?(a.hits>a.limit?'接触回数オーバー':'ライバルとの差 +'+fmt(a.score-gp.goal)):
-   result?.duplicate?'初勝利報酬は受取済み':advance?'+'+result.gain+' P'+(result.ticket?'　◆ ガチャ券 +1':'')+(gp.i===8?'　GP プラチナ開放':''):'保存できませんでした';
+   result?.duplicate?'初勝利報酬は受取済み':advance?'+'+result.gain+' P'+earned(result)+(gp.i===8?'　GP プラチナ開放':''):'保存できませんでした';
  dlg.innerHTML=`<div class="rx-card"><small>GRAND PRIX　／　${gp.cup}　0${gp.leg+1}</small>
  <strong>${won?(gp.i===8?'CHAMPION':'VICTORY'):'RETRY'}　${fmt(a.score)}</strong>
  <b>${line}</b><p>VS ${G.carName(gp.opponent)}　${fmt(gp.goal)}　／　接触 ${a.hits} 回</p>
@@ -134,7 +144,7 @@ function overlay(done){
  if(done&&gp)return duelResult();
  const result=done&&a.medal?G.career.circuitFinish(a,car.id):null;
  const complete=result&&[0,1,2].every(j=>G.career.circuitRecords()[a.index*3+j]);
- const message=!done?'中断中':!a.medal?(a.type?'通過条件を確認しよう':a.hits>a.limit?'接触回数オーバー（上限 '+a.limit+' 回）':'制限タイムを超えました'):result?(result.record?'自己ベスト！　':'')+'+'+result.gain+' P'+(complete?'　限定色 開放済み':'')+(result.ticket?'　◆ ガチャ券 +1':''):'保存できませんでした';
+ const message=!done?'中断中':!a.medal?(a.type?'通過条件を確認しよう':a.hits>a.limit?'接触回数オーバー（上限 '+a.limit+' 回）':'制限タイムを超えました'):result?(result.record?'自己ベスト！　':'')+'+'+result.gain+' P'+(complete?'　限定色 開放済み':'')+earned(result):'保存できませんでした';
  dlg.innerHTML=`<div class="rx-card"><small>${a.track.v.name}　／　${M.types[a.type]}${done?(pb?'　／　自己ベスト差':'　／　区間タイム'):''}</small>
  <strong>${done?(badge(a.medal)+'　'+fmt(a.score)):'PAUSE'}</strong>
  <b>${message}</b><p>走行 ${a.t.toFixed(2)}s　+ ${a.penalty}s　／　接触 ${a.hits} 回${a.type?'　通過 '+a.passed+'/'+a.marks.length:''}</p>

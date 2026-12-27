@@ -53,12 +53,13 @@ function step(a,input,dt){
   if(a.done)return;
   const r=a.track.at(a.s);
   a.t+=dt;
-  a.steer+=(input.turn-a.steer)*(1-Math.exp(-9*dt));
+  const corner=a.kit.corner||1;
+  a.steer+=(input.turn-a.steer)*(1-Math.exp(-9*corner*dt));
   const throttle=input.gas?5.3*(a.kit.motor||1):0;
   a.v=clamp(a.v+dt*((input.brake?-10*(a.kit.brake||1):throttle)-.68-.004*a.v*a.v-9.81*r.slope),0,35);
   // Tangent-following assist cancels most centrifugal drift at low speed.
-  const drift=r.bend*a.v*a.v*.44;
-  a.lateral+=dt*(a.steer*Math.min(22,a.v*2)+drift-a.lateral*3.5);
+  const drift=r.bend*a.v*a.v*.44/corner;
+  a.lateral+=dt*(a.steer*Math.min(22,a.v*2)*corner+drift-a.lateral*3.5);
   if(a.v<.2)a.lateral=0;
   a.x+=dt*a.lateral;
   const edge=5.8-a.width/2;

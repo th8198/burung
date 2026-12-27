@@ -8,10 +8,17 @@ const array=(x,n,f)=>Array.isArray(x)&&x.length<=n&&x.every(f);
 const table=(x,fn)=>x===undefined||object(x)&&Object.entries(x).every(([k,v])=>fn(k,v));
 const tiles=x=>x===undefined||array(x,5000,v=>typeof v==='string'&&/^[0-9,.:/-]{1,30}$/.test(v)||uint(v));
 const level=x=>x===undefined||uint(x,3);
+function validTeam(t){
+ if(t===undefined)return true;
+ const unique=(a,size)=>array(a,size,i=>uint(i,size-1))&&a.length===new Set(a).size;
+ return fields(t,'pilot slots pilotList partList')&&unique(t.pilotList,8)&&unique(t.partList,9)&&
+  (t.pilot===null||t.pilotList.includes(t.pilot))&&Array.isArray(t.slots)&&t.slots.length===3&&
+  t.slots.every((id,j)=>id===null||t.partList.includes(id)&&id%3===j);
+}
 globalThis.FDWallet=data=>{
  if(!fields(data,'version wallet')||data.version!==1)return false;
  const w=data.wallet;
- return !!(fields(w,'points best cars selected parts builds odometer clubs circuits tour atlas draws gp')&&
+ return !!(fields(w,'points best cars selected parts builds odometer clubs circuits tour atlas draws gp team')&&validTeam(w.team)&&
    uint(w.points)&&array(w.cars,7,validCar)&&w.cars.includes('nbox')&&validCar(w.selected)&&
    array(w.parts,150,v=>typeof v==='string'&&/^[a-z0-9:]{1,50}$/.test(v))&&
    object(w.best)&&table(w.best,(k,v)=>/^(t0|p1|m[134]|ch[2-7]\.\d)$/.test(k)&&uint(v,3))&&

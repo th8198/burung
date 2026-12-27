@@ -1384,7 +1384,7 @@ function renderHome() {
   $('todayGo').onclick = () => first ? G.career.start(0) : begin(r.id, r.opts);
   $('todayOther').hidden = homeList.length < 2;
   $('todayOther').onclick = () => { G.passOver(r.id); homeI++; renderHome(); };
-  if (startEl.style.display !== 'none' && !mode()) $('todayGo').focus({preventScroll:true,focusVisible:false});
+  if (G.lobby.zone()==='practice' && startEl.style.display !== 'none' && !mode()) $('todayGo').focus({preventScroll:true,focusVisible:false});
 }
 G.showHome = showHome;
 $('qPark').addEventListener('click', () => begin('p1'));
@@ -1416,6 +1416,7 @@ function back() {
   if(G.rally.active())return G.rally.back();
   if (G.drive.active()) return G.drive.back();
   if (G.career.active()) return G.career.close();
+  if(startEl.classList.contains('home')&&startEl.style.display!=='none')return G.lobby.back();
   if ((G.replay && G.replay.on) || !$('adBox').hidden || !destDlg.hidden) return;   // (the replay has its own; an ad plays to its end; where to drive waits for a choice)
   if (!$('shopDlg').hidden) return $('sdClose').click();
   if (!$('lesson').hidden) return $('lmenu').click();

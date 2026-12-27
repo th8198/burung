@@ -14,7 +14,8 @@ const label=()=>user?(user.kind==='apple'?'Apple':'Google'):'ゲスト';
 const nickname=()=>String(G.store.get('pd.driver.name','')).slice(0,12);
 const nameOf=r=>r.type==='car'?G.carName(r.id):r.type==='paint'?L.colors[r.i][0]+' 塗装':'100 P';
 function refresh(d=C.read()){
- const left=L.state(d).left;
+ const left=G.team.sum(d);
+ G.lobby?.refresh();
  $('ticketCount').textContent=left;
  $('ticketOpen').classList.toggle('ready',left>0);
  $('driverName').textContent=nickname()||label();
@@ -42,7 +43,70 @@ function cards(d){
  const s=L.state(d);
  return '<div class="dp-counts"><span>ROUND<b>'+s.rounds+' / 40</b></span><span>CIRCUIT<b>'+s.events+' / 9</b></span><span>GP WIN<b>'+s.wins+' / 9</b></span></div>';
 }
-function goRace(gp=false){close(false);gp?G.rally.gp():G.rally.select()}
+function goRace(gp=false){close(false);G.lobby.go('race');gp?G.rally.gp():G.rally.select()}
+const T=G.team;
+const category={car:'車両',part:'パーツ',pilot:'パイロット'};
+function icon(kind,i){
+ const n=kind==='pilot'?4:3,rows=kind==='pilot'?2:3;
+ return '<span aria-hidden="true" class="teamArt '+kind+'" style="background-position:'+100*(i%n)/(n-1)+'% '+100*Math.floor(i/n)/(rows-1)+'%"></span>';
+}
+function tabs(kind,d){
+ const nav=document.createElement('nav');
+ nav.className='drawTabs';nav.setAttribute('aria-label','ガチャの種類');
+ nav.innerHTML=Object.entries(category).map(([k,title])=>'<button data-box="'+k+'" aria-pressed="'+(kind===k)+'">'+title+' <em>◆ '+(k==='car'?L.state(d).left:T.state(d,k).left)+'</em></button>').join('');
+ dlg.querySelector('header span').replaceWith(nav);
+ nav.querySelectorAll('button').forEach(b=>b.onclick=()=>b.dataset.box==='car'?showDraw():team(b.dataset.box,true));
+}
+const rankColor=['','','#63ebcb','#62b6ff','#cd91ff','#ffcd5e'];
+function stats(bonus){
+ return ['加速','旋回','制動'].map((v,i)=>'<div><span>'+v+'</span><i style="--v:'+bonus[i]*100/18+'%"></i><strong>+'+bonus[i]+'%</strong></div>').join('');
+}
+function team(kind='pilot',drawing=false,index,won=false){
+ if(waiting)return;
+ mode='team';
+ const d=C.read(),s=T.state(d,kind),pilot=kind==='pilot',items=T.catalog[kind],t=T.load(d);
+ const current=pilot?t.pilot:t.slots.find(i=>i!==null);
+ const i=index??(drawing?s.rows[0]?.i:current??s.owned[0])??0;
+ const item=items[i],owned=s.owned.includes(i),equipped=T.active(d,kind,i);
+ const snapshot=JSON.stringify(d),action=drawing?(s.left?'1枚で引く　›':s.rows.length?'サーキットへ　›':'コレクションへ　›'):
+   !owned?'ガチャへ　›':equipped?'編成から外す':pilot?'ドライバーに起用　›':T.slots[item.slot]+'枠に装備　›';
+ const after=C.read();
+ if(!drawing&&owned)T.equip(after,kind,i);
+ const effect=T.setup(after).bonus;
+ const caption=won?'NEW　／　獲得済み':equipped?'ACTIVE　／　編成中':owned?'OWNED　／　所持':'PREVIEW　／　未所持';
+ const tiles=items.map(r=>{
+   const chance=s.rows.find(v=>v.i===r.i),active=T.active(d,kind,r.i);
+   const tag=active?'編成中':!chance?'所持':drawing?(+(100*chance.w/chance.total).toFixed(2))+'%':'未所持';
+   return `<button data-item="${r.i}" class="${active?'isActive':''}" aria-label="${r.name} 星${r.rank} ${tag}" aria-pressed="${i===r.i}" style="--tier:${rankColor[r.rank]}">${icon(kind,r.i)}<small>★${r.rank}</small><b>${tag}</b></button>`;
+ }).join('');
+ const title=drawing?'ガチャ':category[kind]+'編成';
+ shell(title,`<div class="roster ${pilot?'people':'hardware'} ${won?'teamWon':''}" style="--tier:${rankColor[item.rank]}">
+ <article><div class="heroItem">${icon(kind,i)}<small>${caption}</small><div><b>${'★'.repeat(item.rank)}</b><h2>${item.name}</h2></div></div>
+ <div class="teamStats">${stats(item.bonus)}</div></article>
+ <aside><div class="teamTop"><b>${drawing?'提供割合・重複なし':pilot?'ドライバー 1名':'パワー・旋回・制動 各1枠'}</b><span>${s.owned.length} / ${items.length}</span></div>
+ <div class="teamTiles">${tiles}</div>
+ <div class="teamHint">${drawing?'無料券のみ　／　'+s.next:(!owned?'レース専用　／　ガチャで獲得':(equipped?'解除後':'装備後')+'　加速 +'+effect[0]+'%　旋回 +'+effect[1]+'%　制動 +'+effect[2]+'%')}</div>
+ <div class="teamActions">${button('toggleTeam',drawing?'編成へ':'ガチャ ◆ '+s.left)}${button('teamAction',action,'dp-red')}</div></aside></div>`);
+ if(drawing)tabs(kind,d);
+ else{
+   const h=dlg.querySelector('header span');
+   h.outerHTML='<nav class="drawTabs"><button id="toPilot" aria-pressed="'+pilot+'">パイロット</button><button id="toPart" aria-pressed="'+(!pilot)+'">パーツ</button></nav>';
+   $('toPilot').onclick=()=>team('pilot');$('toPart').onclick=()=>team('part');
+ }
+ dlg.querySelectorAll('[data-item]').forEach(b=>b.onclick=()=>team(kind,drawing,+b.dataset.item));
+ $('toggleTeam').onclick=()=>team(kind,!drawing,i);
+ const submit=$('teamAction');
+ submit.onclick=()=>{
+   if(!submit.isConnected||submit.disabled)return;
+   if(drawing&&!s.left)return s.rows.length?goRace():team(kind);
+   if(!drawing&&!owned)return team(kind,true,i);
+   submit.disabled=true;
+   const r=C.teamAction(kind,drawing?null:i,snapshot);
+   if(!r){team(kind,drawing,i);status('保存を確認してください。新たな消費はありません。');return}
+   if(drawing){G.sfx?.('ok');team(kind,false,r.i,true)}
+   else {team(kind,false,i);status(equipped?'編成から外しました。':'編成を保存しました。次のレースから有効です。')}
+ };
+}
 function showDraw(){
  if(waiting)return;
  if(C.active()){backToGarage=true;C.close()}
@@ -51,7 +115,7 @@ function showDraw(){
  const signature=JSON.stringify([d,rows]);
  const first=rows[0],id=type==='car'?first.id:C.fleet().current;
  const opportunities=type==='car'?'未所持の車だけが出ます':type==='paint'?'全車収集済み・限定色が出ます':'全車・全色収集済み';
- shell('カーガチャ',`<div class="dp-grid"><section class="dp-stage"><div class="dp-tag">PIT LANE　/　${type==='car'?'CAR DROP':'COLLECTION'}</div>
+ shell('ガチャ',`<div class="dp-grid"><section class="dp-stage"><div class="dp-tag">PIT LANE　/　${type==='car'?'CAR DROP':'COLLECTION'}</div>
  <div id="dpStudio"></div><h2 id="dpCarName"></h2><p>${opportunities}。重複なし。</p></section>
  <section class="dp-side dp-draw"><div class="dp-count">提供割合　／　プレビュー <b>◆ ${s.left}</b></div>
  <div class="dp-pool">${rows.map((r,i)=>`<button data-pick="${i}" aria-pressed="${!i}">${nameOf(r)} <b>${+(r.w/r.total*100).toFixed(2)}%</b></button>`).join('')}</div>
@@ -61,6 +125,7 @@ function showDraw(){
  <p>${(d.draws||[]).map(x=>nameOf(x==='points'?{type:'points'}:x.startsWith('paint')?{type:'paint',i:+x.slice(5)}:{type:'car',id:x})).join(' ・ ')||'まだ抽選していません'}</p></details>
  ${button('dpSpin',s.left?'1枚で引く　›':'サーキットへ　›','dp-red')}
  <p>次の1枚　${s.next}</p></section></div>`);
+ tabs('car',d);
  function preview(i){
    const r=rows[i];
    C.displayCar($('dpStudio'),r.type==='car'?r.id:id,r.type==='paint'?L.colors[r.i][1]:undefined);
@@ -154,11 +219,11 @@ function account(){
  <div class="dp-inline"><input type="text" id="dpNick" aria-label="端末のニックネーム" maxlength="12" placeholder="ニックネーム"><button id="dpName">変更</button></div>
  ${cards(d)}<p>${G.carName(f.current)}　／　${d.points.toLocaleString('ja-JP')} P</p>
  ${button('dpGP','GRAND PRIX　'+(s.unlocked?s.wins+' / 9':'参戦条件')+'　›','dp-red')}
- ${button('dpDraw','カーガチャ　◆ '+s.left+'　›')}
+ ${button('dpDraw','ガチャ　◆ '+T.sum(d)+'　›')}
  </section><section class="dp-side"><small>ACCOUNT　／　引き継ぎ</small>
  ${user?actions+button('dpCheck','クラウドを確認')+button('dpLogout','ログアウト')+button('dpDelete','アカウントを削除','dp-delete'):
  loginButtons+(enabled?'':'<p>この版ではログインの準備中です。ゲストでもレースとガチャを楽しめます。</p>')}
- <p>ログインは任意です。連携先ごとに別の記録です。チャレンジ・車庫・抽選・レースは手動で引き継ぎます。ログアウトやアカウント削除後も端末の記録は残ります。</p>
+ <p>ログインは任意です。連携先ごとに別の記録です。チャレンジ・車庫・抽選・編成・レースは手動で引き継ぎます。ログアウトやアカウント削除後も端末の記録は残ります。</p>
  ${store?button('dpRestore','ストアの購入を復元'):''}
  <p>購入は同じストアのアカウントで復元します。購入権、練習成績、端末設定はクラウド対象外です。</p></section></div>`);
  refresh(d);
@@ -214,7 +279,7 @@ function account(){
 }
 $('driverOpen').onclick=account;
 $('ticketOpen').onclick=$('crDraw').onclick=showDraw;
-G.driver={active:()=>dlg.open,close,receive,refresh};
+G.driver={icon,team,showDraw,active:()=>dlg.open,close,receive,refresh};
 refresh();
 const code=location.hash.match(/^#driver=([\w-]{43})$/)?.[1];
 if(code&&!cfg.scheme){history.replaceState(null,'',location.pathname+location.search);receive(code)}

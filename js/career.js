@@ -213,7 +213,9 @@ function close() {
   panel.close(); home();
 }
 panel.oncancel = e => { e.preventDefault(); close(); };
-$('crOpen').onclick = $('crMapTab').onclick = () => open('map');
+$('crOpen').onclick=()=>open('map');
+const racing=()=>G.lobby?.zone()==='race';
+$('crMapTab').onclick=()=>{if(busy)return;if(racing()){close();G.rally.select()}else open('map')};
 $('crGarage').onclick = $('crCarTab').onclick = () => open('garage');
 $('crClose').onclick = close;
 function open(where, trophy, loan) {
@@ -222,6 +224,7 @@ function open(where, trophy, loan) {
   if (panel.classList.contains('inspecting')) inspect(false);
   page = where; confirming = ''; tab=loan?'loan':trophy>=11?'prizes':'looks';paintIndex=0;panel.dataset.page=where;
   $('crNotice').textContent = '';
+  $('crMapTab').textContent=racing()?'サーキット':'チャレンジ';
   $('crMapTab').setAttribute('aria-pressed',page === 'map');
   $('crCarTab').setAttribute('aria-pressed',page === 'garage');
   $('crShop').hidden = page !== 'garage';
@@ -383,10 +386,10 @@ function garage(d) {
       <small>${tab==='kit'?'車種別・ドライブとサーキット用。下位レベルを含む価格。':'外装パーツは全車共通。'}${total && price?'　車両 '+money(price)+' ＋ パーツ '+money(total-price):''}</small>
       <div class="cr-actions"><button class="cr-go" id="crEquip" ${left>0||busy?'disabled':''}></button>
       ${canBuy?'<button id="crCash"></button>':''}${confirming?'<button id="crCancel">取消</button>':''}</div>
-      <button id="crDrive" ${owns(d,car)?'':'hidden'} ${busy||!same?'disabled':''}>愛車でドライブ　→</button>
+      <button id="crDrive" ${owns(d,car)?'':'hidden'} ${busy||!same?'disabled':''}>${racing()?'チーム編成':'愛車でドライブ'}　→</button>
     </div>`;
   $('useLoan').onclick = () => { if(busy)return;close();G.chooseCar(car,carSpec.colors[paintIndex]);G.hub.afterPractice(); };
-  $('crDrive').onclick = () => { if(!busy && same){close();G.drive.setup(car);} };
+  $('crDrive').onclick = () => { if(!busy && same){close();if(racing())G.driver.team('pilot');else G.drive.setup(car);} };
   panel.querySelectorAll('[data-kit],[data-shopview],[data-loan]').forEach(b=>b.onclick=()=>{
     if(busy)return;
     if(b.dataset.kit) tune[b.dataset.kit]=Number(b.dataset.lv);
@@ -394,10 +397,10 @@ function garage(d) {
     else paintIndex=Number(b.dataset.loan);
     confirming='';$('crNotice').textContent='';refresh();
   });
-  $('crEquip').textContent = same ? 'チャレンジへ →' : left>0 ? 'あと ' + money(left) : total ? (confirming==='points'?'購入を確定　':'購入して装着　') + money(total) : 'この仕様を装着 →';
+  $('crEquip').textContent = same ? (racing()?'サーキットへ →':'チャレンジへ →') : left>0 ? 'あと ' + money(left) : total ? (confirming==='points'?'購入を確定　':'購入して装着　') + money(total) : 'この仕様を装着 →';
   $('crEquip').onclick = () => {
     if(busy || loan) return;
-    if (same) { open('map'); return; }
+    if (same) { $('crMapTab').click(); return; }
     if (window.PD_PLATFORM?.pendingWallet) { confirmFit('記録の復旧後に装着できます。再起動してください');return; }
     if (total && confirming !== 'points') { confirming = 'points'; garage(d); return; }
     const fresh = read(), check = order(fresh);
@@ -443,8 +446,10 @@ async function purchase(displayedPrice) {
 addEventListener('storage', e => { if (e.key === KEY) { confirming = ''; refresh(); } });
 function commit(d,e){
   const tickets=G.league.state(d).earned;
+  const teamTickets=['pilot','part'].map(k=>G.team.state(d,k).earned);
   const credit=G.tour.apply(d,e);
   if(credit&&G.league.state(d).earned>tickets)credit.ticket=true;
+  if(credit)credit.teamTickets=['pilot','part'].filter((k,i)=>G.team.state(d,k).earned>teamTickets[i]);
   if(window.PD_PLATFORM?.pendingWallet) d.deferred=[...(d.deferred||[]),e];
   return G.store.set(KEY,d)?credit:null;
 }
@@ -464,6 +469,14 @@ G.career = { start,startClub,rounds,read,owns,
     d.selected=id;
     if(!G.store.set(KEY,d))return false;
     refresh();return true;
+  },
+  teamAction(kind,i,signature){
+    if(busy||window.PD_PLATFORM?.pendingWallet||G.devRun||!['pilot','part'].includes(kind))return;
+    const d=read();
+    if(JSON.stringify(d)!==signature)return;
+    const result=i==null?G.team.draw(d,kind):G.team.equip(d,kind,i);
+    if(!result||!FDWallet({version:1,wallet:d})||!G.store.set(KEY,d))return;
+    home();return result;
   },
   draw(signature){
     if(busy||window.PD_PLATFORM?.pendingWallet||G.devRun)return;
