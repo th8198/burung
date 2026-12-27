@@ -158,28 +158,14 @@ function build() {
       boxm(bw + 0.7, 0.35, bd + 0.7, bgRoofM, bx, bh + 0.17, bz, false);
     }
   }
-  // parked cars, merged like the ones in town (now including 5-spoke alloy rims & soft ground contact shadows!)
+  // Parked cars share the traffic renderer, while the lot keeps its own seed.
   const R = (() => { let s = 77; return () => (s = s * 16807 % 2147483647) / 2147483647; })();
   const ids = ['nbox', 'nbox', 'yaris', 'prius', 'sienta', 'alphard', 'jimny', 'hiace', 'yaris', 'sienta'];
-  const parts = { paint: [], dark: [], glass: [], light: [], rim: [], tail: [], plate: [], shadow: [] };
-  const m4 = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0);
   const park = (k, rowB, faceNorth) => {
-    const id = ids[R() * ids.length | 0], s = G.CARS[id], o = G.carGeoms(id), col = G.pearlCol(s.colors[R() * s.colors.length | 0]);
+    const id = ids[R() * ids.length | 0], s = G.CARS[id], col = s.colors[R() * s.colors.length | 0];
     const du = (R() - 0.5) * 0.24 + (rowB && Math.abs(k - KT) === 1 ? (KT - k) * 0.12 : 0);
     const v = rowB ? ROW_B[1] - 0.4 - s.L / 2 : ROW_A[0] + 0.55 + s.L / 2, u = uOf(k) + du, yaw = (faceNorth ? 0 : PI) + (R() - 0.5) * 0.03, [x, z] = W(u, v);
-    m4.compose(new T.Vector3(x, 0, z), q.setFromAxisAngle(up, yaw), new T.Vector3(1, 1, 1));
-    const strip = g => { for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a); return g; };
-    const add = (list, g, c) => { if (!g) return; const kg = g.clone().applyMatrix4(m4); if (c) G.paint(kg, '#' + c.clone().convertLinearToSRGB().getHexString()); else strip(kg); list.push(kg); };
-    add(parts.paint, o.paint, col); add(parts.paint, o.roof, s.roofCol ? G.C(s.roofCol) : col);
-    add(parts.dark, o.trimCab); add(parts.dark, o.grille); add(parts.glass, o.glass); add(parts.light, o.head); add(parts.light, o.chrome); add(parts.tail, o.tail); add(parts.plate, o.plate);
-    for (const [wx, wy, wz, sd] of o.wheelPos) {
-      const wm2 = new T.Matrix4().makeTranslation(wx, wy, wz);
-      parts.dark.push(strip(o.tyre.clone().applyMatrix4(wm2).applyMatrix4(m4)));
-      parts.dark.push(strip(o.hub.clone().applyMatrix4(wm2).applyMatrix4(m4)));
-      const rm = o.rimFace.clone().rotateY(sd > 0 ? PI / 2 : -PI / 2).translate(wx + sd * s.tw * 0.42, wy, wz).applyMatrix4(m4);
-      parts.rim.push(strip(rm));
-    }
-    if (o.shadow) { const sg = o.shadow.clone().applyMatrix4(m4); for (const a of Object.keys(sg.attributes)) if (a !== 'position' && a !== 'normal' && a !== 'uv') sg.deleteAttribute(a); parts.shadow.push(sg); }
+    G.streetPark(id,col,x,z,yaw,grp);
     const hw = s.W / 2, hl = s.L / 2, poly = rect(u - hw, v - hl, u + hw, v + hl); G.solidPoly(poly).kind = 'car'; lot.obst.push({ poly, kind: 'car' });
   };
   for (let k = 0; k < NB; k++) {
@@ -194,10 +180,6 @@ function build() {
     boxm(0.52, 0.5, 0.52, G.std(0xe8b81a, { roughness: 0.5 }), x, 0.45, z);
     solid(pu - 0.25, pv - 0.25, pu + 0.25, pv + 0.25, 'post');
   }
-  const M = G.carMat, mk = (list, mat, cast = true) => { if (list.length) for (const m of G.chunked(list, mat, { cast, parent: grp })) m.castShadow = cast; };
-  mk(parts.paint, new T.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.22, roughness: 0.21, clearcoat: 1, clearcoatRoughness: 0.035, envMapIntensity: 1.72 }));
-  mk(parts.dark, M.trim); mk(parts.glass, M.glass); mk(parts.light, M.chrome); mk(parts.rim, M.rim); mk(parts.tail, M.tailOff); mk(parts.plate, G.std(0xe8e6df, { roughness: 0.45 }));
-  mk(parts.shadow, M.shadow, false);
   // the arrow into the green bay for the straight-in start (only shown then)
   {
     const sh = new T.Shape(); sh.moveTo(-0.22, -1.1); sh.lineTo(0.22, -1.1); sh.lineTo(0.22, 0.2); sh.lineTo(0.55, 0.2); sh.lineTo(0, 1.0); sh.lineTo(-0.55, 0.2); sh.lineTo(-0.22, 0.2); sh.closePath();

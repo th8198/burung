@@ -120,6 +120,11 @@ function walls(list, pts, y0, y1, tu, tv, col, vOff = 0, rng = R) {
   const house=list===houseG||list===house2G, apt=list===aptG;
   const office=list===officeG||list===office2G, shop=list===shopG||list===shop2G;
   const modular=house||apt||office||shop;
+  // UV offset is an integer number of original bays. It carries the
+  // building's finish into its existing batch without a new mesh per wall.
+  const design=vary(pts[0][0],pts[0][1],71);
+  const style=G.noPhotos?0:house?Math.max(0,Math.floor(design*6)-1):
+    apt?Math.floor(design*3):shop&&design>.45?(design>.72?3:4):0;
   // Fit complete glazed bays between corners. Retain the one original random
   // draw above for the simulation, using stable spatial variation for decor.
   const floors=modular?Math.max(1,Math.round((y1-y0)/tv)):1;
@@ -144,7 +149,7 @@ function walls(list, pts, y0, y1, tu, tv, col, vOff = 0, rng = R) {
     const band = (ya, yb) => {
       const va = vOff + ya / tv, vb = vOff + yb / tv;
       const q = [[a[0], ya, a[1], u0, va], [a[0], yb, a[1], u0, vb], [b[0], ya, b[1], u1, va], [b[0], yb, b[1], u1, vb]];
-      for (const k of [0, 1, 2, 2, 1, 3]) { pos.push(q[k][0], q[k][1], q[k][2]); uv.push(q[k][3], q[k][4]); }
+      for (const k of [0, 1, 2, 2, 1, 3]) { pos.push(q[k][0], q[k][1], q[k][2]); uv.push(q[k][3]+style*128, q[k][4]); }
     };
     if (ym === null) band(y0, y1);
     else {
@@ -159,7 +164,7 @@ function walls(list, pts, y0, y1, tu, tv, col, vOff = 0, rng = R) {
         facadeTrim.push({ x:a[0]+along*dx+out*dz, y, z:a[1]+along*dz-out*dx,
           yaw:-Math.atan2(dz,dx),w,h,d,c });
       };
-      const dark=list===house2G,metal=dark?0x323844:0x605856;
+      const dark=list===house2G,metal=style?[0,0x423933,0x79808b,0x553a28,0x40383c][style]:dark?0x323844:0x605856;
       const shade=vary(a[0],a[1],5),entry=i===front?Math.floor(shade*bays):-1;
       if(entry>=0){
         const garage=dark&&bays>=2&&shade<.54;
@@ -182,17 +187,27 @@ function walls(list, pts, y0, y1, tu, tv, col, vOff = 0, rng = R) {
           for(let k=0;k<bays;k++){
             if(!j&&k===entry)continue;
             const x=(k+.5)*bay, y=y0+tv*j;
-            trim(x,y+tv*(dark?.735:.77),.105,bay*.55,.065,.24,metal);
-            trim(x,y+tv*.296,.056,bay*.523,.056,.128,metal);
+            const sill=y+tv*(style?.234:.296),variant=vary(a[0]+k,a[1]+j,36);
+            trim(x,y+tv*(style?.807:dark?.735:.77),.105,bay*(style?.68:.55),.065,.24,metal);
+            trim(x,sill,.056,bay*(style?.66:.523),.056,.128,metal);
+            if(variant<.21&&j>0){
+              // Window planter with a small irregular crown under the sill.
+              trim(x,sill-.069,.148,bay*.46,.135,.252,style===1?0x373630:0x804530);
+              for(let n=0;n<3;n++)trim(x+bay*(n-1)*.135,sill+.037,.153,bay*.152,.107+.09*vary(x,y,n),.228,[0x466236,0x66853d,0x344e32][n]);
+            }else if(variant>.73&&bay>3){
+              // Sliding exterior sun screen kept to one side of the opening.
+              trim(x-bay*.414,y+tv*.512,.051,bay*.116,tv*.55,.063,metal);
+            }
           }
         }
       }
       if(apt&&L>4){
-        const paint=shade>.52?0x505864:0x7b7068;
+        const paint=style===1?0x506372:style===2?0x694a37:shade>.52?0x505864:0x7b7068;
         for(let j=1;j<Math.min(floors,8);j++){
           const y=y0+tv*j;
           trim(L/2,y,.33,L-.18,.165,.7,0xc8c2b7);
-          trim(L/2,y+.44,.62,L-.18,.69,.076,paint);
+          trim(L/2,y+.44,.62,L-.18,style===1?.43:.69,.076,paint);
+          if(style===1)trim(L/2,y+.784,.62,L-.18,.05,.076,0xb7c5cc);
           trim(L/2,y+.95,.62,L-.14,.056,.094,0x282e36);
           for(let k=0;k<=bays;k++)trim(.13+k*(L-.26)/bays,y+.52,.62,.054,.9,.079,0x333b41);
           for(let k=1;k<bays;k++)trim(k*bay,y+tv*.46,.28,.06,tv*.86,.52,0xbab9b4);
@@ -207,8 +222,10 @@ function walls(list, pts, y0, y1, tu, tv, col, vOff = 0, rng = R) {
         for(let j=0;j<=bays;j++)trim(.054+(L-.108)*j/bays,(y1+y0)/2,.071,.112,y1-y0,.155,shop?0x383b3f:0x88959e);
         if(shop){
           const cafe=list===shop2G;
-          trim(L/2,y0+tv*.853,.23,L,.157,.48,cafe?0xb37436:0x146567);
-          trim(L/2,y0+tv*.829,.46,L,.139,.052,cafe?0xdf9c48:0x138280);
+          const fabric=style===3?0x9c3829:style===4?0x315c45:cafe?0xb37436:0x146567;
+          trim(L/2,y0+tv*.853,.31,L,.157,.64,fabric);
+          trim(L/2,y0+tv*.829,.612,L,.159,.052,style?fabric:cafe?0xdf9c48:0x138280);
+          if(style)trim(L/2,y0+tv*.816,.641,L,.034,.02,0xffe2b3);
         }
       }
     }
@@ -444,7 +461,7 @@ const convTex = G.tex(512, 64, (g, w, h) => { g.fillStyle = '#f8f8f5'; g.fillRec
 const trimScale = new T.Vector3(), trimTransform = new T.Matrix4();
 G.noMirror(G.inst(new T.BoxGeometry(), G.std(0xffffff, {roughness:.77}), facadeTrim, b =>
   trimTransform.makeRotationY(b.yaw).scale(trimScale.set(b.w,b.h,b.d)).setPosition(b.x,b.y,b.z),
-  {kind:'small', cast:false, margin:40}));
+  {kind:'detail', tile:92, cast:false, margin:21}));
 facadeTrim.length = 0;
 G.noMirror(G.chunked(plinthG, G.std(0xffffff, { ...vc, map: X.concrete, roughness: 0.88 }), { cast: false }));
 // Door panels occupy the street-facing bay; the wall behind remains continuous.
@@ -546,7 +563,15 @@ function tree(x, z, s, y = 0, kind = 'keyaki_1', scale = 1) {
   G.solidCircle(x, z, G.noPhotos ? 0.25 * s : kind === 'matsu' ? 0.22 : 0.3);
 }
 // a clipped azalea (only with photos)
-function shrub(x, z, y = 0) { if (G.noPhotos || G.inCourse(x, z, 1)) return; const h = 0.72 + vary(x, z, 5) * 0.45; sprite(x, z, y, 'tsutsuji', h); G.solidCircle(x, z, 0.45 * h / 0.95); }
+const planters=[];
+function shrub(x,z,y,e,s){
+  if(G.noPhotos||G.inCourse(x,z,1))return;
+  const h=.72+vary(x,z,5)*.45;
+  sprite(x,z,y,'tsutsuji',h);
+  G.solidCircle(x,z,.45*h/.95);
+  const p=G.polyAt(e.mid,e.midCum,s);
+  planters.push({x,z,y,angle:Math.atan2(p.dx,p.dz),h});
+}
 // the next bush along a row: 1.8 to 2.8 m on, and about one in eight left out
 const nextShrub = (e, s, k) => { let n = s + 1.8 + vary(e.id, s, k) ; while (vary(e.id, n, k + 1) < 0.12) n += 1.8 + vary(e.id, n, k); return n; };
 for (const p of M.pois) if (p[0] === 'tree') { const x = p[1] / 10, z = p[2] / 10, s = 0.8 + R() * 0.5; tree(x, z, s, 0, pickKind(KIND.poi, vary(x, z, 2)), 0.75 + (s - 0.8) * 0.5); }
@@ -556,46 +581,53 @@ for (const e of net.edges) {
   const kind = ['ichou', 'keyaki_1', 'ichou', 'sakura', 'keyaki_1'][vary(e.id, e.rank, 1) * 5 | 0];
   if (e.median) {
     for (let s = 10 + R() * 6; s < e.mlen - 10; s += 13 + R() * 4) { const [x, z] = at(e, s, -(e.W / 2 + 0.75)); tree(x, z, 0.6 + R() * 0.15, 0.15, kind, 0.7); }
-    for (let s = 3; s < e.mlen - 3; s = nextShrub(e, s, 11)) { const [x, z] = at(e, s, -(e.W / 2 + 0.75)); shrub(x, z, 0.15); }
+    for (let s = 3; s < e.mlen - 3; s = nextShrub(e, s, 11)) { const [x, z] = at(e, s, -(e.W / 2 + 0.75)); shrub(x,z,.15,e,s); }
   }
   for (const side of [1, -1]) {
     const sw = side > 0 ? e.sw[0] : e.sw[1]; if (sw < 2) continue;
     const u = side * (e.W / 2 + sw - 0.7), row = [];
     for (let s = 8 + R() * 6; s < e.mlen - 8; s += 10 + R() * 3) { const [x, z] = at(e, s, u); tree(x, z, 0.75 + R() * 0.2, 0.15, kind); row.push(s); }
     // azaleas in the planting strip between the street trees
-    for (let i = 1; i < row.length; i++) for (let s = row[i - 1] + 2.6; s < row[i] - 2.4; s = nextShrub(e, s, 13 + side)) { const [x, z] = at(e, s, u); shrub(x, z, 0.15); }
+    for (let i = 1; i < row.length; i++) for (let s = row[i - 1] + 2.6; s < row[i] - 2.4; s = nextShrub(e, s, 13 + side)) { const [x, z] = at(e, s, u); shrub(x,z,.15,e,s); }
   }
 }
-// Short clumps near park edges. Stable per-location noise avoids consuming the
-// simulation RNG. No collider or shadow draw, and the mirror camera omits them.
-{
-  const tufts=[];
+// Foliage is sampled independently of the driving simulation. Low clusters
+// fill out the lawn without changing the roadside or the collision index.
+const verge=[];
+function sprig(x,z,y,h,r) {
+  if(G.noPhotos || verge.length>=11800)return;
+  const warm=vary(x,z,38);
+  verge.push({x,z,y:y-.027,sp:r<.62?'plume':'daisy',h,flip:warm<.5,
+    c:hex(.65+.17*warm,.78+.12*r,.68+.16*warm)});
+}
+if(!G.noPhotos){
   for(const {k,pts} of G.areaPolys){
-    if(!['pa','ce','gr','sb','fo'].includes(k)||tufts.length>=6000)continue;
-    for(let i=0;i<pts.length&&tufts.length<6000;i++){
-      const [x,z]=pts[i],[ex,ez]=pts[(i+1)%pts.length],dx=ex-x,dz=ez-z,L=Math.hypot(dx,dz);
-      for(let n=0;n<Math.min(65,L*.85)&&tufts.length<6000;n++){
-        const f=(n+vary(x,z,n))/Math.ceil(Math.min(65,L*.85)),r=.36+vary(z,x,n+2)*1.1;
+    if(!['pa','ce','gr','sb','fo'].includes(k))continue;
+    for(let i=0;i<pts.length&&verge.length<9200;i++){
+      const [x,z]=pts[i],[ex,ez]=pts[(i+1)%pts.length],dx=ex-x,dz=ez-z,L=hyp(dx,dz);
+      if(L<.22)continue;
+      const count=Math.ceil(Math.min(90,L*.81));
+      for(let n=0;n<count;n++){
+        const f=(n+vary(x,z,n))/count,r=.4+vary(z,x,n+2)*2;
         const cx=x+dx*f,cz=z+dz*f;
         let px=cx+dz*r/L,pz=cz-dx*r/L;
         if(!G.inPoly(pts,px,pz)){px=2*cx-px;pz=2*cz-pz;if(!G.inPoly(pts,px,pz))continue;}
         const loc=net.locate(px,pz);
-        if(loc.kind!=='off'||loc.e&&Math.abs(loc.u)<loc.e.W/2+1.05)continue;
-        tufts.push([px,pz,vary(px,pz,0),vary(px,pz,1)]);
+        if(loc.kind!=='off'||loc.e&&Math.abs(loc.u)<loc.e.W/2+1.13)continue;
+        const seed=vary(px,pz,5);
+        for(let j=0;j<3+Math.floor(seed*4);j++){
+          const a=vary(px,pz,41+j),b=vary(px,pz,52+j);
+          sprig(px+(a-.5)*1.38,pz+(b-.5)*1.38,0,.14+.18*seed+.17*a,b);
+          if(j===0&&verge.length<8700){
+            const distance=(2.6+seed*8)/r;
+            const tx=px+(px-cx)*distance,tz=pz+(pz-cz)*distance;
+            if(G.inPoly(pts,tx,tz)&&net.locate(tx,tz).kind==='off')
+              for(let k=0;k<7;k++)sprig(tx+vary(tx,tz,k)*2-1,tz+vary(tz,tx,k)*2-1,0,.11+.23*vary(tx,tz,k+11),b);
+          }
+        }
       }
     }
   }
-  const blades=[],tint=[];
-  for(let i=0;i<34;i++){
-    const x=vary(i,1,0)-.5,z=vary(i,2,0)*.42-.21,h=.058+vary(i,3,0)*.17;
-    blades.push(x-.027,0,z,x+.027,0,z,x+.13*x,h,z+.06);
-    tint.push(.06,.11,.023,.08,.13,.026,.36,.45,.12);
-  }
-  const patch=new T.BufferGeometry();
-  patch.setAttribute('position',new T.Float32BufferAttribute(blades,3));
-  patch.setAttribute('color',new T.Float32BufferAttribute(tint,3));patch.computeVertexNormals();
-  G.noMirror(inst(patch,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),tufts,
-    ([x,z,r,s])=>m4.compose(v3.set(x,-.015,z),q.setFromAxisAngle(up,r*PI),sc.set(.8+s,.65+s,.8+r)),false));
 }
 // park, forest and cemetery planting; graves in tidy rows
 const graves = [];
@@ -696,9 +728,53 @@ if (G.noPhotos) {
       }
     }
   }
+  // Keep species grouped along an avenue. Scatter blossoms in soft bands
+  // and vary silhouette and colour within the rows instead of changing scale alone.
+  const wells=[], stems=[];
+  for(const t of planters){
+    for(const d of [-1,1]){
+      const a=t.angle+d*.45,r=.61*t.h;
+      sprig(t.x+d*Math.sin(a)*r,t.z+d*Math.cos(a)*r,t.y+.024,.23+.1*t.h,.88);
+    }
+  }
+  G.noMirror(G.inst(new T.BoxGeometry(1.02,.085,1.7),G.std(0x534039,{map:X.earth,roughness:.98}),planters,t=>
+    m4.compose(v3.set(t.x,t.y+.021,t.z),q.setFromAxisAngle(up,t.angle),sc.set(1,1,t.h)),
+    {kind:'detail',tile:88,margin:4,cast:false}));
+  for(const t of sprites){
+    const {x,z,y,h}=t, r=vary(x,z,12),patch=vary(Math.floor(x/33),Math.floor(z/33),35);
+    if(t.sp==='tsutsuji'){
+      t.y-=.062;
+      if(patch<.36||r<.14)t.sp='azalea';
+      else if(r>.51)t.sp='nandina';
+    }else{
+      if(t.sp==='sakura'&&r<.83)t.sp='blossom';
+      else if(t.sp!=='matsu'&&r>.91)t.sp='maple';
+      else if(t.sp==='keyaki_1'&&r<.67)t.sp='zelkova';
+      else if(t.sp==='kusunoki'&&r<.72)t.sp='camphor';
+      else if(t.sp.startsWith('ichou')&&patch<.28)t.sp='zelkova';
+      if(t.sp==='zelkova') t.c=0xbed8cb;
+      const radius=Math.min(.235,.096+h*.012);
+      stems.push({x,z,y,h,radius,c:r<.4?0x58473c:0x493d31});
+      if(y>0)wells.push(t);
+    }
+    if(h>2&&(y>0||r<.7)){
+      for(let j=0;j<7;j++){
+        const a=j*2.4+r, d=(y>0?.28:.43)*(1+.7*vary(x,z,j));
+        sprig(x+Math.cos(a)*d,z+Math.sin(a)*d,y,.2+.24*vary(x,z,37+j),vary(x,z,19+j));
+      }
+    }
+  }
   G.spriteTrees(sprites);
+  G.noMirror(G.spriteTrees(verge,{kind:'verge',cast:false,tile:58,margin:3}));
+  // True near-field trunk and planting beds make the feet solid in oblique views.
+  const bark=new T.CylinderGeometry(.54,1,1,7).translate(0,.5,0);
+  G.noMirror(G.inst(bark,G.std(0xffffff,{roughness:.93}),stems,t=>
+    m4.compose(v3.set(t.x,t.y,t.z),q.identity(),sc.set(t.radius,t.h*.375,t.radius)),
+    {kind:'detail',tile:88,margin:6,cast:false}));
+  G.noMirror(G.inst(new T.CylinderGeometry(.58,.6,.054,12),G.std(0x574336,{roughness:1}),wells,t=>
+    m4.makeTranslation(t.x,t.y+.004,t.z),{kind:'detail',tile:88,margin:4,cast:false}));
   // a soft shade under each crown or shrub, for when shadows are off or far away
-  inst(new T.CircleGeometry(1.45, 14).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: X.shadow, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), sprites, t => { const r = t.h * G.TREE_ATLAS[t.sp][4] * (t.sp === 'tsutsuji' ? 0.36 : 0.26) / 1.45; return m4.compose(v3.set(t.x, (t.y || 0) + 0.018, t.z), q.identity(), sc.set(r, 1, r)); }, false, 'tree');
+  inst(new T.PlaneGeometry(2.9,2.9).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: X.shadow, transparent: true, opacity: 0.64, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), sprites, t => { const r = t.h * G.TREE_ATLAS[t.sp][4] * (t.h<2 ? .57 : .47) / 1.45; return m4.compose(v3.set(t.x, (t.y || 0) + 0.018, t.z), q.identity(), sc.set(r, 1, r)); }, false, 'tree');
 }
 G.noMirror(inst(new T.BoxGeometry(0.75, 1.25, 0.32).translate(0, 0.62, 0), G.std(0x8f918f, { roughness: 0.4, metalness: 0.1 }), graves, ([x, z, r]) => m4.compose(v3.set(x, 0, z), q.setFromAxisAngle(up, r < 0.5 ? 0 : 0.02), sc.set(1, 0.85 + r * 0.4, 1)), false));
 G.noMirror(inst(new T.BoxGeometry(1.6, 0.25, 2.0).translate(0, 0.12, 0.3), G.std(0xb5b2aa, { map: X.concrete }), graves, ([x, z]) => m4.compose(v3.set(x, 0, z), q.identity(), sc.set(1, 1, 1)), false));

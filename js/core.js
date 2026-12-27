@@ -82,19 +82,23 @@ G.lodAdd = (m, kind, lods) => {
 // the road, the buildings, the people, bicycles and cars, at less cost
 G.noMirror = ms => { for (const m of [].concat(ms || [])) if (m) { m.userData.layer = 4; m.layers.set(4); } return ms; };
 G.lodUpdate = pos => {
-  const p = G.profile();
+  G.breeze.value=G.time;
+  G.trafficDetail?.(pos);
+  const p = G.profile(), compact=p===G.PROFILES.low || p===G.PROFILES.phone || p.dyn===30;
+  const trim=compact?(p.shadow?78:48):185, planting=compact?(p.shadow?54:34):115;
   for (const it of lodItems) {
-    const d = Math.max(0, it.c.distanceTo(pos) - it.r), off = d > (it.kind === 'chunk' ? p.view + 60 : p.draw[it.kind] || 1e9);
+    const d = Math.max(0, it.c.distanceTo(pos) - it.r), off = d > (it.kind==='detail'?trim:it.kind==='verge'?planting:it.kind==='parked'?(compact?123:310):it.kind === 'chunk' ? p.view + 60 : p.draw[it.kind] || 1e9);
     if (off !== it.off) { it.off = off; it.m.layers.set(off ? 2 : it.m.userData.layer || 0); }
-    if (it.lods && !off) { const k = d < p.lod[0] ? 0 : d < p.lod[1] ? 1 : 2; if (k !== it.cur) { it.cur = k; it.m.geometry = it.lods[k]; } }
+    if (it.lods && !off) { const k = it.kind==='tree' && compact ? (d<planting&&p.shadow?1:2) : d < p.lod[0] ? 0 : d < p.lod[1] ? 1 : 2; if (k !== it.cur) { it.cur = k; it.m.geometry = it.lods[k]; } }
   }
 };
 // instanced copies of one shape, in 200 m tiles that share the shape's buffers, so tiles off screen or far away
 // are skipped; fn(item) returns the copy's matrix; opt.lods: lighter versions of the shape, swapped in by distance
 G.inst = (geo, mat, list, fn, opt = {}) => {
   if (!list.length) return [];
+  const tile=opt.tile||200;
   const all = new Float32Array(list.length * 16), tiles = new Map(), col = new T.Color();
-  list.forEach((b, i) => { fn(b).toArray(all, i * 16); const k = `${Math.floor(all[i * 16 + 12] / 200)}|${Math.floor(all[i * 16 + 14] / 200)}`; if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(i); });
+  list.forEach((b, i) => { fn(b).toArray(all, i * 16); const k = `${Math.floor(all[i * 16 + 12] / tile)}|${Math.floor(all[i * 16 + 14] / tile)}`; if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(i); });
   const share = (base, sphere) => {
     const g = new T.BufferGeometry(); for (const n in base.attributes) g.setAttribute(n, base.attributes[n]);
     if (base.index) g.setIndex(base.index); for (const gr of base.groups) g.addGroup(gr.start, gr.count, gr.materialIndex);
@@ -109,7 +113,7 @@ G.inst = (geo, mat, list, fn, opt = {}) => {
     const im = new T.InstancedMesh(lods ? lods[0] : share(geo, sphere), mat, idx.length);
     idx.forEach((i, k) => { im.instanceMatrix.array.set(all.subarray(i * 16, i * 16 + 16), k * 16); if (list[i].c !== undefined) im.setColorAt(k, col.copy(G.C(list[i].c))); });
     // values each copy's shader reads (which picture of an atlas, ...): opt.attrs [{ name, size, get(item) }]
-    for (const a of opt.attrs || []) { const arr = new Float32Array(idx.length * a.size); idx.forEach((i, k) => arr.set(a.get(list[i]), k * a.size)); im.geometry.setAttribute(a.name, new T.InstancedBufferAttribute(arr, a.size)); }
+    for (const a of opt.attrs || []) { const arr = new Float32Array(idx.length * a.size); idx.forEach((i, k) => arr.set(a.get(list[i]), k * a.size)); const attr = new T.InstancedBufferAttribute(arr, a.size); for(const g of lods || [im.geometry])g.setAttribute(a.name,attr); }
     if (opt.depth) im.customDepthMaterial = opt.depth;
     // (three r128 leaves an InstancedMesh out of frustum culling; each tile here has its own true bounding sphere)
     im.frustumCulled = true; im.castShadow = opt.cast !== false; im.receiveShadow = true; (opt.parent || G.scene).add(im);
@@ -122,7 +126,9 @@ G.inst = (geo, mat, list, fn, opt = {}) => {
 // (u0, v0, u1, v1; mirrored when u1 < u0); the instance matrix holds the foot of the trunk and the width / height.
 // The normal bends round the crown, so a tree has a lit side and a shade side. (The camera is found from
 // modelViewMatrix: the shadow pass sets no cameraPosition for depth materials.)
+G.breeze={value:0};
 const SPRITE_FN = `
+uniform float breeze;
 attribute vec4 aRect;
 void bbFrame(out vec3 C, out vec3 S, out vec3 to, out vec3 right) {
   S = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
@@ -133,11 +139,22 @@ void bbFrame(out vec3 C, out vec3 S, out vec3 to, out vec3 right) {
   right = vec3(to.z, 0.0, -to.x);
 }`;
 const spritePatch = (sh, lit) => {
+  sh.uniforms.breeze=G.breeze;
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + SPRITE_FN)
     .replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_UV\n\tvUv = mix(aRect.xy, aRect.zw, uv);\n#endif')
     .replace('#include <begin_vertex>', 'vec3 bC, bS, bTo, bR; bbFrame(bC, bS, bTo, bR);\nvec3 transformed = vec3(bR.x * position.x, position.y, bR.z * position.x);' +
       // the shadow card stands half its width back from the sun, so the card the camera sees never falls in its own shade
-      (lit ? '' : '\ntransformed -= bTo * 0.5;'));
+      `
+      float smallPlant=1.-smoothstep(.48,1.6,bS.y);
+      float crown=smoothstep(.25, .58,position.y)*(1.-smoothstep(.72,1.,position.y));
+      transformed+=bTo*(1.-4.*position.x*position.x)*crown*.108;
+      float ripple = sin(breeze*(1.37+smallPlant)+bC.x*.63+bC.z*.78+position.x*2.);
+      transformed+=bR*position.y*position.y*(.009+smallPlant*.073)*ripple;
+      ` + (lit ? '' : '\ntransformed -= bTo * 0.36;'));
+  if(lit)sh.vertexShader=sh.vertexShader.replace('#include <color_vertex>',`#include <color_vertex>
+    #ifdef USE_INSTANCING_COLOR
+      vColor.xyz*=mix(vec3(.5,.54,.6),vec3(1.09,1.06,.96),smoothstep(0.,.75,position.y));
+    #endif`);
   // (scaled by the copy's size here, so the instance matrix's scaling of normals leaves the direction as it is)
   if (lit) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>',
     'vec3 nC, nS, nTo, nR; bbFrame(nC, nS, nTo, nR);\nvec3 objectNormal = normalize(nTo * 0.6 + nR * position.x * 1.2 + vec3(0.0, (position.y - 0.45) * 0.9, 0.0)) * nS;');
@@ -152,13 +169,15 @@ G.spriteMats = map => {
   d.onBeforeCompile = sh => spritePatch(sh, false); d.customProgramCacheKey = () => 'spriteDepth';
   return [m, d];
 };
+const canopyLods=[new T.PlaneGeometry(1,1,5,6),new T.PlaneGeometry(1,1,3,3)].map(g=>g.translate(0,.5,0)).concat(G.SPRITE_GEO);
 // trees: { x, z, y, sp (species in G.TREE_ATLAS), h (height), flip, c (tint) } -> instanced sprites in 200 m tiles
 G.spriteTrees = (list, opt = {}) => {
   if (!list.length) return [];
   if (!G.treeMats) G.treeMats = G.spriteMats(G.T.trees);
   const A = G.TREE_ATLAS, m4 = new T.Matrix4(), q = new T.Quaternion(), p = new T.Vector3(), s = new T.Vector3();
   return G.inst(G.SPRITE_GEO, G.treeMats[0], list, t => m4.compose(p.set(t.x, t.y || 0, t.z), q, s.set(t.h * A[t.sp][4], t.h, t.h * A[t.sp][4])), {
-    kind: opt.kind || 'tree', cast: opt.cast !== false, parent: opt.parent, depth: G.treeMats[1], margin: 20,
+    kind: opt.kind || 'tree', cast: opt.cast !== false, parent: opt.parent, depth: G.treeMats[1],
+    margin: opt.margin||20, tile:opt.tile, lods:opt.kind?null:canopyLods,
     attrs: [{ name: 'aRect', size: 4, get: t => { const r = A[t.sp]; return t.flip ? [r[2], r[1], r[0], r[3]] : [r[0], r[1], r[2], r[3]]; } }]
   });
 };
@@ -260,6 +279,8 @@ G.photo = (file, avg, fallback, opt = {}) => {
 const paintAsphalt = () => G.tex(512, 512, (g, w, h) => { g.fillStyle = '#4a4d51'; g.fillRect(0, 0, w, h); blot(g, w, h, 40, 'rgba(30,32,35,.22)', 'rgba(115,117,120,.12)', 30, 120); noise(g, w, h, 30000, 50, 100, 1.5, 0.8); });
 X.asphalt = G.photo('asphalt.jpg', '#55575a', paintAsphalt, { bump: true, rough: true, pbr: 'asphalt' });
 X.walk = G.photo('sidewalk.jpg', '#a9a59c', () => G.tex(256, 256, (g, w, h) => { g.fillStyle = '#aaa59b'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(70,66,60,.6)'; for (let k = 0; k <= 8; k++) { g.fillRect(k * 32 - 1, 0, 2, h); g.fillRect(0, k * 32 - 1, w, 2); } noise(g, w, h, 6000, 100, 205, 1.4, 0.3); }), { bump: true });
+X.district = G.photo('district.webp','#b9ae9e',null,{wrap:false});
+X.arcade = G.photo('arcade.webp','#aa9984',null,{wrap:false});
 X.house = G.photo('facade-ivory.webp', '#e6e3dc', () => G.tex(256, 192, (g, w, h) => { g.fillStyle = '#f0eee8'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 16) { g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(0, y, w, 2); } g.fillStyle = '#9da3a8'; g.fillRect(76, 54, 104, 82); g.fillStyle = '#5f7080'; g.fillRect(82, 60, 92, 70); }), { bump: true, rough: true, pbr: 'house' });
 X.apt = G.photo('facade-balcony.webp', '#b9b3aa', () => G.tex(256, 192, (g, w, h) => { g.fillStyle = '#d8d2c8'; g.fillRect(0, 0, w, h); g.fillStyle = '#4f5d68'; g.fillRect(78, 36, 100, 70); g.fillStyle = '#c9cdd0'; g.fillRect(0, 104, w, 66); g.fillStyle = '#a7a7a2'; g.fillRect(0, 170, w, 22); }), { bump: true, rough: true, pbr: 'apt' });
 X.roof = G.photo('roof.jpg', '#6b6f75', () => G.tex(256, 256, (g, w, h) => { g.fillStyle = '#7d8085'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 32) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, y, w, 3); } for (let x = 0; x < w; x += 32) { g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(x, 0, 2, h); } }), { bump: true, rough: true, pbr: 'roof' });
@@ -286,6 +307,17 @@ X.far = ['far_city_1.webp', 'far_city_2.webp'].map(f => { const t = G.photo(f, '
 // where each picture sits in trees.webp (u0, v0, u1, v1 and width / height), as tools/textures.py prints it
 G.TREE_ATLAS = { ichou_1: [0.0, 0.67285, 0.15967, 1.0, 0.4881], ichou_2: [0.16357, 0.67285, 0.31738, 1.0, 0.4701], keyaki_1: [0.32129, 0.67285, 0.60205, 1.0, 0.8582], matsu: [0.60596, 0.67285, 0.92188, 1.0, 0.9657], sakura: [0.0, 0.3418, 0.44385, 0.66895, 1.3567], kusunoki: [0.44775, 0.3418, 0.79639, 0.66895, 1.0657], tsutsuji: [0.0, 0.01074, 0.63281, 0.33789, 1.9343] };
 
+// The original sheets occupy the upper left 1536 square. The tree and
+// understory strips have transparent padding to isolate their mip levels.
+for(const r of Object.values(G.TREE_ATLAS)){
+  r[0]*=.75;r[2]*=.75;r[1]=.25+.75*r[1];r[3]=.25+.75*r[3];
+}
+for(const [j,sp] of ['blossom','zelkova','maple','camphor'].entries()){
+  G.TREE_ATLAS[sp]=[1550/2048,1-(377+j*384)/2048,2034/2048,1-(7+j*384)/2048,[1.265,1.13,1.33,1.24][j]];
+}
+for(const [j,sp] of ['plume','daisy','azalea','nandina'].entries()){
+  G.TREE_ATLAS[sp]=[(12+j*512)/2048,1-1890/2048,(500+j*512)/2048,1-1560/2048,[1.54,1.53,1.85,1.54][j]];
+}
 // the ground between roads and buildings: gravel (drawn at its own size, about 2.75 m to a picture, 22 m to a repeat)
 // with soft patches of weedy soil and lawn and a few concrete driveway slabs; painted the old way on a file:// page
 X.lot = (() => {

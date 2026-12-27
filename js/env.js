@@ -175,6 +175,42 @@ for (const k of ['house', 'apt', 'office', 'house2', 'office2']) {
     totalEmissiveRadiance *= step(0.3, h) * (0.43 + 0.71 * fract(h * 13.7)) * (.4+curtain*1.85); }
   #endif`); };
 }
+// Four additional homes and four apartment / shop modules. Mirrored repeats
+// preserve derivatives at bay seams. Keep the glazing mask tied to the tile.
+for(const key of ['house','house2','apt','shop','shop2']){
+  const mat=G.mats[key],original=mat.onBeforeCompile;
+  const residential=key.startsWith('house'),retail=key.startsWith('shop');
+  mat.customProgramCacheKey=()=> 'frontage-'+(residential?'home':retail?'retail':'flat');
+  mat.onBeforeCompile=function(sh,renderer){
+    original.call(this,sh,renderer);
+    sh.uniforms.uBays={value:residential?X.district:X.arcade};
+    const mask=residential?'vec4(.209,.273,.791,.748)':retail?'vec4(.053,.087,.947,.805)':'vec4(.242,.088,.758,.796)';
+    sh.fragmentShader='uniform sampler2D uBays;\n'+sh.fragmentShader.replace('#include <map_fragment>',`
+      float panel=floor((vUv.x+.001)/128.);
+      vec2 cell=1.-abs(fract(vUv*.5)*2.-1.);
+      vec2 tile=vec2(mod(panel-1.,2.),1.-step(2.5,panel));
+      vec2 sampleUV=(tile+mix(vec2(.009),vec2(.991),cell))*.5;
+      vec4 wallColor;
+      if(panel>.5)wallColor=texture2D(uBays,sampleUV);
+      else wallColor=texture2D(map,vUv);
+      diffuseColor*=mapTexelToLinear(wallColor);
+    `).replace('#include <emissivemap_fragment>',`
+      #ifdef USE_EMISSIVEMAP
+      vec4 emissiveColor=texture2D(emissiveMap,vUv);
+      emissiveColor.rgb=emissiveMapTexelToLinear(emissiveColor).rgb;
+      if(panel>.5){
+        vec4 limits=${mask};
+        vec2 edge=min(cell-limits.xy,limits.zw-cell);
+        float lit=smoothstep(0.,.024,min(edge.x,edge.y));
+        float split=smoothstep(.006,.019,abs(.5-cell.x));
+        emissiveColor.rgb=vec3(1.,.754,.486)*lit*(.18+.82*split);
+        roughnessFactor=mix(.84,.24,lit);
+      }
+      totalEmissiveRadiance*=emissiveColor.rgb;
+      #endif
+    `);
+  };
+}
 // player's headlights: one pair per car. They are rebuilt only for a new car (a stage start used to add a pair
 // each time, so lamps piled up, burnt people out to white at night and stayed lit, unseen but drawn, by day).
 // Low beams light the road far more than anything upright, and a spotlight cannot cut off above the horizon,

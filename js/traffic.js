@@ -11,25 +11,158 @@ const GENERIC = [0xf2f1ec, 0xf2f1ec, 0xf2f1ec, 0xf2f1ec, 0xb8bcc0, 0xb8bcc0, 0x1
 const pickType = () => { let r = R() * TOTAL; for (const [id, w] of MIX) { if ((r -= w) < 0) return id; } return 'nbox'; };
 const colorFor = id => { const s = G.CARS[id]; return s.npc || R() < 0.45 ? s.colors[R() * s.colors.length | 0] : GENERIC[R() * GENERIC.length | 0]; };
 
-// ---- parked cars: real parking lots filled in rows, plus driveways; merged into a few static meshes
-{
-  const parts = { paint: [], dark: [], glass: [], light: [], rim: [], tail: [], plate: [], shadow: [] };
-  const m4 = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0);
-  const place = (id, x, z, yaw) => {
-    const o = G.carGeoms(id), s = G.CARS[id], col = G.pearlCol ? G.pearlCol(colorFor(id)) : G.C(colorFor(id));
-    m4.compose(new T.Vector3(x, 0, z), q.setFromAxisAngle(up, yaw), new T.Vector3(1, 1, 1));
-    const strip = g => { for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a); return g; };
-    const add = (list, g, c) => { if (!g) return; const k = g.clone().applyMatrix4(m4); if (c) G.paint(k, c.getHex ? '#' + c.clone().convertLinearToSRGB().getHexString() : c); else strip(k); list.push(k); };
-    add(parts.paint, o.paint, col); add(parts.paint, o.roof, s.roofCol ? G.C(s.roofCol) : col);
-    add(parts.dark, o.trimCab); add(parts.dark, o.grille); add(parts.glass, o.glass); add(parts.light, o.head); add(parts.light, o.chrome); add(parts.tail, o.tail); add(parts.plate, o.plate);
-    if (o.bed) add(parts.paint, o.bed, G.C(0xe9ebec)); if (o.cargo) add(parts.paint, o.cargo, G.C(0xdfe2e5));
-    for (const [wx, wy, wz, sd] of o.wheelPos) {
-      const w = new T.Matrix4().makeTranslation(wx, wy, wz);
-      parts.dark.push(strip(o.tyre.clone().applyMatrix4(w).applyMatrix4(m4)));
-      parts.dark.push(strip(o.hub.clone().applyMatrix4(w).applyMatrix4(m4)));
-      parts.rim.push(strip(o.rimFace.clone().rotateY(sd > 0 ? PI / 2 : -PI / 2).translate(wx + sd * s.tw * 0.42, wy, wz).applyMatrix4(m4)));
+// Lightweight street silhouettes beyond the interaction distance. One opaque
+// draw per vehicle, shared across matching coats. The brake/turn cues still
+// follow the real traffic simulation and remain visible outside the near tier.
+const fleetCache=new WeakMap(), parked=[];
+const fleetMat=G.std(0xffffff,{vertexColors:true,roughness:.41,metalness:.19,envMapIntensity:1.24,side:T.DoubleSide});
+// Lamp faces use a marker in the vertex stream. At night they stay lit
+// beyond the sprite range without adding four separate glow draws per car.
+fleetMat.onBeforeCompile=sh=>{
+  sh.uniforms.uFleetLight=G.glassLight ||= {value:1};
+  sh.vertexShader='attribute float lamp; varying float vLamp;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vLamp=lamp;');
+  sh.fragmentShader='uniform float uFleetLight; varying float vLamp;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+    totalEmissiveRadiance+=(max(vLamp,0.)*vec3(1.,.91,.75)+max(-vLamp,0.)*vec3(.75,.012,.006))*(1.-uFleetLight);
+  `);
+};
+const tyreColour=0x16191e;
+function silhouette(id,s,colour){
+  if(!fleetCache.has(s))fleetCache.set(s,new Map());
+  const group=fleetCache.get(s);
+  if(group.has(colour))return group.get(colour);
+  const {L,W,H,tr,wb,fo,sill,roof,belt}=s, front=belt[0],rear=belt[1], h=L/2, w=W/2;
+  const paint=G.pearlCol(colour), glass=G.C(0x253648),parts=[],signals=[[],[],[]];
+  function add(g,c,target=parts){
+    const b=g.index?g.toNonIndexed():g;
+    if(!b.attributes.normal)b.computeVertexNormals();
+    b.deleteAttribute('uv');
+    if(target===parts){
+      const tint=c.isColor?c:G.C(c),v=new Float32Array(b.attributes.position.count*3);
+      for(let i=0;i<v.length;i+=3)tint.toArray(v,i);
+      b.setAttribute('color',new T.BufferAttribute(v,3));
+      const marker=c===0xdfeeff?1:c===0xb71a15?-1:0;
+      b.setAttribute('lamp',new T.BufferAttribute(new Float32Array(v.length/3).fill(marker),1));
     }
-    if (o.shadow) { const sg = o.shadow.clone().applyMatrix4(m4); for (const a of Object.keys(sg.attributes)) if (a !== 'position' && a !== 'normal' && a !== 'uv') sg.deleteAttribute(a); parts.shadow.push(sg); }
+    target.push(b);
+  }
+  const box=(x,y,z,a,b,c,col,target)=>add(new T.BoxGeometry(a,b,c).translate(x,y,z),col,target);
+  // Each ring describes the front, roof and rear corners at that height.
+  const ring=(f,b,y,r,inset=0)=>{
+    const l=f-h,t=b-h,W=w-inset;
+    return [[-W+r,y,l],[W-r,y,l],[W,y,l+r],[W,y,t-r],[W-r,y,t],[-W+r,y,t],[-W,y,t-r],[-W,y,l+r]];
+  };
+  const band=(p,q,c)=>{
+    const xyz=[];
+    for(let i=0;i<8;i++){const k=(i+1)%8;xyz.push(...p[i],...q[i],...p[k],...p[k],...q[i],...q[k]);}
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));add(g,c);
+  };
+  const cargo=s.box||s.bed, end=cargo?rear[0]:L;
+  const nose=front[1]-(cargo?.035:.127),shoulder=ring(.02,end-.03,nose,.147,.025);
+  band(ring(.058,end-.046,sill-.065,.129,.055),ring(0,end,sill+.055,.142),tyreColour);
+  band(ring(0,end,sill+.055,.142),shoulder,paint);
+  const beltline=ring(front[0],rear[0],front[1],.081,.049);
+  band(shoulder,beltline,paint);
+  const top=ring(roof[0],roof[1],H-.073,.105,.114);
+  band(beltline,top,glass);
+  band(top,ring(roof[0]+.046,roof[1]-.046,H,.102,.14),s.roofCol||paint);
+  box(0,H-.026,(roof[0]+roof[1]-L)*.5,W-.286,.052,roof[1]-roof[0]-.08,s.roofCol||paint);
+  if(cargo){
+    const low=s.box?cargo.y0:cargo.y,high=s.box?cargo.y1:cargo.y+cargo.h;
+    box(0,(low+high)/2,(cargo.f1+cargo.f0-L)/2,cargo.W||W,high-low,cargo.f1-cargo.f0,0xd1d3d4);
+    box(0,low-.145,(cargo.f1+cargo.f0-L)/2,W-.25,.29,cargo.f1-cargo.f0,tyreColour);
+  }
+  if(s.taxi)box(0,H+.092,roof[0]-h+.52,.5,.184,.235,0xfef8d5);
+  box(0,nose*.68,-h-.011,W*.58,.19,.024,tyreColour);
+  for(const d of [-1,1]){
+    for(const f of [fo,fo+wb]){
+      for(const [r,len,offset,col] of [[tr,s.tw,0,tyreColour],[tr*.59,.02,s.tw*.5,0x9a9fa8]]){
+        add(new T.CylinderGeometry(r,r,len,12).rotateZ(PI/2).translate(d*(w-s.tw*.49+offset),tr,f-h),col);
+      }
+    }
+    for(const z of s.pillars)box(d*(w-.082),(H+front[1])*.5,z-h,.069,H-front[1]-.092,.09,tyreColour);
+    box(d*(w+.058),front[1]+.063,front[0]-h+.13,.174,.098,.108,paint);
+    box(d*w*.68,nose-.114,-h-.011,.259,.098,.029,0xdfeeff);
+    const tailY=cargo?(s.box?.8:.59):nose-.058;
+    box(d*w*.68,tailY,h-.021,.249,.118,.057,0xb71a15);
+    box(d*w*.68,tailY,h+.012,.254,.12,.012,0,signals[0]);
+    for(const a of [-1,1])box(d*w*.79,a<0?nose-.104:tailY,a*(h+.027),.101,.09,.028,0,signals[d<0?1:2]);
+  }
+  for(const d of [-1,1])box(0,d<0?s.plateF:s.plateR,d*(h+.029),.33,.168,.02,s.kei?0xf6d64f:0xe2e1d7);
+  const merge=items=>T.BufferGeometryUtils.mergeBufferGeometries(items);
+  const out={solid:merge(parts),lamps:signals.map(a=>merge(a)),shade:new T.PlaneGeometry(W+.55,L+.46).rotateX(-PI/2).translate(0,.029,0)};
+  group.set(colour,out);
+  return out;
+}
+function streetCar(id,colour,stationary=false){
+  const s=G.carLook(id),g=new T.Group(),mid=new T.Group(),mat=G.carMat;
+  const shell=silhouette(id,s,colour);
+  const body=new T.Mesh(shell.solid,fleetMat);body.castShadow=true;body.receiveShadow=true;
+  const shade=new T.Mesh(shell.shade,mat.shadow);
+  mid.add(body,shade);g.add(mid);
+  const signals=stationary?[]:shell.lamps.map((geo,i)=>{
+    const m=new T.Mesh(geo,i?mat.ambOn:mat.tailOn);m.visible=false;mid.add(m);return m;
+  });
+  let detail=null,close=false,delta=0,steer=0,brake=false,turn=0,hazard=false;
+  function lights(b,t,h){
+    brake=b;turn=t;hazard=h;
+    if(close&&!stationary)detail.setLights(b,t,h);
+    if(stationary||close)return;
+    const on=G.time%.8<.4;
+    signals[0].visible=!!b;signals[1].visible=on&&(h||t===1);signals[2].visible=on&&(h||t===-1);
+  }
+  return {g,id,s,len:s.L,W:s.W,setLights:lights,level:()=>!g.visible?'outside':close?'near':'far',
+    roll(d,a){steer=a;if(close)detail.roll(d,a);else delta=(delta+d)%(2*PI*s.tr);},
+    update(d,near){
+      shade.visible=d<92;body.castShadow=d<75;
+      if(close===near)return;
+      if(near&&!detail){
+        detail=G.buildCar(id,colour,{street:true,parked:stationary,noAdd:true,noGlow:stationary});
+        g.add(detail.g);
+      }
+      close=near;mid.visible=!near;
+      if(detail)detail.g.visible=near;
+      if(near&&!stationary){detail.roll(delta,steer);delta=0;}
+      lights(brake,turn,hazard);
+    }};
+}
+G.streetPark=(id,colour,x,z,yaw,parent=G.scene)=>{
+  const m=streetCar(id,colour,true);
+  m.g.position.set(x,0,z);m.g.rotation.y=yaw;parent.add(m.g);
+  parked.push({x,z,m});
+};
+// LOD only changes drawing. Never remove a vehicle from physics or use the
+// simulation's RNG for decorations. Hysteresis prevents flicker in slow traffic.
+const candidates=[];
+G.trafficDetail=pos=>{
+  const q=G.profile(),low=q===G.PROFILES.low,phone=low||q===G.PROFILES.phone||q.dyn===30;
+  const range=low?21:phone?32:52, cap=low?3:phone?5:12;
+  const inLot=!!G.inLot?.(pos.x,pos.z);
+  candidates.length=0;
+  function visit(n,fixed){
+    const m=n.m;if(!m?.level)return;
+    const d=hyp(pos.x-n.x,pos.z-n.z),was=m.level()==='near';
+    m.g.visible=!fixed||d<(phone?160:380);
+    if(fixed){
+      // The supervised car park needs accurate silhouettes in the mirrors
+      // even when more cars are close than would be allowed in moving traffic.
+      m.update(d,d<(inLot?47:range)+(was?4:0));return;
+    }
+    const score=d-(was?4:0);
+    if(score<range){m.rank=score;m.dist=d;candidates.push(m);}
+    else m.update(d,false);
+  }
+  for(const n of npcs)visit(n,false);
+  for(const n of parked)visit(n,true);
+  candidates.sort((a,b)=>a.rank-b.rank);
+  candidates.forEach((m,i)=>m.update(m.dist,i<cap));
+};
+
+// City parking and the practice lot use the same presentation and preserve
+// the original spot generation and collision polygons.
+{
+  const place = (id, x, z, yaw) => {
+    const s=G.CARS[id];
+    G.streetPark(id,colorFor(id),x,z,yaw);
     const c = Math.cos(yaw), sn = Math.sin(yaw), hw = s.W / 2, hl = s.L / 2;
     G.solidPoly([[-hw, -hl], [hw, -hl], [hw, hl], [-hw, hl]].map(([lx, lz]) => [x + lx * c + lz * sn, z - lx * sn + lz * c]));
   };
@@ -55,10 +188,6 @@ const colorFor = id => { const s = G.CARS[id]; return s.npc || R() < 0.45 ? s.co
     }
   }
   for (const p of G.parkSpots || []) if (R() < 0.7 && !G.hitSolid(p.x, p.z, 1.0)) place(R() < 0.5 ? 'nbox' : ['yaris', 'sienta', 'prius', 'jimny'][R() * 4 | 0], p.x, p.z, p.yaw + (R() < 0.5 ? 0 : PI));
-  const M = G.carMat, mk = (list, mat, cast = true) => { if (!list.length) return; for (const m of G.chunked(list, mat, { cast })) m.castShadow = cast; };
-  mk(parts.paint, new T.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.22, roughness: 0.21, clearcoat: 1, clearcoatRoughness: 0.035, envMapIntensity: 1.72 }));
-  mk(parts.dark, M.trim); mk(parts.glass, M.glass); mk(parts.light, M.chrome); mk(parts.rim, M.rim); mk(parts.tail, M.tailOff); mk(parts.plate, G.std(0xe8e6df, { roughness: 0.45 }));
-  mk(parts.shadow, M.shadow, false);
 }
 
 // ---- route building: lanes and connectors share {pts, cum, len}
@@ -136,7 +265,11 @@ G.npcAway = n => spawnOne(n, false);
 // car models kept for reuse: building one makes new geometry, so a model taken off the street waits here for the
 // next car of the same kind and colour (a few of each), instead of new ones piling up over a long session
 const modelPool = new Map();
-function takeModel(id, col) { const k = id + '|' + col, list = modelPool.get(k); if (list && list.length) { const m = list.pop(); G.scene.add(m.g); return m; } const m = G.buildCar(id, col); m.poolKey = k; return m; }
+function takeModel(id,col){
+  const k=id+'|'+col, list=modelPool.get(k), m=list?.pop()||streetCar(id,col);
+  m.poolKey=k;m.update(Infinity,false);m.setLights(false,0,false);
+  G.scene.add(m.g);return m;
+}
 function dropModel(m) { if (!m) return; G.scene.remove(m.g); const l = modelPool.get(m.poolKey) || []; if (m.poolKey && l.length < 6) { l.push(m); modelPool.set(m.poolKey, l); } }
 G.spawnTraffic = count => {
   for (const n of npcs) dropModel(n.m);

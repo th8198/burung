@@ -68,8 +68,11 @@ for (const k of ['ce', 'fa', 'ri', 'fo', 'sb', 'gr', 'pa', 'sc', 'sp', 'br', 'rw
     sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       vec3 tuft = texture2D(map, mat2(.183,.107,-.107,.183)*vUv).rgb;
       float clumps=smoothstep(.28,.58,tuft.g + .09*sin(vUv.x*.8+vUv.y));
-      float bands = .5+.5*sin(vUv.x*3.8+vUv.y*2.7+tuft.g*.77);
-      diffuseColor.rgb *= mix(vec3(.35,.52,.62),vec3(.94,.94,.88),clumps)*(.88+.12*bands);
+      vec3 cover=texture2D(map,vUv*vec2(.047,.072)+tuft.rb*.045).rgb;
+      float patchiness=smoothstep(.29,.59,cover.g+tuft.r*.19);
+      vec3 dry=vec3(1.13,.95,.72), damp=vec3(.54,.73,.83);
+      diffuseColor.rgb*=mix(damp,dry,patchiness)*(.56+.53*clumps);
+      diffuseColor.rgb+=vec3(.017,.011,.003)*max(0.,tuft.r-.29)*3.;
     `);
   };
   for (const m of G.chunked(areaGeo[k], mat, { order: ord })) m.renderOrder = ord;

@@ -5,9 +5,11 @@ const T=THREE, G=window.G, PI=Math.PI;
 const lerp=(a,b,t)=>a+(b-a)*t;
 const sat=t=>Math.max(0,Math.min(1,t));
 const ease=t=>sat(t)**2*(3-2*sat(t));
-const cache=new WeakMap();
+const fullShells=new WeakMap(),streetShells=new WeakMap();
 // Nose and tail heights, front corner radius, roof taper, belt rise and door layout.
 const shapes={
+  jpntaxi:  [.955,1.105,.172,.074,.027,2.36,3.86],
+  hiace:    [1.067,1.203,.134,.048,.013,1.56,3.4],
   nbox:     [.953,1.11,.150,.047,.025,1.72,2.85],
   jimny:    [1.01,1.11,.115,.060,.012,2.26],
   yaris:    [.795,1.04,.24,.139,.063,2.19,3.29],
@@ -16,13 +18,14 @@ const shapes={
   roadster: [.685,.854,.275,.15,.035,2.86],
   alphard:  [1.167,1.31,.21,.09,.025,2.24,3.65]
 };
-G.touringBody=(id,s,base)=>{
+G.touringBody=(id,s,base,street=false)=>{
+  const cache=street?streetShells:fullShells;
   if(!shapes[id]) return base;
   if(cache.has(s)) return cache.get(s);
   const [nose,tail,rad,taper,rise,door,door2]=shapes[id];
   const {L,W,H,fo,wb,tr}=s, h=L/2, w=W/2, rear=fo+wb, sport=id==='roadster', suv=id==='jimny';
   const [a,b]=s.belt, r=s.roof, sill=s.sill-.092;
-  const fast=sport||id==='prius', van=['alphard','sienta','nbox'].includes(id);
+  const fast=sport||id==='prius', van=['alphard','sienta','nbox','hiace','jpntaxi'].includes(id);
   const bell=(v,centre,radius)=>Math.exp(-(((v-centre)/radius)**2));
   const parts={};
   function add(key,geo) {
@@ -30,6 +33,12 @@ G.touringBody=(id,s,base)=>{
   }
   // Each panel has its own smooth normals, with sharp edges between panels.
   function patch(key,n,m,normal,point) {
+    // Trim the tessellation of parked and passing vehicles. Retain every
+    // longitudinal side sample so the arch endpoints always meet the skirt.
+    if(street){
+      if(n>5&&n<64)n=Math.ceil(n/2);
+      if(m>4)m=Math.ceil(m/2);
+    }
     const xyz=[], uv=[], idx=[];
     for(let j=0;j<=m;j++) for(let i=0;i<=n;i++){
       xyz.push(...point(i/n,j/m)); uv.push(i/n,j/m);
@@ -145,6 +154,14 @@ G.touringBody=(id,s,base)=>{
         patch(key,9,3,N,(u,v)=>{
           const f=start+.011+.235*u;
           return side(f,sill+.215+.065*u+(v-.5)*scale*(.075-.064*u),sd,offset);
+        });
+      }
+    }
+    if(s.taxi){
+      for(const [key,dy,thick] of [['chrome',.24,.023],['trim',.265,.028]]){
+        patch(key,36,1,N,(u,v)=>{
+          const f=lerp(fo+.12,L-.25,u);
+          return side(f,belt(f)-dy+v*thick,sd,.008);
         });
       }
     }
@@ -305,7 +322,7 @@ G.touringBody=(id,s,base)=>{
       if(!suv)panel('trim',0,lamps.rear.y+.007,W*.56,.094,.009,.45);
     }
     if(front){
-      const big=id==='alphard', grilleW=big?W*.71:suv?W*.43:sport?W*.54:W*.56;
+      const big=id==='alphard'||id==='hiace', grilleW=big?W*.71:suv?W*.43:sport?W*.54:W*.56;
       const gh=big ? .54:suv ? .145:sport ? .19:.215;
       const gy=big ? .65:suv ? .817:sill+.188;
       panel('trim',0,gy,grilleW+.043,gh+.03,.009,.41);
@@ -459,10 +476,10 @@ G.touringBody=(id,s,base)=>{
       p[1]+=.045*v*(1-(t/.922)**4);return p;
     });
   }
-  // Only the preview needs the stand-in cabin.
+  // Street and preview cars show headrests through the tinted glass.
   box('cabin',0,a[1]-.105,a[0]+.26,W-.2,.201,.55);
   for(const d of [-1,1]){
-    const [x,y,f]=s.eye;
+    const [x,y,f]=s.eye||[.36,H-.34,a[0]+.89];
     box('cabin',d*x,y-.35,f+.29,.411,.56,.121,-.135);
     const head=new T.SphereGeometry(1,12,8);
     head.scale(.148,.11,.068);head.translate(d*x,y+.014,f+.355-h);add('cabin',head);

@@ -193,6 +193,7 @@ function geoms(id) {
     if (f > L - zone) { const k = 1 - (L - f) / zone; ws -= s.taperR * k * k; dz -= s.tailC * t * t * k * k; }
     const yt = s.sill + 0.14; if (y < yt) ws *= 1 - 0.06 * (1 - y / yt);
     let yy = y; if (y > beltY(f) - 0.28) yy += 0.035 * (1 - t * t);
+    if((s.bed||s.box)&&f<.26)yy=Math.min(yy,b0[1]-.012);
     return [x * ws, yy, f + dz - HL];
   };
   const Wg = W - 0.1 - 2 * s.tumble * 0.25;
@@ -543,6 +544,49 @@ function geoms(id) {
     o.trim.push(G.box(0.9, 0.25, len, 0, b.y0 - 0.2, zc, 1, 1));
     for (const sd of [-1, 1]) o.tail.push(new T.BoxGeometry(0.2, 0.1, 0.03).toNonIndexed().translate(sd * 0.75, b.y0 - 0.15, b.f1 - HL - 0.015));
   }
+  // Commercial vehicles: cargo seams, bed latches, safety rails and reflectors.
+  // Merge into the existing materials once per model.
+  if(s.box||s.bed){
+    const b=s.box||s.bed, half=(b.W||W)/2, len=b.f1-b.f0, mid=(b.f0+b.f1)/2-HL;
+    const low=s.box?b.y0:b.y, high=s.box?b.y1:b.y+b.h;
+    const rail=(key,x,y,z,w,h,d)=>o[key].push(new T.BoxGeometry(w,h,d).translate(x,y,z));
+    const ey=b0[1],cab=b0[0]+(b1[0]-b0[0])*.84;
+    rail('trim',0,ey-.012,-HL+.052,W-.113,.083,.084);
+    // Leave the number plate clear on the shorter cab-over bumper.
+    const wing=(W*.9-.391)*.5;
+    for(const sd of [-1,1]){
+      const x=sd*(.196+wing*.5);
+      rail('trim',x,s.sill+.057,-HL-.004,wing,.104,.044);
+      rail('chrome',x,s.sill+.098,-HL-.031,wing*.95,.013,.024);
+    }
+    for(const side of [-1,1]){
+      const wx=side*(W*.5-.014);
+      rail('trim',wx,ey-.116,cab-HL,.043,.069,.199);
+      rail('chrome',wx+side*.013,ey-.104,cab-HL,.046,.018,.162);
+      rail('trim',wx,ey-.25,b1[0]-.18-HL,.017,.43,.009);
+      rail('trim',wx,ey-.033,(b1[0]+b0[0])*.5-HL,.015,.032,b1[0]-b0[0]-.206);
+      rail('trim',side*.293,ey+.038,-HL+.019,.49,.017,.026);
+      rail('trim',side*(W*.5-.136),s.tr*1.66,s.fo+s.wb-HL,.237,.29,.28);
+      rail('trim',side*(W*.5-.135),s.tr*2+.039,s.fo+s.wb-HL,.26,.081,s.tr*2.55);
+      const x=side*half;
+      for(const y of [low,high])rail('chrome',x,y,mid,.032,.044,len);
+      for(const f of [b.f0+.043,b.f1-.054])rail('trim',x, (low+high)*.5,f-HL,.018,high-low,.054);
+      for(let j=0;j<3;j++){
+        const z=mid+(j-1)*len*.39;
+        rail('chrome',x,low+.047,z,.055,.077,.117);
+        rail('tail',side*half*.73,low+.084+j*(high-low-.15)*.5,HL+.009,.13,.032,.015);
+      }
+      if(s.box){
+        for(let j=0;j<13;j++)rail('chrome',x,low+.17+j*.13,mid,.012,.019,len-.16);
+        for(const y of [low-.21,low-.39])rail('trim',side*(half-.109),y,mid-.63,.048,.05,1.18);
+        rail('chrome',side*.39,(low+high)/2,HL+.026,.031,high-low,.039);
+        rail('chrome',side*.48,low+.5,HL+.048,.205,.038,.026);
+      }
+      rail('trim',side*(W*.5-.11),.24,s.fo+s.wb-HL+s.tr+.035,.214,.33,.046);
+    }
+    rail('trim',0,(low+high)/2,HL+.004,.018,high-low,.01);
+    rail('chrome',0,low-.04,HL,.95*W,.075,.058);
+  }
   if (s.spare) {
     const g = smoothNormals(new T.CylinderGeometry(0.33, 0.33, 0.19, 28).rotateX(PI / 2).toNonIndexed(), 50); g.translate(0, 0.98, HL + 0.115); o.trim.push(g);
     const cap = smoothNormals(new T.CylinderGeometry(0.245, 0.26, 0.035, 28).rotateX(PI / 2).toNonIndexed(), 50); cap.translate(0, 0.98, HL + 0.205); o.paint.push(cap);
@@ -696,20 +740,65 @@ function finish(src,studio,glazing){
   };
   cache.set(src,mat);return mat;
 }
+// Near traffic keeps a rolled alloy lip and distinct radial silhouettes in
+// one rim draw. The garage still uses the owner's selected wheel hardware.
+function streetWheel(base,s,id){
+  if(base.streetWheel)return base.streetWheel;
+  const R=s.tr,n=s.box||s.bed?6:s.taxi||id==='alphard'?10:id==='prius'||id==='roadster'?8:5;
+  const ring=new T.TorusGeometry(R*.607,.013,4,29).translate(0,0,.026);
+  const cap=new T.CylinderGeometry(R*.184,R*.248,.04,12).rotateX(Math.PI/2).translate(0,0,.019);
+  const parts=[ring,cap];
+  for(let i=0;i<n;i++){
+    const a=i*2*Math.PI/n;
+    const spoke=new T.BoxGeometry(n<7?.041:.022,R*.48,.021);
+    spoke.rotateZ(.13).translate(0,.387*R,.019).rotateZ(a);
+    parts.push(spoke);
+  }
+  return base.streetWheel=U.mergeBufferGeometries(parts.map(g=>g.toNonIndexed()));
+}
+// Static tyres, wheels, trim and lights can share one vertex-coloured draw.
+// Preserve separate glass, paint, plate and ground contact passes.
+const parkedTrim=G.std(0xffffff,{vertexColors:true,metalness:.27,roughness:.43});
+function parkedParts(o,base,s,id){
+  if(o.parkedParts)return o.parkedParts;
+  const parts=[];
+  function add(src,color,move){
+    if(!src)return;
+    const g=src.index?src.toNonIndexed():src.clone();
+    g.deleteAttribute('uv');if(move)move(g);
+    parts.push(G.paint(g,color));
+  }
+  for(const [k,c] of Object.entries({trim:0x17191c,grille:0x16181e,chrome:0xc6d2dd,slat:0x313641,
+    seam:0x323234,mirror:0x262b34,cabin:0x191c21,head:0xc0d5e5,tail:0x971521,blL:0xc4732a,blR:0xc4732a}))add(o[k],c);
+  for(const [x,y,z,d] of o.wheelPos){
+    add(base.tyre,0x181a1d,g=>g.translate(x,y,z));
+    add(base.hub,0x2e3439,g=>g.translate(x,y,z));
+    add(streetWheel(base,s,id),0xadb9c6,g=>g.rotateY(d*PI/2).translate(x+d*s.tw*.42,y,z));
+  }
+  return o.parkedParts=U.mergeBufferGeometries(parts);
+}
 // Build the player's car and the lower-detail traffic fleet.
 G.buildCar = (id, color, opt = {}) => {
   const s = lookOf(id), base = geoms(id), g = new T.Group();
-  const o = opt.interior || opt.showroom ? G.touringBody(id,s,base) : base;
+  const o = opt.interior || opt.showroom || opt.street ? G.touringBody(id,s,base,opt.street) : base;
   const mesh = (geo, mat, cast) => { if (!geo) return null; const m = new T.Mesh(geo, mat); m.castShadow = !!cast; m.receiveShadow = !!cast; g.add(m); return m; };
-  const detailed=!!o.body,coat=detailed&&!opt.circuit;
+  const detailed=!!o.body&&!opt.street,coat=(detailed||opt.street)&&!opt.circuit;
   const basePaint=paintOf(color ?? s.colors[0]);
   const paint=coat?finish(basePaint,opt.showroom,false):basePaint;
+  if(opt.parked&&o.body){
+    if(!o.parkedPaint)o.parkedPaint=U.mergeBufferGeometries([o.paint,o.mirrorCap]);
+    mesh(o.parkedPaint,paint,true);mesh(o.parkedParts||parkedParts(o,base,s,id),parkedTrim,true);
+    mesh(o.glass,finish(M.glass,false,true));
+    mesh(o.plate,M.plates[s.kei?'yellow':'white']);
+    mesh(o.shadow,footprint(id,s,o.wheelPos));
+    return {g,id,s};
+  }
   mesh(opt.interior ? o.paintOpen : o.paint, paint, true); if (o.roof) mesh(o.roof, s.roofCol ? G.std(s.roofCol, { roughness: 0.8 }) : paint, true);
   mesh(opt.interior ? o.trim : o.trimCab, M.trim, true); mesh(o.glass, coat?finish(M.glass,opt.showroom,true):M.glass, true); mesh(o.grille, M.grille); mesh(o.chrome, M.chrome);
   mesh(o.head, M.head); mesh(o.plate, M.plates[s.kei ? 'yellow' : s.taxi || id === 'elf' ? 'green' : 'white']);
   if (o.body) {
     mesh(o.slat, M.hub); mesh(o.seam, M.trim);
-    if (opt.showroom) {
+    if (opt.showroom || opt.street) {
       mesh(o.mirrorCap, paint, true); mesh(o.mirror, M.trim); mesh(o.cabin, M.trim);
     }
   }
@@ -733,16 +822,16 @@ G.buildCar = (id, color, opt = {}) => {
   for (const [x, y, z, sd, front] of o.wheelPos) {
     const w = new T.Group(); w.position.set(x, y, z); g.add(w);
     const spin = new T.Group(); w.add(spin);
-    const t = new T.Mesh(o.tyre, M.tyre); t.castShadow = true; spin.add(t);
+    const t = new T.Mesh(opt.street?base.tyre:o.tyre, M.tyre); t.castShadow = true; spin.add(t);
     const h = new T.Mesh(o.hub, M.hub); spin.add(h);
-    const r = new T.Mesh(opt.interior || opt.showroom ? G.touringWheel(o,s,opt.rim?.userData.wheelDesign) : o.rimFace, opt.rim || M.rim); r.rotation.y = sd > 0 ? PI / 2 : -PI / 2; r.position.x = sd * s.tw * 0.42; spin.add(r);
+    const r = new T.Mesh(opt.interior || opt.showroom ? G.touringWheel(o,s,opt.rim?.userData.wheelDesign) : opt.street?streetWheel(base,s,id):o.rimFace, opt.rim || M.rim); r.rotation.y = sd > 0 ? PI / 2 : -PI / 2; r.position.x = sd * s.tw * 0.42; spin.add(r);
     if(detailed){
       const disc=new T.Mesh(o.detailDisc,M.chrome);disc.position.x=sd*s.tw*.50;spin.add(disc);
       const caliper=new T.Mesh(o.caliper,M.tailOff);caliper.position.set(sd*s.tw*.423,.02,s.tr*.39);w.add(caliper);
     }
     wheels.push({ w, spin, front });
   }
-  if (!opt.noShadowDecal) mesh(o.shadow, opt.interior || opt.showroom ? footprint(id,s,o.wheelPos) : M.shadow);
+  if (!opt.noShadowDecal) mesh(o.shadow, opt.interior || opt.showroom || opt.street ? footprint(id,s,o.wheelPos) : M.shadow);
   const stop = mesh(o.tail, M.tailOff), bl = { 1: mesh(o.blL, M.ambOff), '-1': mesh(o.blR, M.ambOff) };
   if (!opt.noAdd) G.scene.add(g);
   let roll = 0;
